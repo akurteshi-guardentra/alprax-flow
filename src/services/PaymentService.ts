@@ -176,16 +176,11 @@ export class PaymentService {
   /**
    * Process payment with Stripe - deprecated, use StripePaymentService instead
    */
-  static async processPayment(clientSecret: string, paymentMethod: any): Promise<PaymentResult> {
-    console.warn('PaymentService.processPayment is deprecated. Use StripePaymentService.confirmPayment instead.');
-    
-    try {
-      // For backward compatibility, return success
-      // Real implementation should use Stripe Elements and confirmPayment
-      return { success: true };
-    } catch (error) {
-      return { success: false, error: 'Payment processing failed' };
-    }
+  static async processPayment(_clientSecret: string, _paymentMethod: unknown): Promise<PaymentResult> {
+    return {
+      success: false,
+      error: 'This payment method is no longer supported. Use the secure payment form.',
+    };
   }
 
   /**

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { PaymentMethodSelector } from './PaymentMethodSelector';
@@ -7,15 +7,19 @@ import { useFundingIntegration } from '@/hooks/useFundingIntegration';
 import { toast } from 'sonner';
 
 interface PaymentMethodStepProps {
-  data: Record<string, any>;
-  onNext: (data?: any) => void;
+  data: { paymentMethod?: string; amount?: string; recipient?: unknown };
+  onNext: (data?: Record<string, unknown>) => void;
   onBack: () => void;
 }
 
 export function PaymentMethodStep({ data, onNext, onBack }: PaymentMethodStepProps) {
   const [selectedMethod, setSelectedMethod] = useState(data.paymentMethod || 'stellar');
   const [showStripePayment, setShowStripePayment] = useState(false);
-  const [stripeClientSecret, setStripeClientSecret] = useState<string>('');
+  const [cardPayment, setCardPayment] = useState<{
+    clientSecret: string; paymentIntentId: string; orderId: string; amountCents: number;
+  } | null>(null);
+  const [confirmation, setConfirmation] = useState<'verifying' | 'pending' | 'review' | null>(null);
+  const confirmationStarted = useRef(false);
   
   const { createPaymentIntent, processPayment, isProcessing } = useFundingIntegration();
 
@@ -34,33 +38,38 @@ export function PaymentMethodStep({ data, onNext, onBack }: PaymentMethodStepPro
   };
 
   const handleCardPayment = async () => {
+    if (confirmationStarted.current) return;
     try {
-      const amount = parseFloat(data.amount) * 100; // Convert to cents
-      const paymentIntent = await createPaymentIntent(amount);
-      
-      if (paymentIntent?.clientSecret) {
-        setStripeClientSecret(paymentIntent.clientSecret);
+      const amount = Number(data.amount);
+      const amountCents = Math.round(amount * 100);
+      if (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(amountCents) || amountCents <= 0) {
+        toast.error('Enter a valid payment amount');
+        return;
+      }
+      const paymentIntent = await createPaymentIntent(amountCents);
+      if (paymentIntent?.clientSecret && paymentIntent.paymentIntentId && paymentIntent.orderId) {
+        setCardPayment({ ...paymentIntent, amountCents });
         setShowStripePayment(true);
       }
-    } catch (error) {
+    } catch {
       toast.error('Failed to initialize card payment');
     }
   };
 
-  const handlePaymentSuccess = async (paymentIntentId: string) => {
+  const handlePaymentSuccess = async () => {
+    if (confirmationStarted.current) return;
+    confirmationStarted.current = true;
+    setShowStripePayment(false);
+    setConfirmation('verifying');
+    if (!cardPayment) {
+      setConfirmation('review');
+      return;
+    }
     try {
-      const amount = parseFloat(data.amount) * 100;
-      const orderId = `order_${Date.now()}`;
-      
-      await processPayment(paymentIntentId, orderId, amount);
-      onNext({ 
-        paymentMethod: 'card', 
-        status: 'completed',
-        paymentIntentId,
-        orderId 
-      });
-    } catch (error) {
-      toast.error('Payment processing failed');
+      const result = await processPayment(cardPayment.paymentIntentId, cardPayment.orderId, cardPayment.amountCents);
+      setConfirmation(result?.paymentConfirmed && result.status === 'pending_settlement' ? 'pending' : 'review');
+    } catch {
+      setConfirmation('review');
     }
   };
 
@@ -69,7 +78,24 @@ export function PaymentMethodStep({ data, onNext, onBack }: PaymentMethodStepPro
     setShowStripePayment(false);
   };
 
-  if (showStripePayment && stripeClientSecret) {
+  if (confirmation) {
+    return (
+      <div className="p-6 space-y-3" role="status" aria-live="polite">
+        <h3 className="text-xl font-semibold text-white">
+          {confirmation === 'verifying' ? 'Verifying payment' : confirmation === 'pending' ? 'Payment received — settlement pending' : 'Payment needs verification'}
+        </h3>
+        <p className="text-white/70">
+          {confirmation === 'pending'
+            ? 'Your payment is confirmed, but funds have not been credited yet. Do not make another payment.'
+            : 'Your card payment was submitted. Do not pay again while its status is being checked.'}
+        </p>
+        {confirmation === 'review' && <p className="text-white/70">Contact support with your order reference.</p>}
+        {cardPayment && <p className="text-white/70">Order reference: {cardPayment.orderId}</p>}
+      </div>
+    );
+  }
+
+  if (showStripePayment && cardPayment) {
     return (
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -89,13 +115,10 @@ export function PaymentMethodStep({ data, onNext, onBack }: PaymentMethodStepPro
         </div>
         
         <StripeCardPaymentWrapper
-          clientSecret={stripeClientSecret}
-          amount={parseFloat(data.amount || '0')}
+          clientSecret={cardPayment.clientSecret}
+          amount={cardPayment.amountCents / 100}
           currency="usd"
-          onSuccess={() => { 
-            setShowStripePayment(false);
-            onNext({ paymentMethod: 'card', status: 'completed' });
-          }}
+          onSuccess={handlePaymentSuccess}
           onError={handlePaymentError}
         />
       </motion.div>

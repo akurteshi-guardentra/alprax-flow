@@ -2,6 +2,9 @@
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
+const PROVIDER_INTENT_ID = /^pi_[a-zA-Z0-9]{10,100}$/;
+const ORDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 export interface PaymentIntent {
   id: string;
   user_id: string;
@@ -68,7 +71,14 @@ export class PaymentService {
         throw new Error(error.message || 'Failed to create payment intent');
       }
 
-      // Map the response to our PaymentIntent interface
+      if (!data || typeof data !== 'object' ||
+          typeof data.orderId !== 'string' || !ORDER_ID.test(data.orderId) ||
+          typeof data.paymentIntentId !== 'string' || !PROVIDER_INTENT_ID.test(data.paymentIntentId) ||
+          typeof data.clientSecret !== 'string' || !data.clientSecret.trim()) {
+        throw new Error('Invalid payment creation response');
+      }
+
+      // This legacy view uses id for the order UUID, not a payment_intents row ID.
       const paymentIntent: PaymentIntent = {
         id: data.orderId,
         user_id: user.id,
@@ -96,16 +106,20 @@ export class PaymentService {
   /**
    * Confirm payment and process funding - now uses real Stripe integration
    */
-  static async confirmPayment(paymentIntentId: string, orderId?: string): Promise<boolean> {
+  static async confirmPayment(paymentIntentId: string, orderId: string): Promise<boolean> {
     try {
+      if (typeof paymentIntentId !== 'string' || !PROVIDER_INTENT_ID.test(paymentIntentId) ||
+          typeof orderId !== 'string' || !ORDER_ID.test(orderId)) {
+        throw new Error('A valid payment intent and order are required');
+      }
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('User not authenticated');
 
-      // Use the new edge function to confirm payment
+      // Use the provider intent and order identifiers as separate domains.
       const { data, error } = await supabase.functions.invoke('confirm-payment', {
         body: {
           paymentIntentId,
-          orderId: orderId || paymentIntentId
+          orderId
         }
       });
 
@@ -114,11 +128,11 @@ export class PaymentService {
         throw new Error(error.message || 'Payment confirmation failed');
       }
 
-      if (data.success) {
-        toast.success(`Successfully added $${data.amount} to your account!`);
+      if (data?.success === true) {
+        toast.success('Payment confirmed. Funding settlement is pending verification.');
         return true;
       } else {
-        throw new Error(data.error || 'Payment was not successful');
+        throw new Error(data?.error || 'Payment was not successful');
       }
     } catch (error) {
       console.error('Error confirming payment:', error);

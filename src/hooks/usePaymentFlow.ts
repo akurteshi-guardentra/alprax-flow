@@ -26,8 +26,9 @@ export function usePaymentFlow() {
   };
 
   const confirmPayment = async (paymentIntentId?: string): Promise<boolean> => {
-    const intentId = paymentIntentId || currentPaymentIntent?.id;
-    if (!intentId) {
+    const intentId = currentPaymentIntent?.stripe_payment_intent_id;
+    const orderId = currentPaymentIntent?.id;
+    if (!intentId || !orderId || (paymentIntentId !== undefined && paymentIntentId !== intentId)) {
       toast.error('No payment to confirm');
       return false;
     }
@@ -36,7 +37,7 @@ export function usePaymentFlow() {
       setIsProcessing(true);
       hapticFeedback('medium');
       
-      const success = await PaymentService.confirmPayment(intentId);
+      const success = await PaymentService.confirmPayment(intentId, orderId);
       
       if (success) {
         hapticFeedback('success');

@@ -41,6 +41,7 @@ export default defineConfig({
       'src/tests/offlineNetwork.test.ts',
       'src/tests/transactionRendering.test.tsx',
       'src/tests/storageInfo.test.ts',
+      'src/tests/browserCapabilities.test.ts',
     ],
     exclude: [
       '**/node_modules/**',

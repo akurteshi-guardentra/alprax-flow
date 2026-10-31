@@ -66,6 +66,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run test:payment-contract
 
+      - name: PostgreSQL multi-session contract tests
+        if: ${{ !cancelled() }}
+        run: npm run test:payment-postgres
+
   build:
     name: 🏗️ Build
     needs: test

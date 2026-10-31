@@ -1,0 +1,111 @@
+import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+
+// Dedicated, disposable PostgreSQL contract test. Never accepts a database URL.
+const image = 'postgres@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984';
+const desktopDocker = 'C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe';
+const docker = process.platform === 'win32' && existsSync(desktopDocker) ? desktopDocker : 'docker';
+const env = { ...process.env };
+if (docker === desktopDocker) env.PATH = `${path.dirname(docker)};${env.PATH || ''}`;
+const runId = randomUUID();
+const label = 'alprax.payment-contract-run';
+let container;
+function command(args, input = '') {
+  return new Promise((resolve, reject) => {
+    const child = spawn(docker, args, { env, shell: false, windowsHide: true, stdio: 'pipe' });
+    let stdout = '', stderr = '';
+    const timer = setTimeout(() => child.kill(), 45000);
+    child.stdout.on('data', data => { stdout += data; });
+    child.stderr.on('data', data => { stderr += data; });
+    child.on('error', error => { clearTimeout(timer); reject(error); });
+    child.on('close', code => {
+      clearTimeout(timer);
+      if (code === 0) resolve(stdout.trim());
+      else reject(new Error(`Docker command failed (${code}): ${stderr.trim()}`));
+    });
+    child.stdin.on('error', () => {}); // early process failure is reported by close/error
+    child.stdin.end(input);
+  });
+}
+const sql = (query, app = 'alprax_contract_check') => command([
+  'exec', '-i', '-e', `PGAPPNAME=${app}`, container,
+  'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres',
+], query);
+async function until(check, message) {
+  const deadline = Date.now() + 15000;
+  do {
+    if (await check()) return;
+    await new Promise(resolve => setTimeout(resolve, 150));
+  } while (Date.now() < deadline);
+  throw new Error(message);
+}
+const attempt = '11111111-1111-4111-8111-111111111111';
+const owner = '22222222-2222-4222-8222-222222222222';
+const confirm = `select payment_contract.confirm_provider_payment('${attempt}','${owner}',
+  'pi_fixture','cus_fixture',1050,1050,'usd','succeeded');`;
+const reset = `truncate payment_contract.funding,payment_contract.attempts;
+  insert into payment_contract.attempts(id,owner_id,provider_id,customer_id,amount_minor,currency)
+  values ('${attempt}','${owner}','pi_fixture','cus_fixture',1050,'usd');`;
+try {
+  container = await command(['run', '-d', '--rm', '--network', 'none', '--name', `alprax-contract-${runId}`,
+    '--label', `${label}=${runId}`, '--memory', '512m', '--cpus', '1',
+    '--tmpfs', '/var/lib/postgresql/data:rw,nosuid,nodev,size=256m',
+    '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', image,
+    '-c', 'statement_timeout=15000', '-c', 'idle_in_transaction_session_timeout=15000']);
+  assert.match(container, /^[a-f0-9]{64}$/);
+  await until(async () => {
+    try { await command(['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres']); return true; }
+    catch { return false; }
+  }, 'Isolated PostgreSQL did not become ready');
+  const config = JSON.parse(await command(['inspect', container]))[0];
+  assert.equal(config.HostConfig.NetworkMode, 'none');
+  assert.equal(Object.keys(config.HostConfig.PortBindings || {}).length, 0);
+  assert.equal(config.Mounts.some(mount => mount.Type === 'bind' || mount.Type === 'volume'), false);
+  console.log(`PostgreSQL ${await sql('show server_version;')} — network none, no ports or persistent mounts`);
+  await sql(await readFile(new URL('./fixtures/payment-contract.sql', import.meta.url), 'utf8'));
+  await sql(reset);
+
+  // Begin a genuine first connection and hold its row lock after confirmation.
+  const first = sql(`begin; set local role contract_backend; ${confirm} select pg_sleep(5); commit;`, 'alprax_contract_first')
+    .then(value => ({ value }), error => ({ error }));
+  await until(async () => (await sql("select count(*) from pg_stat_activity where application_name='alprax_contract_first' and wait_event='PgSleep';")) === '1', 'First session did not hold the transaction');
+  const second = sql(`set role contract_backend; ${confirm}`, 'alprax_contract_second')
+    .then(value => ({ value }), error => ({ error }));
+  await until(async () => (await sql(`select count(*) from pg_stat_activity
+    where application_name='alprax_contract_second' and wait_event_type='Lock'
+    and cardinality(pg_blocking_pids(pid)) > 0;`)) === '1', 'Second session did not demonstrably wait for a lock');
+  const results = await Promise.all([first, second]);
+  for (const result of results) if (result.error) throw result.error;
+  assert.equal(results[0].value.trim(), results[1].value.trim());
+  assert.match(results[0].value.trim(), /^[a-f0-9-]{36}$/);
+  assert.equal(await sql('select count(*) from payment_contract.funding;'), '1');
+  assert.equal(await sql('select state from payment_contract.attempts;'), 'confirmed');
+  assert.equal(await sql('select state from payment_contract.funding;'), 'pending_settlement');
+  console.log('PASS: observed multi-session lock contention; duplicate returns same ID with one pending record');
+
+  await assert.rejects(sql(`set role contract_backend; ${confirm.replace('1050,1050', '1050,999')}`), /evidence mismatch/);
+  await assert.rejects(sql(`set role contract_browser; ${confirm}`), /permission denied/);
+  await assert.rejects(sql("set role contract_browser; update payment_contract.attempts set amount_minor=1;"), /permission denied/);
+  console.log('PASS: conflicting retry, browser RPC and direct mutation denied');
+
+  await sql(reset);
+  await sql(`create function payment_contract.test_fail_update() returns trigger language plpgsql as $$
+    begin raise exception 'Injected update failure'; end; $$;
+    create trigger fail_update before update on payment_contract.attempts
+    for each row execute function payment_contract.test_fail_update();`);
+  await assert.rejects(sql(`set role contract_backend; ${confirm}`), /Injected update failure/);
+  assert.equal(await sql('select count(*) from payment_contract.funding;'), '0');
+  assert.equal(await sql('select state from payment_contract.attempts;'), 'created');
+  console.log('PASS: failure after funding insert rolls back both changes');
+} finally {
+  if (container && /^[a-f0-9]{64}$/.test(container)) {
+    const owned = JSON.parse(await command(['inspect', container]))[0];
+    assert.equal(owned.Config.Labels[label], runId, 'Refusing cleanup of an unrelated container');
+    await command(['stop', '--time', '2', container]);
+    console.log('Removed the owned disposable container; downloaded image retained');
+  }
+}

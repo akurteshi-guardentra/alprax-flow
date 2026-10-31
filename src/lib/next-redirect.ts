@@ -3,7 +3,12 @@
 // original consent URL (e.g. /.lovable/oauth/consent?authorization_id=...).
 
 function canonicalNext(value: unknown): string | null {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(value)) return null;
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return null;
+  // Reject controls before URL parsing can normalize them away.
+  for (const character of value) {
+    const code = character.charCodeAt(0);
+    if (code <= 31 || code === 127) return null;
+  }
   const origin = "https://app.invalid";
   try {
     const target = new URL(value, origin);

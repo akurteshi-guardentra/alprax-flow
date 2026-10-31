@@ -181,10 +181,11 @@ class OfflineStorage {
     // Fallback estimation
     let used = 0
     try {
-      for (const key in localStorage) {
-        if (localStorage.hasOwnProperty(key)) {
-          used += localStorage[key].length
-        }
+      for (let index = 0; index < localStorage.length; index++) {
+        const key = localStorage.key(index)
+        if (key === null) continue
+        const value = localStorage.getItem(key)
+        if (value !== null) used += value.length
       }
     } catch (error) {
       console.warn('Failed to estimate storage:', error)

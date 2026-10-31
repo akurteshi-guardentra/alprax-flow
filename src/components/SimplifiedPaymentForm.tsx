@@ -506,7 +506,7 @@ export const SimplifiedPaymentForm = memo(function SimplifiedPaymentForm() {
                 {/* Debug info - remove in production */}
                 {process.env.NODE_ENV === 'development' && (
                   <div className="mb-2 p-2 bg-yellow-500/20 rounded text-xs text-yellow-200">
-                    Debug: Valid={validation.valid.toString()}, Country="{formData.country}", Recipient={!!formData.recipient ? 'Yes' : 'No'}
+                    Debug: Valid={validation.valid.toString()}, Country="{formData.country}", Recipient={formData.recipient ? 'Yes' : 'No'}
                   </div>
                 )}
                 

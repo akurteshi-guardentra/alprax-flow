@@ -85,7 +85,7 @@ export function ComprehensiveTest() {
 
         // Simulate different test scenarios
         switch (test.name) {
-          case 'Memory Usage':
+          case 'Memory Usage': {
             const memoryInfo = checkMemoryUsage()
             result = {
               ...test,
@@ -97,6 +97,7 @@ export function ComprehensiveTest() {
               duration: performance.now() - startTime
             }
             break
+          }
 
           case 'Render Performance':
             result = {
@@ -108,7 +109,7 @@ export function ComprehensiveTest() {
             }
             break
 
-          case 'Responsive Design':
+          case 'Responsive Design': {
             const isMobileViewport = window.innerWidth < 768
             const hasProperSpacing = document.querySelector('[class*="p-"]') !== null
             result = {
@@ -119,8 +120,9 @@ export function ComprehensiveTest() {
               duration: performance.now() - startTime
             }
             break
+          }
 
-          case 'Animation Performance':
+          case 'Animation Performance': {
             const animationElements = document.querySelectorAll('[style*="transform"], [class*="animate-"]')
             result = {
               ...test,
@@ -130,8 +132,9 @@ export function ComprehensiveTest() {
               duration: performance.now() - startTime
             }
             break
+          }
 
-          default:
+          default: {
             // Random success/failure for demonstration
             const success = Math.random() > 0.2
             result = {
@@ -140,6 +143,7 @@ export function ComprehensiveTest() {
               message: success ? 'Test completed successfully' : 'Test encountered issues',
               duration: performance.now() - startTime
             }
+          }
         }
 
         resolve(result)

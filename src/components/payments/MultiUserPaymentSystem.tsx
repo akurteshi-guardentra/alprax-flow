@@ -105,16 +105,18 @@ export function MultiUserPaymentSystem() {
     const total = parseFloat(totalSplitAmount);
     
     switch (splitMethod) {
-      case 'equal':
+      case 'equal': {
         const equalAmount = (total / recipients.length).toFixed(7);
         setRecipients(recipients.map(r => ({ ...r, amount: equalAmount })));
         break;
-      case 'percentage':
+      }
+      case 'percentage': {
         // For percentage, assume equal percentages for now
         const percentage = (100 / recipients.length).toFixed(2);
         const percentageAmount = (total * (parseFloat(percentage) / 100)).toFixed(7);
         setRecipients(recipients.map(r => ({ ...r, amount: percentageAmount })));
         break;
+      }
     }
   };
 

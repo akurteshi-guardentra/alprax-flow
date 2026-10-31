@@ -33,7 +33,15 @@ export default defineConfig({
         }
       }
     },
-    include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+    // Reviewed, mocked/pure suites only. Legacy tests can call live Supabase.
+    // Expand this list only after checking imports and external side effects.
+    include: [
+      'src/tests/mcpAccess.test.ts',
+      'src/tests/oauthReturnPath.test.ts',
+      'src/tests/offlineNetwork.test.ts',
+      'src/tests/transactionRendering.test.tsx',
+      'src/tests/storageInfo.test.ts',
+    ],
     exclude: [
       '**/node_modules/**',
       '**/dist/**',

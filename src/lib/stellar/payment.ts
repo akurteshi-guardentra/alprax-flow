@@ -331,7 +331,7 @@ export async function fundTestAccount(publicKey: string): Promise<FundingResult>
     }
     
     // Enhanced retry mechanism for Friendbot with exponential backoff and jitter
-    let retries = 5; // Increased from 3 to 5
+    const retries = 5; // Increased from 3 to 5
     let delay = 1000; // Start with 1 second delay
     
     for (let i = 0; i < retries; i++) {

@@ -100,7 +100,7 @@ serve(async (req) => {
       : 'Payment via Alprax Flow';
 
     // Validate metadata
-    let sanitizedMetadata: Record<string, string> = {};
+    const sanitizedMetadata: Record<string, string> = {};
     if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
       const metadataStr = JSON.stringify(metadata);
       if (metadataStr.length > MAX_METADATA_SIZE) {

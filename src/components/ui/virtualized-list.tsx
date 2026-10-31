@@ -39,11 +39,11 @@ export function VirtualizedList<T>({
   });
   
   // Performance optimization: throttle scroll handler
-  const throttle = useCallback((func: Function, limit: number) => {
+  const throttle = useCallback((func: () => void, limit: number) => {
     let inThrottle: boolean;
-    return function(this: any, ...args: any[]) {
+    return () => {
       if (!inThrottle) {
-        func.apply(this, args);
+        func();
         inThrottle = true;
         setTimeout(() => inThrottle = false, limit);
       }

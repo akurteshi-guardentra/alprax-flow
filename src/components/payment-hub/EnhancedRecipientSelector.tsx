@@ -33,7 +33,7 @@ export const EnhancedRecipientSelector = memo(function EnhancedRecipientSelector
   const [showUserDiscovery, setShowUserDiscovery] = useState(false);
 
   const filteredAndSortedRecipients = useMemo(() => {
-    let filtered = recipients.filter(recipient => {
+    const filtered = recipients.filter(recipient => {
       const matchesSearch = recipient.recipient_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           recipient.relationship?.toLowerCase().includes(searchQuery.toLowerCase());
       

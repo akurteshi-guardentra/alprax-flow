@@ -61,7 +61,7 @@ export function ProductionHealthCheck() {
         let result: HealthCheckItem
 
         switch (check.name) {
-          case 'API Connectivity':
+          case 'API Connectivity': {
             // Simulate API health check
             const apiHealthy = Math.random() > 0.1
             result = {
@@ -72,8 +72,9 @@ export function ProductionHealthCheck() {
               responseTime
             }
             break
+          }
 
-          case 'Database Connection':
+          case 'Database Connection': {
             // Simulate database check
             const dbHealthy = Math.random() > 0.05
             result = {
@@ -84,8 +85,9 @@ export function ProductionHealthCheck() {
               responseTime
             }
             break
+          }
 
-          case 'Network Performance':
+          case 'Network Performance': {
             // Simulate network check
             const networkGood = responseTime < 200
             result = {
@@ -96,8 +98,9 @@ export function ProductionHealthCheck() {
               responseTime
             }
             break
+          }
 
-          case 'Security Status':
+          case 'Security Status': {
             // Simulate security check
             const securityGood = Math.random() > 0.02
             result = {
@@ -108,8 +111,9 @@ export function ProductionHealthCheck() {
               responseTime
             }
             break
+          }
 
-          case 'Performance Metrics':
+          case 'Performance Metrics': {
             // Simulate performance check
             const performanceGood = Math.random() > 0.15
             result = {
@@ -120,6 +124,7 @@ export function ProductionHealthCheck() {
               responseTime
             }
             break
+          }
 
           default:
             result = {

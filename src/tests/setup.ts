@@ -1,5 +1,6 @@
 
-import { beforeAll, afterAll, afterEach, vi } from 'vitest';
+import { takeNetworkAttempts } from './offline-network';
+import { beforeAll, afterAll, afterEach, vi, expect } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
@@ -30,7 +31,6 @@ if (typeof Intl !== 'undefined') {
   // Only mock if the property doesn't exist
   if (!('supportedValuesOf' in Intl)) {
     // Use type assertion to avoid TypeScript errors
-    // @ts-ignore - Intentionally adding a non-standard method for testing
     Object.defineProperty(Intl, 'supportedValuesOf', {
       value: () => ["UTC"],
       configurable: true
@@ -48,6 +48,7 @@ afterEach(() => {
   // Clean up after each test
   cleanup();
   vi.clearAllMocks();
+  expect(takeNetworkAttempts(), 'Unexpected network calls, even if application code caught the error').toEqual([]);
 });
 
 afterAll(() => {

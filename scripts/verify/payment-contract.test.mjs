@@ -128,3 +128,82 @@ test('backend can use only the RPC, not mutate attempts directly', async () => {
     await assert.rejects(db.exec('update payment_contract.attempts set amount_minor=1'), /permission denied/);
   } finally { await db.exec('RESET ROLE'); }
 });
+
+async function privileged(query, values) {
+  await db.exec('SET ROLE contract_backend');
+  try { return (await db.query(query, values)).rows[0].id; }
+  finally { await db.exec('RESET ROLE'); }
+}
+const reserveSql = 'select payment_contract.reserve_attempt($1,$2,$3,$4,$5) as id';
+const bindSql = 'select payment_contract.bind_provider_attempt($1,$2,$3,$4,$5,$6) as id';
+const request = [owner, 'request-fixture', 'cus_fixture', 1050, 'usd'];
+test('reservation survives caller retry and provider binding completes the same attempt', async () => {
+  const id = await privileged(reserveSql, request);
+  assert.equal(await privileged(reserveSql, request), id);
+  const row = (await db.query('select * from payment_contract.attempts where id=$1', [id])).rows[0];
+  assert.equal(row.provider_id, null);
+  assert.equal(row.state, 'reserved');
+  const binding = [id, owner, 'pi_new', 'cus_fixture', 1050, 'usd'];
+  assert.equal(await privileged(bindSql, binding), id);
+  assert.equal(await privileged(bindSql, binding), id);
+  assert.equal(await privileged(reserveSql, request), id);
+  const values = [...evidence]; values[0] = id; values[2] = 'pi_new';
+  await backend(values);
+  assert.equal(await privileged(bindSql, binding), id);
+  assert.equal((await db.query('select state from payment_contract.attempts where id=$1', [id])).rows[0].state, 'confirmed');
+});
+test('the same request key is scoped to its authenticated owner', async () => {
+  const one = await privileged(reserveSql, request);
+  const two = await privileged(reserveSql, [other, ...request.slice(1)]);
+  assert.notEqual(one, two);
+});
+for (const [index, value] of [[2, 'cus_changed'], [3, 999]]) {
+  test(`reusing a key with changed field ${index} rejects`, async () => {
+    await privileged(reserveSql, request);
+    const changed = [...request]; changed[index] = value;
+    await assert.rejects(privileged(reserveSql, changed), /input mismatch/);
+  });
+}
+for (const [index, value] of [[0, null], [1, null], [1, '  '], [1, 'x'.repeat(129)], [2, null], [3, null], [3, 0], [4, null], [4, 'eur']]) {
+  test(`invalid reservation field ${index} rejects (${String(value).slice(0, 15)})`, async () => {
+    const changed = [...request]; changed[index] = value;
+    await assert.rejects(privileged(reserveSql, changed), /Invalid attempt request/);
+  });
+}
+test('unbound reservation cannot create funding even with null provider evidence', async () => {
+  const id = await privileged(reserveSql, request);
+  const values = [...evidence]; values[0] = id; values[2] = null;
+  await assert.rejects(backend(values), /Invalid payment transition/);
+  assert.equal((await db.query('select count(*)::int as n from payment_contract.funding')).rows[0].n, 0);
+});
+test('provider binding rejects ownership mismatch, provider reuse and reassignment', async () => {
+  const id = await privileged(reserveSql, request);
+  await assert.rejects(privileged(bindSql, [id, other, 'pi_new', 'cus_fixture', 1050, 'usd']), /binding mismatch/);
+  await assert.rejects(privileged(bindSql, [id, owner, 'pi_fixture', 'cus_fixture', 1050, 'usd']), /unique constraint/);
+  assert.equal((await db.query('select state from payment_contract.attempts where id=$1', [id])).rows[0].state, 'reserved');
+  await privileged(bindSql, [id, owner, 'pi_new', 'cus_fixture', 1050, 'usd']);
+  await assert.rejects(privileged(bindSql, [id, owner, 'pi_changed', 'cus_fixture', 1050, 'usd']), /binding conflict/);
+});
+test('canceled reservation cannot be revived by reserve or binding', async () => {
+  const id = await privileged(reserveSql, request);
+  await db.query("update payment_contract.attempts set state='canceled' where id=$1", [id]);
+  await assert.rejects(privileged(reserveSql, request), /Canceled attempt/);
+  await assert.rejects(privileged(bindSql, [id, owner, 'pi_new', 'cus_fixture', 1050, 'usd']), /Invalid binding transition/);
+});
+test('browser cannot reserve or bind provider attempts', async () => {
+  await db.exec('SET ROLE contract_browser');
+  try {
+    await assert.rejects(db.query(reserveSql, request), /permission denied/);
+    await assert.rejects(db.query(bindSql, [attempt, owner, 'pi_new', 'cus_fixture', 1050, 'usd']), /permission denied/);
+  } finally { await db.exec('RESET ROLE'); }
+});
+for (const [index, value] of [[1, null], [2, null], [2, ' '], [3, 'cus_wrong'], [4, 999], [5, 'eur']]) {
+  test(`invalid binding evidence at field ${index} rejects`, async () => {
+    const id = await privileged(reserveSql, request);
+    const binding = [id, owner, 'pi_new', 'cus_fixture', 1050, 'usd'];
+    binding[index] = value;
+    await assert.rejects(privileged(bindSql, binding), /binding mismatch/);
+    const row = (await db.query('select state,provider_id from payment_contract.attempts where id=$1', [id])).rows[0];
+    assert.deepEqual(row, { state: 'reserved', provider_id: null });
+  });
+}

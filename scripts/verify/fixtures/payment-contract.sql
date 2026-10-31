@@ -7,13 +7,16 @@ REVOKE ALL ON SCHEMA payment_contract FROM PUBLIC;
 GRANT USAGE ON SCHEMA payment_contract TO contract_browser, contract_backend;
 
 CREATE TABLE payment_contract.attempts (
-  id uuid PRIMARY KEY,
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL,
-  provider_id text NOT NULL UNIQUE CHECK (provider_id <> ''),
+  idempotency_key text NOT NULL DEFAULT gen_random_uuid()::text CHECK (length(idempotency_key) BETWEEN 1 AND 128),
+  provider_id text UNIQUE CHECK (provider_id <> ''),
   customer_id text NOT NULL CHECK (customer_id <> ''),
   amount_minor bigint NOT NULL CHECK (amount_minor > 0 AND amount_minor <= 100000000),
   currency text NOT NULL CHECK (currency = 'usd'),
-  state text NOT NULL DEFAULT 'created' CHECK (state IN ('created', 'confirmed', 'canceled'))
+  state text NOT NULL DEFAULT 'created' CHECK (state IN ('reserved', 'created', 'confirmed', 'canceled')),
+  UNIQUE (owner_id, idempotency_key),
+  CHECK (state NOT IN ('created', 'confirmed') OR provider_id IS NOT NULL)
 );
 CREATE TABLE payment_contract.funding (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -31,6 +34,60 @@ CREATE POLICY own_attempts ON payment_contract.attempts FOR SELECT TO contract_b
   USING (owner_id = nullif(current_setting('contract.user_id', true), '')::uuid);
 CREATE POLICY own_funding ON payment_contract.funding FOR SELECT TO contract_browser
   USING (owner_id = nullif(current_setting('contract.user_id', true), '')::uuid);
+
+-- The trusted backend authenticates the owner and resolves their customer mapping.
+-- Reserve before calling a provider; use the returned server UUID as the provider key.
+CREATE FUNCTION payment_contract.reserve_attempt(
+  p_owner uuid, p_key text, p_customer text, p_amount bigint, p_currency text
+) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog
+AS $$
+DECLARE a payment_contract.attempts%ROWTYPE;
+BEGIN
+  IF p_owner IS NULL OR p_key IS NULL OR length(btrim(p_key)) = 0 OR length(p_key) > 128
+    OR p_customer IS NULL OR length(btrim(p_customer)) = 0
+    OR p_amount IS NULL OR p_amount <= 0 OR p_amount > 100000000
+    OR p_currency IS DISTINCT FROM 'usd'
+  THEN RAISE EXCEPTION 'Invalid attempt request'; END IF;
+  INSERT INTO payment_contract.attempts(owner_id,idempotency_key,customer_id,amount_minor,currency,state)
+    VALUES(p_owner,p_key,p_customer,p_amount,p_currency,'reserved')
+    ON CONFLICT(owner_id,idempotency_key) DO NOTHING;
+  SELECT * INTO a FROM payment_contract.attempts
+    WHERE owner_id=p_owner AND idempotency_key=p_key FOR UPDATE;
+  IF a.customer_id IS DISTINCT FROM p_customer OR a.amount_minor IS DISTINCT FROM p_amount
+    OR a.currency IS DISTINCT FROM p_currency
+  THEN RAISE EXCEPTION 'Idempotency key input mismatch'; END IF;
+  IF a.state = 'canceled' THEN RAISE EXCEPTION 'Canceled attempt cannot be reused'; END IF;
+  RETURN a.id;
+END;
+$$;
+REVOKE ALL ON FUNCTION payment_contract.reserve_attempt(uuid,text,text,bigint,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION payment_contract.reserve_attempt(uuid,text,text,bigint,text) TO contract_backend;
+
+CREATE FUNCTION payment_contract.bind_provider_attempt(
+  p_attempt uuid, p_owner uuid, p_provider text, p_customer text, p_amount bigint, p_currency text
+) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog
+AS $$
+DECLARE a payment_contract.attempts%ROWTYPE;
+BEGIN
+  SELECT * INTO a FROM payment_contract.attempts WHERE id=p_attempt FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Unknown payment attempt'; END IF;
+  IF a.owner_id IS DISTINCT FROM p_owner OR a.customer_id IS DISTINCT FROM p_customer
+    OR a.amount_minor IS DISTINCT FROM p_amount OR a.currency IS DISTINCT FROM p_currency
+    OR p_provider IS NULL OR length(btrim(p_provider)) = 0
+  THEN RAISE EXCEPTION 'Provider binding mismatch'; END IF;
+  IF a.state NOT IN ('reserved','created','confirmed') THEN RAISE EXCEPTION 'Invalid binding transition'; END IF;
+  IF a.provider_id IS NOT NULL THEN
+    IF a.provider_id IS DISTINCT FROM p_provider THEN RAISE EXCEPTION 'Provider binding conflict'; END IF;
+    RETURN a.id;
+  END IF;
+  UPDATE payment_contract.attempts SET provider_id=p_provider,state='created' WHERE id=a.id;
+  RETURN a.id;
+END;
+$$;
+REVOKE ALL ON FUNCTION payment_contract.bind_provider_attempt(uuid,uuid,text,text,bigint,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION payment_contract.bind_provider_attempt(uuid,uuid,text,text,bigint,text) TO contract_backend;
 
 CREATE FUNCTION payment_contract.confirm_provider_payment(
   p_attempt uuid, p_owner uuid, p_provider text, p_customer text,

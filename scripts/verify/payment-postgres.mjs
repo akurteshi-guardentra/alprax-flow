@@ -67,6 +67,23 @@ try {
   assert.equal(config.Mounts.some(mount => mount.Type === 'bind' || mount.Type === 'volume'), false);
   console.log(`PostgreSQL ${await sql('show server_version;')} — network none, no ports or persistent mounts`);
   await sql(await readFile(new URL('./fixtures/payment-contract.sql', import.meta.url), 'utf8'));
+  const reserve = `select payment_contract.reserve_attempt('${owner}','same-request','cus_fixture',1050,'usd');`;
+  const reservationOne = sql(`begin; set local role contract_backend; ${reserve} select pg_sleep(5); commit;`, 'alprax_reserve_first')
+    .then(value => ({ value }), error => ({ error }));
+  await until(async () => (await sql("select count(*) from pg_stat_activity where application_name='alprax_reserve_first' and wait_event='PgSleep';")) === '1', 'First reservation did not hold transaction');
+  const reservationTwo = sql(`set role contract_backend; ${reserve}`, 'alprax_reserve_second')
+    .then(value => ({ value }), error => ({ error }));
+  await until(async () => (await sql(`select count(*) from pg_stat_activity
+    where application_name='alprax_reserve_second' and wait_event_type='Lock'
+    and cardinality(pg_blocking_pids(pid)) > 0;`)) === '1', 'Duplicate reservation did not wait on a lock');
+  const reservations = await Promise.all([reservationOne, reservationTwo]);
+  for (const result of reservations) if (result.error) throw result.error;
+  assert.equal(reservations[0].value.trim(), reservations[1].value.trim());
+  assert.match(reservations[0].value.trim(), /^[a-f0-9-]{36}$/);
+  assert.equal(await sql('select count(*) from payment_contract.attempts;'), '1');
+  assert.equal(await sql('select state from payment_contract.attempts;'), 'reserved');
+  await assert.rejects(sql(`set role contract_backend; ${reserve.replace('1050', '999')}`), /input mismatch/);
+  console.log('PASS: concurrent same-key reservation returns one server attempt; changed request denied');
   await sql(reset);
 
   // Begin a genuine first connection and hold its row lock after confirmation.

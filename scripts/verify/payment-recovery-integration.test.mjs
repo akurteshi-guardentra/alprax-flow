@@ -5,6 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { recoverPaymentAttempt } from '../../supabase/functions/_shared/payment-recovery.ts';
 import { createAttemptRepository } from '../../supabase/functions/_shared/payment-attempt-repository.ts';
 import { createStripeRecoveryProvider } from '../../supabase/functions/_shared/stripe-recovery-provider.ts';
+import { createPaymentRecoveryHandler } from '../../supabase/functions/_shared/payment-recovery-handler.ts';
 
 let db;
 before(async () => {
@@ -122,4 +123,26 @@ test('lost response after reservation commit reuses the persisted attempt', asyn
   assert.equal(recovered.attemptId, id);
   assert.equal(calls.length, 1);
   assert.equal((await db.query('select count(*)::int as n from payment_contract.attempts')).rows[0].n, 1);
+});
+test('HTTP boundary uses trusted identity and recovers through both adapters and SQL', async () => {
+  const { deps, calls } = setup({ loseBindResponse: true });
+  const handler = createPaymentRecoveryHandler({
+    authenticate: async token => token === 'fixture-token' ? request.ownerId : null,
+    resolveCustomer: async owner => owner === request.ownerId ? request.customerId : null,
+    recovery: deps,
+  });
+  const send = body => handler(new Request('https://fixture.invalid', { method: 'POST',
+    headers: { Authorization: 'Bearer fixture-token', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
+  const body = { requestKey: request.requestKey, amountMinor: request.amountMinor, currency: request.currency };
+  assert.equal((await send({ ...body, ownerId: request.ownerId })).status, 400);
+  assert.equal(calls.length, 0);
+  assert.equal((await send(body)).status, 409);
+  const recovered = await send(body);
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.headers.get('cache-control'), 'no-store');
+  const result = await recovered.json();
+  assert.equal(result.providerId, 'pi_fixture1');
+  assert.equal(result.providerStatus, 'requires_payment_method');
+  assert.equal(calls.length, 1);
+  assert.equal((await db.query('select count(*)::int as n from payment_contract.funding')).rows[0].n, 0);
 });

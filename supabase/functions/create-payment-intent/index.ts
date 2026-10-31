@@ -143,8 +143,9 @@ serve(async (req) => {
       customer: customerId,
       description: sanitizedDescription,
       metadata: {
-        user_id: user.id,
         ...sanitizedMetadata,
+        // Identity is server-owned; caller metadata must never override it.
+        user_id: user.id,
       },
       automatic_payment_methods: {
         enabled: true,

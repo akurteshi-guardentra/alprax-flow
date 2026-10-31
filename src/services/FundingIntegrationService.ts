@@ -7,9 +7,12 @@ export class FundingIntegrationService {
    * Create a payment intent for funding account
    */
   static async createFundingPaymentIntent(amountCents: number, description = 'Add funds to account') {
+    if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+      throw new Error('Funding amount must be a positive integer in cents');
+    }
     try {
       const paymentIntent = await StripePaymentService.createPaymentIntent(
-        amountCents,
+        amountCents / 100, // USD cents to the endpoint's major-unit contract
         'usd',
         description,
         { type: 'account_funding' }

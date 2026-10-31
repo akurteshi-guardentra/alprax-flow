@@ -62,6 +62,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run test:preflight
 
+      - name: Isolated payment SQL contract tests
+        if: ${{ !cancelled() }}
+        run: npm run test:payment-contract
+
   build:
     name: 🏗️ Build
     needs: test

@@ -22,9 +22,10 @@
     "deploy:ci": "cross-env CI=true npm run deploy",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "test:smoke": "vitest run",
-    "check": "npm run lint && npm run typecheck && npm run test:smoke && npm run test:preflight && npm run build",
+    "check": "npm run lint && npm run typecheck && npm run test:smoke && npm run test:preflight && npm run test:payment-contract && npm run build",
     "backend:preflight": "node scripts/verify/backend-preflight.mjs",
-    "test:preflight": "node --test scripts/verify/backend-preflight.test.mjs"
+    "test:preflight": "node --test scripts/verify/backend-preflight.test.mjs",
+    "test:payment-contract": "node --test scripts/verify/payment-contract.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.2.0",
@@ -108,6 +109,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.14",
     "@eslint/js": "^9.9.0",
     "@tailwindcss/typography": "^0.5.15",
     "@types/node": "^22.5.5",

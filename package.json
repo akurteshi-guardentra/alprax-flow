@@ -22,7 +22,9 @@
     "deploy:ci": "cross-env CI=true npm run deploy",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "test:smoke": "vitest run",
-    "check": "npm run lint && npm run typecheck && npm run test:smoke && npm run build"
+    "check": "npm run lint && npm run typecheck && npm run test:smoke && npm run test:preflight && npm run build",
+    "backend:preflight": "node scripts/verify/backend-preflight.mjs",
+    "test:preflight": "node --test scripts/verify/backend-preflight.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.2.0",

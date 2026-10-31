@@ -45,6 +45,7 @@ export default defineConfig({
       'src/tests/performanceMonitor.test.ts',
       'src/tests/storageValidation.test.ts',
       'src/tests/transactionCache.test.ts',
+      'src/tests/oauthConsent.test.tsx',
     ],
     exclude: [
       '**/node_modules/**',

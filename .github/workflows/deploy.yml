@@ -54,9 +54,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run typecheck
 
-      - name: Offline auth smoke tests
+      - name: Offline regression tests
         if: ${{ !cancelled() }}
         run: npm run test:smoke
+
+      - name: Backend preflight scanner tests
+        if: ${{ !cancelled() }}
+        run: npm run test:preflight
 
   build:
     name: 🏗️ Build

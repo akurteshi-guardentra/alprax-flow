@@ -1,0 +1,125 @@
+import { after, before, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import { recoverPaymentAttempt } from '../../supabase/functions/_shared/payment-recovery.ts';
+import { createAttemptRepository } from '../../supabase/functions/_shared/payment-attempt-repository.ts';
+import { createStripeRecoveryProvider } from '../../supabase/functions/_shared/stripe-recovery-provider.ts';
+
+let db;
+before(async () => {
+  db = new PGlite();
+  await db.exec(await readFile(new URL('./fixtures/payment-contract.sql', import.meta.url), 'utf8'));
+});
+after(async () => { await db?.close(); });
+beforeEach(async () => { await db.exec('TRUNCATE payment_contract.funding,payment_contract.attempts'); });
+const request = { ownerId: '11111111-1111-4111-8111-111111111111', requestKey: 'checkout-fixture',
+  customerId: 'cus_fixture', amountMinor: 1050, currency: 'usd' };
+
+// Transport shim only: execute actual candidate RPCs under the restricted backend role.
+// Tests are sequential: PGlite has one connection; Docker separately tests contention.
+async function rpc(name, args) {
+  const signatures = {
+    reserve_attempt: ['p_owner','p_key','p_customer','p_amount','p_currency'],
+    read_attempt: ['p_attempt','p_owner'],
+    bind_provider_attempt: ['p_attempt','p_owner','p_provider','p_customer','p_amount','p_currency'],
+  };
+  const keys = signatures[name];
+  assert.ok(keys, 'Only reviewed RPCs can execute');
+  await db.exec('SET ROLE contract_backend');
+  try {
+    const placeholders = keys.map((_, index) => `$${index + 1}`).join(',');
+    const result = await db.query(`select * from payment_contract.${name}(${placeholders})`, keys.map(key => args[key]));
+    const rows = JSON.parse(JSON.stringify(result.rows));
+    return { data: name === 'read_attempt' ? rows : rows[0][name], error: null };
+  } catch {
+    return { data: null, error: { message: 'Synthetic database failure' } };
+  } finally { await db.exec('RESET ROLE'); }
+}
+function setup({ loseResponse = false, failBind = false, loseBindResponse = false, loseReserveResponse = false } = {}) {
+  const providerPayments = new Map();
+  const calls = [];
+  let createFailed = false, bindingFailed = false, committedResponseLost = false;
+  const client = { paymentIntents: {
+    async create(params, options) {
+      calls.push({ params, options });
+      const key = options.idempotencyKey;
+      let payment = providerPayments.get(key);
+      if (!payment) {
+        payment = { id: `pi_fixture${providerPayments.size + 1}`, amount: params.amount,
+          currency: params.currency, customer: params.customer, metadata: { ...params.metadata }, status: 'requires_payment_method' };
+        providerPayments.set(key, payment);
+      } else assert.deepEqual(params, calls[0].params, 'Retry parameters must remain identical');
+      if (loseResponse && !createFailed) { createFailed = true; throw new Error('Lost provider response'); }
+      return payment;
+    },
+    async retrieve(id) {
+      const found = [...providerPayments.values()].find(payment => payment.id === id);
+      if (!found) throw new Error('Provider payment missing');
+      return found;
+    },
+  } };
+  const repository = createAttemptRepository(async (name, args) => {
+    if (name === 'bind_provider_attempt' && failBind && !bindingFailed) {
+      bindingFailed = true;
+      return { data: null, error: { message: 'Synthetic binding failure' } };
+    }
+    const result = await rpc(name, args);
+    if (!committedResponseLost && ((loseBindResponse && name === 'bind_provider_attempt')
+      || (loseReserveResponse && name === 'reserve_attempt'))) {
+      committedResponseLost = true;
+      assert.equal(result.error, null);
+      return { data: null, error: { message: 'Committed response lost' } };
+    }
+    return result;
+  });
+  return { calls, providerPayments, deps: { ...repository, ...createStripeRecoveryProvider(client), now: Date.now } };
+}
+for (const scenario of [{ loseResponse: true }, { failBind: true }]) {
+  test(`recovers through actual SQL and both adapters after ${JSON.stringify(scenario)}`, async () => {
+    const { deps, calls, providerPayments } = setup(scenario);
+    await assert.rejects(recoverPaymentAttempt(request, deps));
+    assert.equal((await db.query('select state from payment_contract.attempts')).rows[0].state, 'reserved');
+    const recovered = await recoverPaymentAttempt(request, deps);
+    assert.equal(recovered.providerId, 'pi_fixture1');
+    assert.equal(providerPayments.size, 1);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[0], calls[1]);
+    assert.equal((await db.query('select count(*)::int as n from payment_contract.attempts')).rows[0].n, 1);
+    assert.equal((await db.query('select state from payment_contract.attempts')).rows[0].state, 'created');
+    await recoverPaymentAttempt(request, deps);
+    assert.equal(calls.length, 2, 'Bound recovery must retrieve instead of creating');
+    assert.equal((await db.query('select count(*)::int as n from payment_contract.funding')).rows[0].n, 0);
+  });
+}
+test('SQL rejects a changed amount before a second provider creation', async () => {
+  const { deps, calls } = setup();
+  await recoverPaymentAttempt(request, deps);
+  await assert.rejects(recoverPaymentAttempt({ ...request, amountMinor: 999 }, deps));
+  assert.equal(calls.length, 1);
+});
+test('expired unresolved SQL reservation cannot create another provider payment', async () => {
+  const { deps, calls } = setup({ loseResponse: true });
+  await assert.rejects(recoverPaymentAttempt(request, deps));
+  await db.exec("update payment_contract.attempts set created_at=now()-interval '24 hours'");
+  await assert.rejects(recoverPaymentAttempt(request, deps), /reconciliation/);
+  assert.equal(calls.length, 1);
+});
+test('lost response after committed binding retrieves the existing provider payment', async () => {
+  const { deps, calls, providerPayments } = setup({ loseBindResponse: true });
+  await assert.rejects(recoverPaymentAttempt(request, deps));
+  assert.equal((await db.query('select state from payment_contract.attempts')).rows[0].state, 'created');
+  await recoverPaymentAttempt(request, deps);
+  assert.equal(calls.length, 1);
+  assert.equal(providerPayments.size, 1);
+});
+test('lost response after reservation commit reuses the persisted attempt', async () => {
+  const { deps, calls } = setup({ loseReserveResponse: true });
+  await assert.rejects(recoverPaymentAttempt(request, deps));
+  assert.equal(calls.length, 0);
+  const id = (await db.query('select id from payment_contract.attempts')).rows[0].id;
+  const recovered = await recoverPaymentAttempt(request, deps);
+  assert.equal(recovered.attemptId, id);
+  assert.equal(calls.length, 1);
+  assert.equal((await db.query('select count(*)::int as n from payment_contract.attempts')).rows[0].n, 1);
+});

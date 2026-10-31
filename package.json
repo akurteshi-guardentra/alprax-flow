@@ -22,11 +22,12 @@
     "deploy:ci": "cross-env CI=true npm run deploy",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "test:smoke": "vitest run",
-    "check": "npm run lint && npm run typecheck && npm run test:smoke && npm run test:preflight && npm run test:payment-contract && npm run build",
+    "check": "npm run lint && npm run typecheck && npm run test:smoke && npm run test:preflight && npm run test:payment-contract && npm run test:payment-recovery && npm run build",
     "backend:preflight": "node scripts/verify/backend-preflight.mjs",
     "test:preflight": "node --test scripts/verify/backend-preflight.test.mjs",
     "test:payment-contract": "node --test scripts/verify/payment-contract.test.mjs",
-    "test:payment-postgres": "node scripts/verify/payment-postgres.mjs"
+    "test:payment-postgres": "node scripts/verify/payment-postgres.mjs",
+    "test:payment-recovery": "node --experimental-strip-types --test scripts/verify/payment-recovery-integration.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.2.0",

@@ -207,3 +207,19 @@ for (const [index, value] of [[1, null], [2, null], [2, ' '], [3, 'cus_wrong'], 
     assert.deepEqual(row, { state: 'reserved', provider_id: null });
   });
 }
+test('backend recovery read returns persisted fields only for the supplied owner', async () => {
+  const id = await privileged(reserveSql, request);
+  await db.exec('SET ROLE contract_backend');
+  try {
+    const rows = (await db.query('select * from payment_contract.read_attempt($1,$2)', [id, owner])).rows;
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].id, id);
+    assert.equal(rows[0].state, 'reserved');
+    assert.ok(Number.isFinite(new Date(rows[0].created_at).getTime()));
+    assert.equal((await db.query('select * from payment_contract.read_attempt($1,$2)', [id, other])).rows.length, 0);
+  } finally { await db.exec('RESET ROLE'); }
+  await db.exec('SET ROLE contract_browser');
+  try {
+    await assert.rejects(db.query('select * from payment_contract.read_attempt($1,$2)', [id, owner]), /permission denied/);
+  } finally { await db.exec('RESET ROLE'); }
+});

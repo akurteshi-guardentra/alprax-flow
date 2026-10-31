@@ -47,6 +47,7 @@ export default defineConfig({
       'src/tests/transactionCache.test.ts',
       'src/tests/oauthConsent.test.tsx',
       'src/tests/stripeOutcome.test.tsx',
+      'src/tests/paymentRecovery.test.ts',
       'src/tests/paymentIdentity.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',

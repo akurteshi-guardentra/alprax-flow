@@ -9,6 +9,7 @@ GRANT USAGE ON SCHEMA payment_contract TO contract_browser, contract_backend;
 CREATE TABLE payment_contract.attempts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   idempotency_key text NOT NULL DEFAULT gen_random_uuid()::text CHECK (length(idempotency_key) BETWEEN 1 AND 128),
   provider_id text UNIQUE CHECK (provider_id <> ''),
   customer_id text NOT NULL CHECK (customer_id <> ''),
@@ -88,6 +89,13 @@ END;
 $$;
 REVOKE ALL ON FUNCTION payment_contract.bind_provider_attempt(uuid,uuid,text,text,bigint,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION payment_contract.bind_provider_attempt(uuid,uuid,text,text,bigint,text) TO contract_backend;
+
+CREATE FUNCTION payment_contract.read_attempt(p_attempt uuid, p_owner uuid)
+RETURNS SETOF payment_contract.attempts
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog
+AS $$ SELECT * FROM payment_contract.attempts WHERE id=p_attempt AND owner_id=p_owner; $$;
+REVOKE ALL ON FUNCTION payment_contract.read_attempt(uuid,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION payment_contract.read_attempt(uuid,uuid) TO contract_backend;
 
 CREATE FUNCTION payment_contract.confirm_provider_payment(
   p_attempt uuid, p_owner uuid, p_provider text, p_customer text,

@@ -1,5 +1,9 @@
 import { safeGetItem, safeSetItem } from './storage-utils';
-import { captureError } from './error-tracking';
+import { isRecord, isStringArray, isTimestamp } from './storage-shapes';
+
+function isTransactionEnvelope(value: unknown): value is { timestamp: number; data: unknown[]; version: string } {
+  return isRecord(value) && isTimestamp(value.timestamp) && Array.isArray(value.data) && value.version === '1.0';
+}
 
 interface CacheOptions {
   /** Maximum age of cache in milliseconds before considered stale (default: 1 hour) */
@@ -29,9 +33,10 @@ export const transactionCache = {
    */
   storeTransactions: (
     key: string, 
-    transactions: any[], 
+    transactions: unknown[],
     options: CacheOptions = {}
   ): boolean => {
+    if (key === 'index') return false;
     try {
       const opts = { ...DEFAULT_OPTIONS, ...options };
       
@@ -43,10 +48,10 @@ export const transactionCache = {
       };
       
       // Store in localStorage with safe method
-      safeSetItem(`${opts.keyPrefix}${key}`, cacheData);
+      if (!safeSetItem(`${opts.keyPrefix}${key}`, cacheData)) return false;
       
       // Update cache index for management
-      const cacheIndex = safeGetItem<string[]>(`${opts.keyPrefix}index`, []);
+      const cacheIndex = safeGetItem<string[]>(`${opts.keyPrefix}index`, [], isStringArray);
       if (!cacheIndex.includes(key)) {
         cacheIndex.push(key);
         // Enforce max items limit by removing oldest items
@@ -56,9 +61,9 @@ export const transactionCache = {
             localStorage.removeItem(`${opts.keyPrefix}${oldKey}`);
           });
           const newIndex = cacheIndex.slice(cacheIndex.length - (opts.maxItems || DEFAULT_OPTIONS.maxItems!));
-          safeSetItem(`${opts.keyPrefix}index`, newIndex);
+          if (!safeSetItem(`${opts.keyPrefix}index`, newIndex)) return false;
         } else {
-          safeSetItem(`${opts.keyPrefix}index`, cacheIndex);
+          if (!safeSetItem(`${opts.keyPrefix}index`, cacheIndex)) return false;
         }
       }
       
@@ -72,15 +77,17 @@ export const transactionCache = {
   /**
    * Retrieve transactions from cache if not expired
    */
-  getTransactions: <T>(
+  getTransactions: (
     key: string, 
     options: CacheOptions = {}
-  ): { data: T[] | null, isFresh: boolean, timestamp: number | null } => {
+  ): { data: unknown[] | null, isFresh: boolean, timestamp: number | null } => {
+    if (key === 'index') return { data: null, isFresh: false, timestamp: null };
     try {
       const opts = { ...DEFAULT_OPTIONS, ...options };
-      const cachedData = safeGetItem<{ timestamp: number, data: T[], version: string } | null>(
+      const cachedData = safeGetItem<{ timestamp: number, data: unknown[], version: string } | null>(
         `${opts.keyPrefix}${key}`, 
-        null
+        null,
+        isTransactionEnvelope
       );
       
       if (!cachedData) {
@@ -88,7 +95,7 @@ export const transactionCache = {
       }
       
       const now = Date.now();
-      const isFresh = now - cachedData.timestamp < (opts.maxAge || DEFAULT_OPTIONS.maxAge!);
+      const isFresh = cachedData.timestamp <= now && now - cachedData.timestamp < (opts.maxAge ?? DEFAULT_OPTIONS.maxAge!);
       
       return { 
         data: cachedData.data, 
@@ -105,14 +112,15 @@ export const transactionCache = {
    * Clear specific transaction cache
    */
   clearCache: (key: string, options: CacheOptions = {}): boolean => {
+    if (key === 'index') return false;
     try {
       const opts = { ...DEFAULT_OPTIONS, ...options };
       localStorage.removeItem(`${opts.keyPrefix}${key}`);
       
       // Update index
-      const cacheIndex = safeGetItem<string[]>(`${opts.keyPrefix}index`, []);
+      const cacheIndex = safeGetItem<string[]>(`${opts.keyPrefix}index`, [], isStringArray);
       const newIndex = cacheIndex.filter(k => k !== key);
-      safeSetItem(`${opts.keyPrefix}index`, newIndex);
+      if (!safeSetItem(`${opts.keyPrefix}index`, newIndex)) return false;
       
       return true;
     } catch (error) {
@@ -127,7 +135,7 @@ export const transactionCache = {
   clearAllCaches: (options: CacheOptions = {}): boolean => {
     try {
       const opts = { ...DEFAULT_OPTIONS, ...options };
-      const cacheIndex = safeGetItem<string[]>(`${opts.keyPrefix}index`, []);
+      const cacheIndex = safeGetItem<string[]>(`${opts.keyPrefix}index`, [], isStringArray);
       
       // Remove all cached items
       cacheIndex.forEach(key => {
@@ -150,11 +158,11 @@ export const transactionCache = {
   getCacheStats: (options: CacheOptions = {}) => {
     try {
       const opts = { ...DEFAULT_OPTIONS, ...options };
-      const cacheIndex = safeGetItem<string[]>(`${opts.keyPrefix}index`, []);
+      const cacheIndex = safeGetItem<string[]>(`${opts.keyPrefix}index`, [], isStringArray);
       
       let totalSize = 0;
-      let oldestTimestamp = Date.now();
-      let newestTimestamp = 0;
+      let oldestTimestamp: number | null = null;
+      let newestTimestamp: number | null = null;
       
       cacheIndex.forEach(key => {
         const item = localStorage.getItem(`${opts.keyPrefix}${key}`);
@@ -162,10 +170,10 @@ export const transactionCache = {
           totalSize += item.length;
           
           try {
-            const parsed = JSON.parse(item);
-            if (parsed.timestamp) {
-              oldestTimestamp = Math.min(oldestTimestamp, parsed.timestamp);
-              newestTimestamp = Math.max(newestTimestamp, parsed.timestamp);
+            const parsed: unknown = JSON.parse(item);
+            if (isTransactionEnvelope(parsed)) {
+              oldestTimestamp = oldestTimestamp === null ? parsed.timestamp : Math.min(oldestTimestamp, parsed.timestamp);
+              newestTimestamp = newestTimestamp === null ? parsed.timestamp : Math.max(newestTimestamp, parsed.timestamp);
             }
           } catch (e) {
             // Ignore parsing errors
@@ -176,8 +184,8 @@ export const transactionCache = {
       return {
         count: cacheIndex.length,
         totalSizeBytes: totalSize,
-        oldestTimestamp: oldestTimestamp !== Date.now() ? oldestTimestamp : null,
-        newestTimestamp: newestTimestamp !== 0 ? newestTimestamp : null,
+        oldestTimestamp,
+        newestTimestamp,
         approximateSizeMB: (totalSize / (1024 * 1024)).toFixed(2)
       };
     } catch (error) {

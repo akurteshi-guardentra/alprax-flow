@@ -9,5 +9,7 @@ export interface NetworkInformation extends Partial<Pick<EventTarget, 'addEventL
 
 export type CapabilityNavigator = Navigator & {
   connection?: NetworkInformation;
+  mozConnection?: NetworkInformation;
+  webkitConnection?: NetworkInformation;
   deviceMemory?: number;
 };

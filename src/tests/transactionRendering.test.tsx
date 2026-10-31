@@ -20,6 +20,26 @@ const transaction = {
 };
 
 describe('transaction rendering transitions', () => {
+  it.each(['pending', 'failed', 'canceled', 'cancelled'])('does not invent a completed timeline event for %s', status => {
+    render(<TransactionDetail isOpen onClose={vi.fn()} transaction={{ ...transaction, status, timeline: undefined }} />);
+    expect(screen.getByText('Initiated')).toBeInTheDocument();
+    expect(screen.queryByText('Completed')).not.toBeInTheDocument();
+    if (status === 'failed') expect(screen.getByText('Failed')).toBeInTheDocument();
+    if (status.startsWith('cancel')) {
+      expect(screen.getByText('Canceled')).toBeInTheDocument();
+      expect(screen.queryByText('Processing')).not.toBeInTheDocument();
+    }
+  });
+  it('shows supplied completed status in the fallback timeline', () => {
+    render(<TransactionDetail isOpen onClose={vi.fn()} transaction={{ ...transaction, timeline: undefined }} />);
+    expect(screen.getByText('Initiated')).toBeInTheDocument();
+    expect(screen.getAllByText('Completed')).toHaveLength(2);
+  });
+  it('provides an accessible description and tolerates an unavailable date', () => {
+    render(<TransactionDetail isOpen onClose={vi.fn()} transaction={{ ...transaction, created_at: 'invalid' }} />);
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('Transaction amount, participants, status and timeline.');
+    expect(screen.getByText('Date unavailable')).toBeInTheDocument();
+  });
   it('opens details after no selection, updates direction, and clears selection', () => {
     const props = { isOpen: true, onClose: vi.fn() };
     const { rerender } = render(<TransactionDetail {...props} transaction={null} />);

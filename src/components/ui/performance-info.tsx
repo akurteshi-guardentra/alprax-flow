@@ -12,7 +12,7 @@ interface PerformanceInfoProps {
 
 export function PerformanceInfo({ showAdvanced = false }: PerformanceInfoProps) {
   const { metrics } = usePerformanceMetrics();
-  const [profilerData, setProfilerData] = useState<any>(null);
+  const [profilerData, setProfilerData] = useState<ReturnType<typeof performanceProfiler.exportData> | null>(null);
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {

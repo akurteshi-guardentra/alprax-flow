@@ -1,18 +1,36 @@
 import React from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { TransactionTimeline } from './TransactionTimeline';
-import { format, formatRelative } from 'date-fns';
+import { TransactionTimeline, type TransactionTimelineEvent } from './TransactionTimeline';
+import { format } from 'date-fns';
 import { ExternalLink, ArrowDownLeft, ArrowUpRight, Star, Copy, Check, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import { hapticFeedback } from '@/lib/haptics';
 import { useTransactionSubmission } from '@/hooks/useTransactionSubmission'; // Import for fiat rate
-import { CurrencySymbol } from "@/components/CurrencyDisplay"; // Import CurrencySymbol
+
+interface DetailTransaction {
+  amount: string | number;
+  timestamp?: string;
+  created_at?: string;
+  transaction_type?: string;
+  from?: string;
+  status?: string;
+  timeline?: TransactionTimelineEvent[];
+  hash?: string;
+  recipient_name?: string;
+  from_address?: string;
+  to_address?: string;
+  equivalent_fiat?: string | number;
+  memo?: string;
+  transfer_purpose?: string;
+  transfer_category?: string;
+  recipient_country?: string;
+}
 
 interface TransactionDetailProps {
-  transaction: any;
+  transaction: DetailTransaction | null;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -24,24 +42,25 @@ export function TransactionDetail({ transaction, isOpen, onClose }: TransactionD
   if (!transaction) return null;
 
   // Format the transaction date nicely
-  const formattedDate = formatRelative(new Date(transaction.timestamp || transaction.created_at), new Date());
-  const exactDate = format(new Date(transaction.timestamp || transaction.created_at), 'PPP pp');
+  const timestamp = transaction.timestamp || transaction.created_at;
+  const date = timestamp ? new Date(timestamp) : null;
+  const exactDate = date && Number.isFinite(date.getTime()) ? format(date, 'PPP pp') : 'Date unavailable';
 
   // Determine transaction type for the timeline view
   const transactionType = transaction.transaction_type ||
     (transaction.from === 'me' ? 'sent' : 'received');
 
   // Create timeline events if they don't exist
-  const timeline = transaction.timeline || [
-    { status: 'initiated', timestamp: transaction.timestamp || transaction.created_at },
-    ...(transaction.status === 'completed' ? [{ status: 'completed', timestamp: transaction.timestamp || transaction.created_at }] : []),
-  ];
+  const timeline: TransactionTimelineEvent[] = transaction.timeline ?? (date && Number.isFinite(date.getTime()) ? [
+    { id: 'initiated', title: 'Initiated', status: 'pending', timestamp: date.toISOString() },
+    ...(transaction.status === 'completed' ? [{ id: 'completed', title: 'Completed', status: 'completed' as const, timestamp: date.toISOString() }] : []),
+  ] : []);
     // Generate a view URL for transaction details (using Stellar Explorer behind the scenes)
   const transactionDetailsUrl = transaction.hash ?
     `https://stellar.expert/explorer/testnet/tx/${transaction.hash}` : null;
 
   // Format transaction amount with plus/minus sign and styling
-  const fiatAmount = (parseFloat(transaction.amount) * fiatRate).toFixed(2);
+  const fiatAmount = (Number.parseFloat(String(transaction.amount)) * fiatRate).toFixed(2);
   const formattedAmount = `${transactionType === 'sent' ? '-' : '+'} ${fiatAmount} ${defaultFiat}`;
 
   // Get appropriate transaction icon
@@ -81,6 +100,7 @@ export function TransactionDetail({ transaction, isOpen, onClose }: TransactionD
              transactionType === 'funding' ? 'Account Funding' :
              'Transaction Details'}
           </DialogTitle>
+          <DialogDescription className="sr-only">Transaction amount, participants, status and timeline.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 pt-2">
@@ -98,7 +118,7 @@ export function TransactionDetail({ transaction, isOpen, onClose }: TransactionD
               )}
               <div>
                 <div className="font-medium text-white">
-                  {transaction.status === 'completed' ? 'Completed' : 'Processing'}
+                  {transaction.status === 'completed' ? 'Completed' : transaction.status === 'failed' ? 'Failed' : ['canceled', 'cancelled'].includes(transaction.status) ? 'Canceled' : 'Processing'}
                 </div>
                 <div className="text-xs text-white/60">{exactDate}</div>
               </div>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { loadStripe } from '@stripe/stripe-js';
 import {
   Elements,
@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loader2, CreditCard, CheckCircle, AlertCircle } from 'lucide-react';
-import { StripePaymentService } from '@/services/StripePaymentService';
 import { toast } from 'sonner';
 
 const stripePromise = loadStripe('pk_test_TYooMQauvdEDq54NiTphI7jx');
@@ -21,6 +20,8 @@ interface StripeCardPaymentProps {
   currency: string;
   onSuccess: () => void;
   onError: (error: string) => void;
+  onPending?: () => void;
+  onProcessingChange?: (processing: boolean) => void;
 }
 
 function StripeCardPayment(props: StripeCardPaymentProps) {
@@ -29,60 +30,55 @@ function StripeCardPayment(props: StripeCardPaymentProps) {
   const [error, setError] = useState<string>('');
   const [processing, setProcessing] = useState(false);
   const [succeeded, setSucceeded] = useState(false);
+  const [pending, setPending] = useState(false);
+  const submitted = useRef(false);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!stripe || !elements) {
-      return;
-    }
-
+    if (!stripe || !elements || submitted.current) return;
+    submitted.current = true;
     setProcessing(true);
+    props.onProcessingChange?.(true);
     setError('');
-
-    const cardElement = elements.getElement(CardElement);
-
-    if (!cardElement) {
-      setError('Card element not found');
-      setProcessing(false);
-      return;
-    }
-
-    // Create payment method
-    const { error: paymentMethodError, paymentMethod } = await stripe.createPaymentMethod({
-      type: 'card',
-      card: cardElement,
-    });
-
-    if (paymentMethodError) {
-      setError(paymentMethodError.message || 'Payment method creation failed');
-      setProcessing(false);
-      return;
-    }
-
-    // Confirm payment
-    const { error: confirmError, paymentIntent } = await stripe.confirmCardPayment(
-      props.clientSecret,
-      {
-        payment_method: paymentMethod.id,
+    let confirmationStarted = false;
+    const holdForReview = () => {
+      setPending(true);
+      setError('Payment status needs verification. Do not pay again.');
+      props.onPending?.();
+    };
+    try {
+      const cardElement = elements.getElement(CardElement);
+      if (!cardElement) {
+        setError('Card element not found');
+        return;
       }
-    );
-
-    if (confirmError) {
-      setError(confirmError.message || 'Payment confirmation failed');
+      const { error: methodError, paymentMethod } = await stripe.createPaymentMethod({
+        type: 'card', card: cardElement,
+      });
+      if (methodError || !paymentMethod) {
+        setError(methodError?.message || 'Payment method creation failed');
+        return;
+      }
+      confirmationStarted = true;
+      const { error: confirmError, paymentIntent } = await stripe.confirmCardPayment(
+        props.clientSecret, { payment_method: paymentMethod.id },
+      );
+      if (!confirmError && paymentIntent?.status === 'succeeded') {
+        setSucceeded(true);
+        toast.success('Card payment confirmed');
+        props.onSuccess();
+      } else {
+        // A failed response does not prove that no charge occurred.
+        holdForReview();
+      }
+    } catch {
+      if (confirmationStarted) holdForReview();
+      else setError('Unable to prepare the card. Please try again.');
+    } finally {
+      if (!confirmationStarted) submitted.current = false;
       setProcessing(false);
-      return;
-    }
-
-    if (paymentIntent.status === 'succeeded') {
-      setSucceeded(true);
-      setProcessing(false);
-      toast.success('Payment successful!');
-      props.onSuccess();
-    } else {
-      setError('Payment was not successful');
-      setProcessing(false);
-      props.onError('Payment was not successful');
+      props.onProcessingChange?.(false);
     }
   };
 
@@ -150,7 +146,7 @@ function StripeCardPayment(props: StripeCardPaymentProps) {
           <Button
             type="submit"
             className="w-full"
-            disabled={!stripe || processing || succeeded}
+            disabled={!stripe || processing || succeeded || pending}
           >
             {processing ? (
               <>
@@ -163,7 +159,7 @@ function StripeCardPayment(props: StripeCardPaymentProps) {
                 Payment Complete
               </>
             ) : (
-              `Pay ${formatCurrency(props.amount, props.currency)}`
+              pending ? 'Payment verification pending' : `Pay ${formatCurrency(props.amount, props.currency)}`
             )}
           </Button>
         </form>

@@ -46,6 +46,7 @@ export default defineConfig({
       'src/tests/storageValidation.test.ts',
       'src/tests/transactionCache.test.ts',
       'src/tests/oauthConsent.test.tsx',
+      'src/tests/stripeOutcome.test.tsx',
       'src/tests/paymentIdentity.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',

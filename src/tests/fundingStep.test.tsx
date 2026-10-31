@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ create: vi.fn(), process: vi.fn(), success: undefined as undefined | (() => void) }));
+const mocks = vi.hoisted(() => ({ create: vi.fn(), process: vi.fn(), success: undefined as undefined | (() => void), pending: undefined as undefined | (() => void), busy: undefined as undefined | ((busy: boolean) => void) }));
 vi.mock('@/hooks/useFundingIntegration', () => ({ useFundingIntegration: () => ({
   createPaymentIntent: mocks.create, processPayment: mocks.process, isProcessing: false,
 }) }));
-vi.mock('@/components/payment/StripeCardPayment', () => ({ StripeCardPaymentWrapper: (props: { onSuccess: () => void }) => {
+vi.mock('@/components/payment/StripeCardPayment', () => ({ StripeCardPaymentWrapper: (props: { onSuccess: () => void; onPending?: () => void; onProcessingChange?: (busy: boolean) => void }) => {
   mocks.success = props.onSuccess;
+  mocks.pending = props.onPending;
+  mocks.busy = props.onProcessingChange;
   return <button onClick={props.onSuccess}>Submit test card</button>;
 } }));
 vi.mock('@/components/payment-hub/PaymentMethodSelector', () => ({ PaymentMethodSelector: () => null }));
@@ -57,4 +59,18 @@ describe('payment step confirmation boundary', () => {
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('button', { name: 'Submit test card' })).not.toBeInTheDocument();
   });
+  it('blocks Back during provider work and retains an uncertain attempt for review', async () => {
+    const next = vi.fn();
+    render(<PaymentMethodStep data={{ amount: '10.50', paymentMethod: 'card' }} onNext={next} onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pay with Card' }));
+    await screen.findByRole('button', { name: 'Submit test card' });
+    act(() => mocks.busy?.(true));
+    expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
+    act(() => mocks.pending?.());
+    expect(screen.getByText('Payment needs verification')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(next).not.toHaveBeenCalled();
+    expect(mocks.process).not.toHaveBeenCalled();
+  });
+
 });

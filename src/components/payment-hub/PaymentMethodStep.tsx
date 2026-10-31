@@ -20,6 +20,8 @@ export function PaymentMethodStep({ data, onNext, onBack }: PaymentMethodStepPro
   } | null>(null);
   const [confirmation, setConfirmation] = useState<'verifying' | 'pending' | 'review' | null>(null);
   const confirmationStarted = useRef(false);
+  const [providerProcessing, setProviderProcessing] = useState(false);
+  const providerBusy = useRef(false);
   
   const { createPaymentIntent, processPayment, isProcessing } = useFundingIntegration();
 
@@ -75,7 +77,6 @@ export function PaymentMethodStep({ data, onNext, onBack }: PaymentMethodStepPro
 
   const handlePaymentError = (error: string) => {
     toast.error(error);
-    setShowStripePayment(false);
   };
 
   if (confirmation) {
@@ -107,7 +108,8 @@ export function PaymentMethodStep({ data, onNext, onBack }: PaymentMethodStepPro
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setShowStripePayment(false)}
+            disabled={providerProcessing}
+            onClick={() => { if (!providerBusy.current) setShowStripePayment(false); }}
             className="text-white/70 hover:text-white"
           >
             Back
@@ -119,6 +121,12 @@ export function PaymentMethodStep({ data, onNext, onBack }: PaymentMethodStepPro
           amount={cardPayment.amountCents / 100}
           currency="usd"
           onSuccess={handlePaymentSuccess}
+          onProcessingChange={busy => { providerBusy.current = busy; setProviderProcessing(busy); }}
+          onPending={() => {
+            confirmationStarted.current = true;
+            setShowStripePayment(false);
+            setConfirmation('review');
+          }}
           onError={handlePaymentError}
         />
       </motion.div>

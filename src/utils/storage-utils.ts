@@ -5,7 +5,7 @@
 export class SecureStorage {
   private static readonly PREFIX = 'alprax_';
 
-  static setItem(key: string, value: any): void {
+  static setItem(key: string, value: unknown): void {
     try {
       const prefixedKey = this.PREFIX + key;
       const serializedValue = JSON.stringify({
@@ -69,7 +69,7 @@ export class SecureStorage {
 /**
  * Safe storage utilities (existing)
  */
-export const safeSetItem = (key: string, value: any): boolean => {
+export const safeSetItem = (key: string, value: unknown): boolean => {
   try {
     const serialized = JSON.stringify(value);
     localStorage.setItem(key, serialized);

@@ -42,6 +42,7 @@ export default defineConfig({
       'src/tests/transactionRendering.test.tsx',
       'src/tests/storageInfo.test.ts',
       'src/tests/browserCapabilities.test.ts',
+      'src/tests/performanceMonitor.test.ts',
     ],
     exclude: [
       '**/node_modules/**',

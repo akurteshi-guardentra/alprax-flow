@@ -7,16 +7,16 @@ interface LogContext {
   error?: string
   status?: string
   metric?: string
-  metrics?: any
+  metrics?: unknown
   scope?: string
   permission?: string
   title?: string
   value?: number
   score?: number
   threshold?: number
-  thresholds?: any
+  thresholds?: unknown
   unit?: string
-  metadata?: Record<string, any>
+  metadata?: Record<string, unknown>
 }
 
 interface LogEntry extends LogContext {
@@ -108,7 +108,7 @@ class Logger {
 
   // Transaction-specific logging
   transaction = {
-    start: (transactionId: string, metadata?: Record<string, any>) => {
+    start: (transactionId: string, metadata?: Record<string, unknown>) => {
       this.info('Transaction started', {
         transactionId,
         action: 'transaction_start',
@@ -116,7 +116,7 @@ class Logger {
       })
     },
     
-    success: (transactionId: string, metadata?: Record<string, any>) => {
+    success: (transactionId: string, metadata?: Record<string, unknown>) => {
       this.info('Transaction completed successfully', {
         transactionId,
         action: 'transaction_success',
@@ -124,7 +124,7 @@ class Logger {
       })
     },
     
-    error: (transactionId: string, error: string, metadata?: Record<string, any>) => {
+    error: (transactionId: string, error: string, metadata?: Record<string, unknown>) => {
       this.error('Transaction failed', {
         transactionId,
         action: 'transaction_error',
@@ -134,7 +134,7 @@ class Logger {
   }
 
   // User action logging
-  userAction(action: string, component: string, metadata?: Record<string, any>) {
+  userAction(action: string, component: string, metadata?: Record<string, unknown>) {
     this.info(`User action: ${action}`, {
       action,
       component,

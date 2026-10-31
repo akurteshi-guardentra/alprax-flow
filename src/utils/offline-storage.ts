@@ -1,5 +1,5 @@
 interface CacheEntry {
-  data: any
+  data: unknown
   timestamp: number
   expiry?: number
 }
@@ -7,7 +7,7 @@ interface CacheEntry {
 interface QueueItem {
   id: string
   action: string
-  data: any
+  data: unknown
   timestamp: number
   retries: number
 }
@@ -19,7 +19,7 @@ class OfflineStorage {
   private readonly DEFAULT_TTL = 24 * 60 * 60 * 1000 // 24 hours
 
   // Cache management
-  async setCache(key: string, data: any, ttl: number = this.DEFAULT_TTL): Promise<void> {
+  async setCache(key: string, data: unknown, ttl: number = this.DEFAULT_TTL): Promise<void> {
     try {
       const entry: CacheEntry = {
         data,
@@ -33,7 +33,7 @@ class OfflineStorage {
     }
   }
 
-  async getCache(key: string): Promise<any | null> {
+  async getCache(key: string): Promise<unknown | null> {
     try {
       const item = localStorage.getItem(this.CACHE_PREFIX + key)
       if (!item) return null
@@ -88,7 +88,7 @@ class OfflineStorage {
   }
 
   // Offline queue management
-  async addToQueue(action: string, data: any): Promise<string> {
+  async addToQueue(action: string, data: unknown): Promise<string> {
     try {
       const queue = await this.getQueue()
       const item: QueueItem = {

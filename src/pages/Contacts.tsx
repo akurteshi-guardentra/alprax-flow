@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/utils/error-message';
 
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
@@ -66,9 +67,9 @@ const Contacts = () => {
       if (error) throw error;
       setContacts((prev) => [...prev, ...(data || [])].sort((a, b) => a.recipient_name.localeCompare(b.recipient_name)));
       toast.success(`Added ${data?.length ?? 0} sample recipients`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Seed error', err);
-      toast.error(err?.message || 'Failed to add sample recipients');
+      toast.error(getErrorMessage(err, 'Failed to add sample recipients'));
     } finally {
       setIsSeeding(false);
     }

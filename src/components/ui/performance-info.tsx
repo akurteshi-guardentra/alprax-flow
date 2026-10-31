@@ -114,17 +114,17 @@ export function PerformanceInfo({ showAdvanced = false }: PerformanceInfoProps) 
         {showAdvanced && profilerData && (
           <div className="space-y-2 pt-2 border-t border-white/20">
             <div className="text-xs text-white/70">
-              Slow Operations: {profilerData.summary.slowOperations.length}
+              Recorded metrics: {profilerData.summary.metricsCount}
             </div>
             
             <div className="text-xs space-y-1">
               <div className="flex justify-between">
-                <span className="text-white/70">Avg Render:</span>
-                <span className="text-white">{profilerData.summary.averageRender.toFixed(1)}ms</span>
+                <span className="text-white/70">Session uptime:</span>
+                <span className="text-white">{(profilerData.summary.uptime / 1000).toFixed(1)}s</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-white/70">Avg API:</span>
-                <span className="text-white">{profilerData.summary.averageApi.toFixed(1)}ms</span>
+                <span className="text-white/70">Heap usage:</span>
+                <span className="text-white">{profilerData.summary.memory.memoryUsagePercent === undefined ? 'Unavailable' : `${profilerData.summary.memory.memoryUsagePercent.toFixed(1)}%`}</span>
               </div>
             </div>
 

@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/utils/error-message';
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -54,9 +55,9 @@ const KYCVerificationForm = ({ onSubmit }: KYCVerificationFormProps) => {
       } else {
         toast.error("Submission function not provided");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error submitting KYC verification:', error);
-      toast.error(error.message || "Failed to submit verification");
+      toast.error(getErrorMessage(error, "Failed to submit verification"));
     } finally {
       setIsSubmitting(false);
     }

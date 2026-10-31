@@ -9,7 +9,7 @@ export interface ErrorContext {
   sessionId?: string;
   component?: string;
   action?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface ErrorReport {
@@ -209,12 +209,12 @@ class ErrorTracker {
   }
 
   // Manual error capturing with context
-  public captureException(error: Error, extra: Record<string, any> = {}): string {
+  public captureException(error: Error, extra: Record<string, unknown> = {}): string {
     return this.captureError(error, { metadata: extra }, 'medium');
   }
 
   // Capture user actions for debugging
-  public captureUserAction(action: string, data: Record<string, any> = {}): void {
+  public captureUserAction(action: string, data: Record<string, unknown> = {}): void {
     if (ENV.isDevelopment) {
       console.log('User action:', action, data);
     }
@@ -246,8 +246,8 @@ export { ErrorTracker };
 export const captureError = (error: Error, context?: Partial<ErrorContext>, severity?: ErrorReport['severity']) => 
   errorTracker.captureError(error, context, severity);
 
-export const captureException = (error: Error, extra?: Record<string, any>) => 
+export const captureException = (error: Error, extra?: Record<string, unknown>) =>
   errorTracker.captureException(error, extra);
 
-export const captureUserAction = (action: string, data?: Record<string, any>) => 
+export const captureUserAction = (action: string, data?: Record<string, unknown>) =>
   errorTracker.captureUserAction(action, data);

@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/utils/error-message';
 
 import { User, Camera, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -103,9 +104,9 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
       const url = await uploadAvatar(file);
       setAvatarUrl(url);
       toast.success("Avatar updated successfully!");
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error uploading avatar:', error);
-      toast.error(error.message || "Failed to upload avatar");
+      toast.error(getErrorMessage(error, "Failed to upload avatar"));
     } finally {
       setUploading(false);
     }

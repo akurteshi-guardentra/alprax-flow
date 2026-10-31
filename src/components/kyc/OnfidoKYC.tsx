@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/utils/error-message';
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -90,15 +91,15 @@ export default function OnfidoKYC({ onCompleted }: OnfidoKYCProps) {
               if (insertErr) throw insertErr;
 
               onCompleted?.();
-            } catch (e: any) {
+            } catch (e: unknown) {
               console.error(e);
-              setError(e.message || "Failed to record verification.");
+              setError(getErrorMessage(e, "Failed to record verification."));
             }
           },
         });
-      } catch (e: any) {
+      } catch (e: unknown) {
         console.error(e);
-        setError(e.message || "Failed to initialize Onfido.");
+        setError(getErrorMessage(e, "Failed to initialize Onfido."));
       } finally {
         setLoading(false);
       }

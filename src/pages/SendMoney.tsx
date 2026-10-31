@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/utils/error-message';
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -59,10 +60,10 @@ const SendMoney = () => {
       } else {
         toast.error(result.error || "Payment failed. Please try again.");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Send error:', error);
       toast.dismiss(toastId);
-      toast.error(error.message || "Failed to send payment");
+      toast.error(getErrorMessage(error, "Failed to send payment"));
     } finally {
       setLoading(false);
     }

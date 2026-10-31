@@ -46,6 +46,9 @@ export default defineConfig({
       'src/tests/storageValidation.test.ts',
       'src/tests/transactionCache.test.ts',
       'src/tests/oauthConsent.test.tsx',
+      'src/tests/schedulerAuth.test.ts',
+      'src/tests/errorMessage.test.ts',
+      'src/tests/performanceInfo.test.tsx',
     ],
     exclude: [
       '**/node_modules/**',

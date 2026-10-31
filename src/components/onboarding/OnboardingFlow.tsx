@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/utils/error-message';
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -70,9 +71,9 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
         setAccountCreated(true);
         toast.success('Wallet created successfully!');
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Account creation error:', error);
-      setAccountError(error.message || 'Failed to create wallet. Please try again.');
+      setAccountError(getErrorMessage(error, 'Failed to create wallet. Please try again.'));
       toast.error('Failed to create wallet');
     } finally {
       setIsCreatingAccount(false);

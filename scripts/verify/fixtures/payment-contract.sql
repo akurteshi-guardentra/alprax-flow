@@ -6,6 +6,19 @@ CREATE SCHEMA payment_contract;
 REVOKE ALL ON SCHEMA payment_contract FROM PUBLIC;
 GRANT USAGE ON SCHEMA payment_contract TO contract_browser, contract_backend;
 
+-- Provisioning is deliberately absent: trusted mapping reconciliation is a separate operation.
+CREATE TABLE payment_contract.customer_mappings (
+  owner_id uuid PRIMARY KEY,
+  customer_id text NOT NULL UNIQUE CHECK (customer_id ~ '^cus_[a-zA-Z0-9]+$')
+);
+ALTER TABLE payment_contract.customer_mappings ENABLE ROW LEVEL SECURITY;
+CREATE FUNCTION payment_contract.resolve_customer(p_owner uuid)
+RETURNS TABLE(owner_id uuid, customer_id text)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog
+AS $$ SELECT owner_id,customer_id FROM payment_contract.customer_mappings WHERE owner_id=p_owner; $$;
+REVOKE ALL ON FUNCTION payment_contract.resolve_customer(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION payment_contract.resolve_customer(uuid) TO contract_backend;
+
 CREATE TABLE payment_contract.attempts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL,

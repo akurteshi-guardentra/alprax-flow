@@ -6,6 +6,7 @@ import { recoverPaymentAttempt } from '../../supabase/functions/_shared/payment-
 import { createAttemptRepository } from '../../supabase/functions/_shared/payment-attempt-repository.ts';
 import { createStripeRecoveryProvider } from '../../supabase/functions/_shared/stripe-recovery-provider.ts';
 import { createPaymentRecoveryHandler } from '../../supabase/functions/_shared/payment-recovery-handler.ts';
+import { createPaymentIdentityAdapter } from '../../supabase/functions/_shared/payment-identity-adapter.ts';
 
 let db;
 before(async () => {
@@ -13,7 +14,7 @@ before(async () => {
   await db.exec(await readFile(new URL('./fixtures/payment-contract.sql', import.meta.url), 'utf8'));
 });
 after(async () => { await db?.close(); });
-beforeEach(async () => { await db.exec('TRUNCATE payment_contract.funding,payment_contract.attempts'); });
+beforeEach(async () => { await db.exec('TRUNCATE payment_contract.funding,payment_contract.attempts,payment_contract.customer_mappings'); });
 const request = { ownerId: '11111111-1111-4111-8111-111111111111', requestKey: 'checkout-fixture',
   customerId: 'cus_fixture', amountMinor: 1050, currency: 'usd' };
 
@@ -24,6 +25,7 @@ async function rpc(name, args) {
     reserve_attempt: ['p_owner','p_key','p_customer','p_amount','p_currency'],
     read_attempt: ['p_attempt','p_owner'],
     bind_provider_attempt: ['p_attempt','p_owner','p_provider','p_customer','p_amount','p_currency'],
+    resolve_customer: ['p_owner'],
   };
   const keys = signatures[name];
   assert.ok(keys, 'Only reviewed RPCs can execute');
@@ -32,7 +34,7 @@ async function rpc(name, args) {
     const placeholders = keys.map((_, index) => `$${index + 1}`).join(',');
     const result = await db.query(`select * from payment_contract.${name}(${placeholders})`, keys.map(key => args[key]));
     const rows = JSON.parse(JSON.stringify(result.rows));
-    return { data: name === 'read_attempt' ? rows : rows[0][name], error: null };
+    return { data: ['read_attempt', 'resolve_customer'].includes(name) ? rows : rows[0][name], error: null };
   } catch {
     return { data: null, error: { message: 'Synthetic database failure' } };
   } finally { await db.exec('RESET ROLE'); }
@@ -126,9 +128,12 @@ test('lost response after reservation commit reuses the persisted attempt', asyn
 });
 test('HTTP boundary uses trusted identity and recovers through both adapters and SQL', async () => {
   const { deps, calls } = setup({ loseBindResponse: true });
+  await db.query('insert into payment_contract.customer_mappings(owner_id,customer_id) values ($1,$2)', [request.ownerId, request.customerId]);
+  const identity = createPaymentIdentityAdapter({ auth: { getUser: async token => ({
+    data: { user: token === 'fixture-token' ? { id: request.ownerId } : null }, error: null,
+  }) } }, rpc);
   const handler = createPaymentRecoveryHandler({
-    authenticate: async token => token === 'fixture-token' ? request.ownerId : null,
-    resolveCustomer: async owner => owner === request.ownerId ? request.customerId : null,
+    ...identity,
     recovery: deps,
   });
   const send = body => handler(new Request('https://fixture.invalid', { method: 'POST',
@@ -145,4 +150,17 @@ test('HTTP boundary uses trusted identity and recovers through both adapters and
   assert.equal(result.providerStatus, 'requires_payment_method');
   assert.equal(calls.length, 1);
   assert.equal((await db.query('select count(*)::int as n from payment_contract.funding')).rows[0].n, 0);
+});
+test('unprovisioned verified user cannot create an attempt or provider payment', async () => {
+  const { deps, calls } = setup();
+  const identity = createPaymentIdentityAdapter({ auth: { getUser: async () => ({
+    data: { user: { id: request.ownerId } }, error: null,
+  }) } }, rpc);
+  const handler = createPaymentRecoveryHandler({ ...identity, recovery: deps });
+  const result = await handler(new Request('https://fixture.invalid', { method: 'POST',
+    headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requestKey: request.requestKey, amountMinor: 1050, currency: 'usd' }) }));
+  assert.equal(result.status, 409);
+  assert.equal(calls.length, 0);
+  assert.equal((await db.query('select count(*)::int as n from payment_contract.attempts')).rows[0].n, 0);
 });

@@ -16,7 +16,7 @@ before(async () => {
 });
 after(async () => { await db?.close(); });
 beforeEach(async () => {
-  await db.exec("RESET ROLE; RESET contract.user_id; TRUNCATE payment_contract.funding, payment_contract.attempts;");
+  await db.exec("RESET ROLE; RESET contract.user_id; TRUNCATE payment_contract.funding, payment_contract.attempts, payment_contract.customer_mappings;");
   await db.query(`insert into payment_contract.attempts(id,owner_id,provider_id,customer_id,amount_minor,currency)
     values ($1,$2,$3,$4,$5,$6)`, [attempt, owner, 'pi_fixture', 'cus_fixture', 1050, 'usd']);
 });
@@ -221,5 +221,22 @@ test('backend recovery read returns persisted fields only for the supplied owner
   await db.exec('SET ROLE contract_browser');
   try {
     await assert.rejects(db.query('select * from payment_contract.read_attempt($1,$2)', [id, owner]), /permission denied/);
+  } finally { await db.exec('RESET ROLE'); }
+});
+test('customer mappings are unique and unreadable/unwritable by browsers', async () => {
+  await db.query('insert into payment_contract.customer_mappings(owner_id,customer_id) values ($1,$2)', [owner, 'cus_fixture']);
+  await assert.rejects(db.query('insert into payment_contract.customer_mappings(owner_id,customer_id) values ($1,$2)', [other, 'cus_fixture']), /unique constraint/);
+  await db.exec('SET ROLE contract_browser');
+  try {
+    await assert.rejects(db.query('select * from payment_contract.resolve_customer($1)', [owner]), /permission denied/);
+    await assert.rejects(db.exec('select * from payment_contract.customer_mappings'), /permission denied/);
+    await assert.rejects(db.exec("update payment_contract.customer_mappings set customer_id='cus_other'"), /permission denied/);
+  } finally { await db.exec('RESET ROLE'); }
+  await db.exec('SET ROLE contract_backend');
+  try {
+    assert.deepEqual((await db.query('select * from payment_contract.resolve_customer($1)', [owner])).rows,
+      [{ owner_id: owner, customer_id: 'cus_fixture' }]);
+    assert.equal((await db.query('select * from payment_contract.resolve_customer($1)', [other])).rows.length, 0);
+    await assert.rejects(db.exec("update payment_contract.customer_mappings set customer_id='cus_other'"), /permission denied/);
   } finally { await db.exec('RESET ROLE'); }
 });

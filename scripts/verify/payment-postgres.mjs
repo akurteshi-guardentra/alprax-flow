@@ -35,6 +35,34 @@ const sql = (query, app = 'alprax_contract_check') => command([
   'exec', '-i', '-e', `PGAPPNAME=${app}`, container,
   'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres',
 ], query);
+function holdTransaction(query, app) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(docker, ['exec', '-i', '-e', `PGAPPNAME=${app}`, container,
+      'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres'],
+    { env, shell: false, windowsHide: true, stdio: 'pipe' });
+    let output = '', errors = '', ready = false, complete;
+    const done = new Promise(doneResolve => { complete = doneResolve; });
+    const timer = setTimeout(() => child.kill(), 45000);
+    child.stdout.on('data', data => {
+      output += data;
+      if (!ready && output.includes('ALPRAX_HOLD_READY')) {
+        ready = true;
+        resolve({ finish: () => { child.stdin.end('COMMIT;\n'); return done; } });
+      }
+    });
+    child.stderr.on('data', data => { errors += data; });
+    child.stdin.on('error', () => {});
+    child.on('error', error => { clearTimeout(timer); complete({ error }); reject(error); });
+    child.on('close', code => {
+      clearTimeout(timer);
+      const error = new Error(`Held transaction ended (${code}): ${errors.trim()}`);
+      complete(code === 0 ? { value: output.replace('ALPRAX_HOLD_READY', '').trim() } : { error });
+      if (!ready) reject(error);
+    });
+    // Keep stdin open: only the observing session releases this transaction.
+    child.stdin.write(`BEGIN; SET LOCAL ROLE contract_backend; ${query}\nSELECT 'ALPRAX_HOLD_READY';\n`);
+  });
+}
 async function until(check, message) {
   const deadline = Date.now() + 15000;
   do {
@@ -55,7 +83,7 @@ try {
     '--label', `${label}=${runId}`, '--memory', '512m', '--cpus', '1',
     '--tmpfs', '/var/lib/postgresql/data:rw,nosuid,nodev,size=256m',
     '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', image,
-    '-c', 'statement_timeout=15000', '-c', 'idle_in_transaction_session_timeout=15000']);
+    '-c', 'statement_timeout=30000', '-c', 'idle_in_transaction_session_timeout=45000']);
   assert.match(container, /^[a-f0-9]{64}$/);
   await until(async () => {
     try { await command(['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres']); return true; }
@@ -68,15 +96,13 @@ try {
   console.log(`PostgreSQL ${await sql('show server_version;')} — network none, no ports or persistent mounts`);
   await sql(await readFile(new URL('./fixtures/payment-contract.sql', import.meta.url), 'utf8'));
   const reserve = `select payment_contract.reserve_attempt('${owner}','same-request','cus_fixture',1050,'usd');`;
-  const reservationOne = sql(`begin; set local role contract_backend; ${reserve} select pg_sleep(5); commit;`, 'alprax_reserve_first')
-    .then(value => ({ value }), error => ({ error }));
-  await until(async () => (await sql("select count(*) from pg_stat_activity where application_name='alprax_reserve_first' and wait_event='PgSleep';")) === '1', 'First reservation did not hold transaction');
+  const reservationOne = await holdTransaction(reserve, 'alprax_reserve_first');
   const reservationTwo = sql(`set role contract_backend; ${reserve}`, 'alprax_reserve_second')
     .then(value => ({ value }), error => ({ error }));
   await until(async () => (await sql(`select count(*) from pg_stat_activity
     where application_name='alprax_reserve_second' and wait_event_type='Lock'
     and cardinality(pg_blocking_pids(pid)) > 0;`)) === '1', 'Duplicate reservation did not wait on a lock');
-  const reservations = await Promise.all([reservationOne, reservationTwo]);
+  const reservations = await Promise.all([reservationOne.finish(), reservationTwo]);
   for (const result of reservations) if (result.error) throw result.error;
   assert.equal(reservations[0].value.trim(), reservations[1].value.trim());
   assert.match(reservations[0].value.trim(), /^[a-f0-9-]{36}$/);
@@ -87,15 +113,13 @@ try {
   await sql(reset);
 
   // Begin a genuine first connection and hold its row lock after confirmation.
-  const first = sql(`begin; set local role contract_backend; ${confirm} select pg_sleep(5); commit;`, 'alprax_contract_first')
-    .then(value => ({ value }), error => ({ error }));
-  await until(async () => (await sql("select count(*) from pg_stat_activity where application_name='alprax_contract_first' and wait_event='PgSleep';")) === '1', 'First session did not hold the transaction');
+  const first = await holdTransaction(confirm, 'alprax_contract_first');
   const second = sql(`set role contract_backend; ${confirm}`, 'alprax_contract_second')
     .then(value => ({ value }), error => ({ error }));
   await until(async () => (await sql(`select count(*) from pg_stat_activity
     where application_name='alprax_contract_second' and wait_event_type='Lock'
     and cardinality(pg_blocking_pids(pid)) > 0;`)) === '1', 'Second session did not demonstrably wait for a lock');
-  const results = await Promise.all([first, second]);
+  const results = await Promise.all([first.finish(), second]);
   for (const result of results) if (result.error) throw result.error;
   assert.equal(results[0].value.trim(), results[1].value.trim());
   assert.match(results[0].value.trim(), /^[a-f0-9-]{36}$/);

@@ -73,6 +73,8 @@ export default defineConfig({
       'src/tests/pwaLifecycle.test.tsx',
       'src/tests/optimizedRenderHooks.test.tsx',
       'src/tests/biometricStateBoundary.test.tsx',
+      'src/tests/deploymentHealthBoundary.test.ts',
+      'src/tests/transferImpactBoundary.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

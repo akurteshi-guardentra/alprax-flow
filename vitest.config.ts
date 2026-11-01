@@ -54,6 +54,7 @@ export default defineConfig({
       'src/tests/paymentRecoveryHandler.test.ts',
       'src/tests/paymentRecovery.test.ts',
       'src/tests/paymentIdentity.test.tsx',
+      'src/tests/realtimePaymentStatus.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

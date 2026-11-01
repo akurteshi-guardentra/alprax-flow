@@ -37,7 +37,7 @@ export const useKYC = () => {
     }
   };
 
-  const uploadDocument = async (documentType: DocumentType, file: File, additionalInfo: Record<string, any>) => {
+  const uploadDocument = async (documentType: DocumentType, file: File, additionalInfo: Record<string, unknown>) => {
     try {
       toast.info('Document upload requires backend setup');
       return { success: false, message: 'Backend setup required' };

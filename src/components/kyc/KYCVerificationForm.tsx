@@ -14,7 +14,7 @@ import KYCDocumentUploader from "./KYCDocumentUploader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface KYCVerificationFormProps {
-  onSubmit?: (documentType: DocumentType, file: File, additionalInfo: Record<string, any>) => Promise<any>;
+  onSubmit?: (documentType: DocumentType, file: File, additionalInfo: Record<string, unknown>) => Promise<unknown>;
 }
 
 const KYCVerificationForm = ({ onSubmit }: KYCVerificationFormProps) => {

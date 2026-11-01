@@ -6,6 +6,7 @@ import type { UpgradeSession } from './auth-transition';
  * code is outside this ordering boundary; nonce shape is not authentication proof.
  */
 export interface AuthorityLease { readonly epoch: string; readonly generation: number; readonly nonce: string }
+export interface ReadyAuthorityIdentity { readonly epoch: string; readonly generation: number; readonly ownerId: string; readonly sessionId: string }
 export interface AuthorityRecord {
   readonly epoch: string;
   readonly generation: number;
@@ -100,6 +101,20 @@ export function createSessionAuthorityStore(options: Options) {
   return Object.freeze({
     close,
     read: () => transaction('readonly', record => record),
+    /** Upgrade initiation must compare the previously observed ready identity in
+     * the same transaction that removes it. No stale read may restart an old owner. */
+    beginFrom: (identity: ReadyAuthorityIdentity) => {
+      const expected = { epoch: field(identity, 'epoch'), generation: field(identity, 'generation'), ownerId: field(identity, 'ownerId'), sessionId: field(identity, 'sessionId') };
+      const nonce = freshNonce();
+      return transaction('readwrite', (record, store): AuthorityLease | null => {
+        if (record.phase !== 'ready' || record.epoch !== expected.epoch || record.generation !== expected.generation
+          || record.session?.ownerId !== expected.ownerId || record.session.sessionId !== expected.sessionId) return null;
+        if (record.generation === Number.MAX_SAFE_INTEGER) throw unavailable();
+        const generation = record.generation + 1;
+        store.put({ epoch: record.epoch, generation, phase: 'pending', nonce, session: null }, 'current');
+        return Object.freeze({ epoch: record.epoch, generation, nonce });
+      });
+    },
     beginTransition: () => {
       const nonce = freshNonce();
       return transaction('readwrite', (record, store) => {

@@ -35,6 +35,26 @@ async function tick() { for (let i = 0; i < 6; i++) await Promise.resolve(); }
 afterEach(() => { stores.splice(0).forEach(store => store.close()); vi.useRealTimers(); });
 
 describe('authority candidate event/shape boundaries only', () => {
+  it('conditionally starts from copied ready identity only at transaction commit', async () => {
+    const f = fixture(); f.setRecord({ ...empty(), generation: 8, phase: 'ready', session: session() });
+    const expected = { epoch, generation: 8, ownerId: 'A', sessionId: 'session-A' };
+    const pending = f.store.beginFrom(expected); expected.ownerId = 'B'; await tick();
+    expect(f.record.phase).toBe('ready'); f.transactions[0].complete();
+    expect(await pending).toEqual({ epoch, generation: 9, nonce: 'nonce-1' }); expect(f.record.session).toBeNull();
+  });
+  it.each([
+    { epoch: 'old', generation: 8, ownerId: 'A', sessionId: 'session-A' },
+    { epoch, generation: 7, ownerId: 'A', sessionId: 'session-A' },
+    { epoch, generation: 8, ownerId: 'B', sessionId: 'session-A' },
+    { epoch, generation: 8, ownerId: 'A', sessionId: 'session-B' },
+  ])('denies initiation from stale ready identity', async expected => {
+    const f = fixture(); f.setRecord({ ...empty(), generation: 8, phase: 'ready', session: session() });
+    const pending = f.store.beginFrom(expected); await tick(); f.transactions[0].complete(); expect(await pending).toBeNull(); expect(f.record.phase).toBe('ready');
+  });
+  it('cannot initiate from a pending or empty state', async () => {
+    const f = fixture(); const pending = f.store.beginFrom({ epoch, generation: 0, ownerId: 'A', sessionId: 'session-A' });
+    await tick(); f.transactions[0].complete(); expect(await pending).toBeNull(); expect(f.record).toEqual(empty());
+  });
   it('does not resolve or expose a write on request success; commits only at transaction completion', async () => {
     const f = fixture(); let resolved = false; const pending = f.store.beginTransition().then(value => { resolved = true; return value; }); await tick();
     expect(resolved).toBe(false); expect(f.record).toEqual(empty());

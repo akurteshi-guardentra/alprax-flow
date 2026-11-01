@@ -249,3 +249,45 @@ test('confirmation adapter observes atomic rollback after funding insert',async(
     assert.equal((await db.query('select state from payment_contract.attempts')).rows[0].state,'created');
   } finally { await db.exec('drop trigger fail_confirmation on payment_contract.attempts; drop function payment_contract.fail_confirmation_update();'); }
 });
+
+function receiptProvider(evidence, patch={}) {
+  const raw={object:'payment_intent',id:evidence.id,customer:evidence.customerId,
+    amount:evidence.amountMinor,amount_received:evidence.amountReceivedMinor,currency:evidence.currency,
+    status:evidence.status,metadata:{alprax_owner_id:evidence.ownerId,alprax_attempt_id:evidence.attemptId},
+    client_secret:'synthetic-secret',...patch};
+  return createStripeRecoveryProvider({paymentIntents:{
+    async retrieve(){return raw;}, async create(){throw new Error('Must not create during confirmation');}
+  }});
+}
+test('retrieved receipt maps through confirmation repository to one pending funding record',async()=>{
+  const {ownerId,attemptId,evidence}=await confirmationFixture();
+  const provider=receiptProvider(evidence);
+  const received=await provider.retrieveConfirmation(evidence.id);
+  assert.deepEqual(received,evidence);
+  assert.equal('client_secret' in received,false);
+  const repository=createConfirmationRepository(rpc);
+  const result=await repository.confirm(ownerId,attemptId,received);
+  assert.deepEqual(await repository.confirm(ownerId,attemptId,await provider.retrieveConfirmation(evidence.id)),result);
+  assert.equal(result.state,'pending_settlement');
+  assert.equal((await db.query('select count(*)::int as n from payment_contract.funding')).rows[0].n,1);
+});
+for(const patch of [{amount_received:undefined},{amount_received:null},{amount_received:'1050'},
+  {amount_received:1.5},{amount_received:NaN},{amount_received:Number.MAX_SAFE_INTEGER+1},
+  {amount_received:-1},{amount_received:1049},{status:'processing'},{status:'requires_capture'},
+  {id:'pi_other'},{metadata:{}},{customer:{id:'cus_fixture',deleted:true}},{object:'charge'}]) {
+  test('receipt mapper rejects '+JSON.stringify(patch),async()=>{
+    const {evidence}=await confirmationFixture();
+    await assert.rejects(receiptProvider(evidence,patch).retrieveConfirmation(evidence.id),
+      /^Error: Provider confirmation requires reconciliation$/);
+    assert.equal((await db.query('select count(*)::int as n from payment_contract.funding')).rows[0].n,0);
+  });
+}
+test('receipt retrieval sanitizes SDK failure without create fallback',async()=>{
+  let calls=0;
+  const provider=createStripeRecoveryProvider({paymentIntents:{async retrieve(){calls++;throw new Error('synthetic-secret');},
+    async create(){assert.fail('No create fallback');}}});
+  await assert.rejects(provider.retrieveConfirmation('invalid'),/^Error: Provider confirmation requires reconciliation$/);
+  assert.equal(calls,0);
+  await assert.rejects(provider.retrieveConfirmation('pi_fixture'),/^Error: Provider confirmation requires reconciliation$/);
+  assert.equal(calls,1);
+});

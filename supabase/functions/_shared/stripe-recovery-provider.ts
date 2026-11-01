@@ -1,4 +1,5 @@
 import type { ProviderPayment, RecoveryDependencies } from './payment-recovery.ts';
+import type { ConfirmationEvidence } from './payment-confirmation-repository.ts';
 
 export interface StripeRecoveryClient {
   paymentIntents: {
@@ -39,8 +40,21 @@ function parse(value: unknown): ProviderPayment {
 }
 
 /** Inject an authenticated server SDK client; this module never constructs one or reads secrets. */
-export function createStripeRecoveryProvider(client: StripeRecoveryClient): Pick<RecoveryDependencies, 'create' | 'retrieve'> {
+export function createStripeRecoveryProvider(client: StripeRecoveryClient): Pick<RecoveryDependencies, 'create' | 'retrieve'> & {
+  retrieveConfirmation(id: string): Promise<ConfirmationEvidence>;
+} {
   return {
+    async retrieveConfirmation(id) {
+      try {
+        if (!matches(id, paymentId)) throw new Error('Invalid provider ID');
+        const raw = record(await client.paymentIntents.retrieve(id));
+        const payment = parse(raw);
+        if (raw.object !== 'payment_intent' || payment.id !== id || payment.status !== 'succeeded'
+          || typeof raw.amount_received !== 'number' || !Number.isSafeInteger(raw.amount_received)
+          || raw.amount_received !== payment.amountMinor) throw new Error('Incomplete receipt');
+        return { ...payment, amountReceivedMinor: raw.amount_received };
+      } catch { throw new Error('Provider confirmation requires reconciliation'); }
+    },
     async create(input, idempotencyKey) {
       try {
         if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0 || input.amountMinor > 100000000

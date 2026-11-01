@@ -35,7 +35,8 @@ const sql = (query, app = 'alprax_contract_check') => command([
   'exec', '-i', '-e', `PGAPPNAME=${app}`, container,
   'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres',
 ], query);
-function holdTransaction(query, app) {
+function holdTransaction(query, app, role = 'contract_backend') {
+  assert.ok(['contract_backend', 'contract_provisioner'].includes(role));
   return new Promise((resolve, reject) => {
     const child = spawn(docker, ['exec', '-i', '-e', `PGAPPNAME=${app}`, container,
       'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres'],
@@ -60,7 +61,7 @@ function holdTransaction(query, app) {
       if (!ready) reject(error);
     });
     // Keep stdin open: only the observing session releases this transaction.
-    child.stdin.write(`BEGIN; SET LOCAL ROLE contract_backend; ${query}\nSELECT 'ALPRAX_HOLD_READY';\n`);
+    child.stdin.write(`BEGIN; SET LOCAL ROLE ${role}; ${query}\nSELECT 'ALPRAX_HOLD_READY';\n`);
   });
 }
 async function until(check, message) {
@@ -95,6 +96,27 @@ try {
   assert.equal(config.Mounts.some(mount => mount.Type === 'bind' || mount.Type === 'volume'), false);
   console.log(`PostgreSQL ${await sql('show server_version;')} — network none, no ports or persistent mounts`);
   await sql(await readFile(new URL('./fixtures/payment-contract.sql', import.meta.url), 'utf8'));
+  for (const conflicting of [false, true]) {
+    await sql('truncate payment_contract.customer_mappings;');
+    const register = customer => `select payment_contract.register_customer_mapping('${owner}','${customer}');`;
+    const held = await holdTransaction(register('cus_original'), 'alprax_mapping_first', 'contract_provisioner');
+    const contender = sql(`set role contract_provisioner; ${register(conflicting ? 'cus_changed' : 'cus_original')}`, 'alprax_mapping_second')
+      .then(value => ({ value }), error => ({ error }));
+    await until(async () => (await sql(`select count(*) from pg_stat_activity
+      where application_name='alprax_mapping_second' and wait_event_type='Lock'
+      and cardinality(pg_blocking_pids(pid)) > 0;`)) === '1', 'Mapping registration did not wait on a lock');
+    const [firstMapping, secondMapping] = await Promise.all([held.finish(), contender]);
+    if (firstMapping.error) throw firstMapping.error;
+    assert.equal(firstMapping.value, 'cus_original');
+    if (conflicting) assert.match(secondMapping.error?.message || '', /mapping conflict/);
+    else {
+      if (secondMapping.error) throw secondMapping.error;
+      assert.equal(secondMapping.value, 'cus_original');
+    }
+    assert.equal(await sql('select customer_id from payment_contract.customer_mappings;'), 'cus_original');
+    assert.equal(await sql('select count(*) from payment_contract.customer_mappings;'), '1');
+  }
+  console.log('PASS: concurrent mapping retries agree; conflicting registration cannot replace the winner');
   const reserve = `select payment_contract.reserve_attempt('${owner}','same-request','cus_fixture',1050,'usd');`;
   const reservationOne = await holdTransaction(reserve, 'alprax_reserve_first');
   const reservationTwo = sql(`set role contract_backend; ${reserve}`, 'alprax_reserve_second')

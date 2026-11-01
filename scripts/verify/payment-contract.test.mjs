@@ -240,3 +240,39 @@ test('customer mappings are unique and unreadable/unwritable by browsers', async
     await assert.rejects(db.exec("update payment_contract.customer_mappings set customer_id='cus_other'"), /permission denied/);
   } finally { await db.exec('RESET ROLE'); }
 });
+async function provision(mappedOwner = owner, customer = 'cus_fixture') {
+  await db.exec('SET ROLE contract_provisioner');
+  try { return (await db.query('select payment_contract.register_customer_mapping($1,$2) as id', [mappedOwner, customer])).rows[0].id; }
+  finally { await db.exec('RESET ROLE'); }
+}
+test('provisioning retries retain the mapping and conflicting replacements fail', async () => {
+  assert.equal(await provision(), 'cus_fixture');
+  assert.equal(await provision(), 'cus_fixture');
+  await assert.rejects(provision(owner, 'cus_replacement'), /mapping conflict/);
+  await assert.rejects(provision(other), /unique constraint/);
+  assert.deepEqual((await db.query('select * from payment_contract.customer_mappings')).rows,
+    [{ owner_id: owner, customer_id: 'cus_fixture' }]);
+});
+for (const role of ['contract_browser', 'contract_backend']) {
+  test(`${role} cannot provision customer mappings`, async () => {
+    await db.exec(`SET ROLE ${role}`);
+    try {
+      await assert.rejects(db.query('select payment_contract.register_customer_mapping($1,$2)', [owner, 'cus_fixture']), /permission denied/);
+    } finally { await db.exec('RESET ROLE'); }
+  });
+}
+test('provisioner cannot directly mutate or read mapping rows', async () => {
+  await provision();
+  await db.exec('SET ROLE contract_provisioner');
+  try {
+    await assert.rejects(db.exec("update payment_contract.customer_mappings set customer_id='cus_other'"), /permission denied/);
+    await assert.rejects(db.exec('delete from payment_contract.customer_mappings'), /permission denied/);
+    await assert.rejects(db.exec('select * from payment_contract.customer_mappings'), /permission denied/);
+  } finally { await db.exec('RESET ROLE'); }
+});
+for (const [mappedOwner, customer] of [[null, 'cus_fixture'], [owner, null], [owner, ''], [owner, 'not-a-customer']]) {
+  test(`invalid provisioning request rejects (${mappedOwner},${customer})`, async () => {
+    await assert.rejects(provision(mappedOwner, customer), /Invalid customer mapping/);
+    assert.equal((await db.query('select count(*)::int as n from payment_contract.customer_mappings')).rows[0].n, 0);
+  });
+}

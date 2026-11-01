@@ -2,16 +2,36 @@
 -- New server-owned attempts only; legacy browser-writable rows cannot be imported as trusted.
 CREATE ROLE contract_browser NOLOGIN;
 CREATE ROLE contract_backend NOLOGIN;
+CREATE ROLE contract_provisioner NOLOGIN;
 CREATE SCHEMA payment_contract;
 REVOKE ALL ON SCHEMA payment_contract FROM PUBLIC;
-GRANT USAGE ON SCHEMA payment_contract TO contract_browser, contract_backend;
+GRANT USAGE ON SCHEMA payment_contract TO contract_browser, contract_backend, contract_provisioner;
 
--- Provisioning is deliberately absent: trusted mapping reconciliation is a separate operation.
+-- Only a separate provisioning role may register externally verified mappings.
 CREATE TABLE payment_contract.customer_mappings (
   owner_id uuid PRIMARY KEY,
   customer_id text NOT NULL UNIQUE CHECK (customer_id ~ '^cus_[a-zA-Z0-9]+$')
 );
 ALTER TABLE payment_contract.customer_mappings ENABLE ROW LEVEL SECURITY;
+CREATE FUNCTION payment_contract.register_customer_mapping(p_owner uuid, p_customer text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog
+AS $$
+DECLARE existing_customer text;
+BEGIN
+  IF p_owner IS NULL OR p_customer IS NULL OR p_customer !~ '^cus_[a-zA-Z0-9]+$'
+  THEN RAISE EXCEPTION 'Invalid customer mapping'; END IF;
+  INSERT INTO payment_contract.customer_mappings(owner_id,customer_id)
+    VALUES(p_owner,p_customer) ON CONFLICT(owner_id) DO NOTHING;
+  SELECT customer_id INTO existing_customer FROM payment_contract.customer_mappings
+    WHERE owner_id=p_owner FOR UPDATE;
+  IF existing_customer IS DISTINCT FROM p_customer THEN
+    RAISE EXCEPTION 'Customer mapping conflict';
+  END IF;
+  RETURN existing_customer;
+END;
+$$;
+REVOKE ALL ON FUNCTION payment_contract.register_customer_mapping(uuid,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION payment_contract.register_customer_mapping(uuid,text) TO contract_provisioner;
 CREATE FUNCTION payment_contract.resolve_customer(p_owner uuid)
 RETURNS TABLE(owner_id uuid, customer_id text)
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog

@@ -4,14 +4,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { Zap, Clock, Database, Wifi, Cpu, HardDrive, Play, TrendingUp, TrendingDown } from 'lucide-react';
+import { Zap, Clock, Database, Wifi, Cpu, HardDrive, Play, TrendingUp, TrendingDown, type LucideIcon } from 'lucide-react';
 
 interface PerformanceMetric {
   id: string;
   name: string;
   description: string;
   category: 'loading' | 'runtime' | 'network' | 'resource';
-  icon: React.ComponentType<any>;
+  icon: LucideIcon;
   status: 'pending' | 'running' | 'completed';
   progress: number;
   currentValue?: number;

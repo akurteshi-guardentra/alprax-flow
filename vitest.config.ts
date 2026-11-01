@@ -79,6 +79,7 @@ export default defineConfig({
       'src/tests/legacySendUnavailableUI.test.tsx',
       'src/tests/deviceInfoLifecycle.test.tsx',
       'src/tests/TransactionHistory.test.tsx',
+      'src/tests/passwordRecoverySession.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

@@ -69,6 +69,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run build
 
+      - name: Build Pages target
+        if: ${{ !cancelled() }}
+        run: npm run build:github-pages
+
+      - name: Verify Pages artifact
+        if: ${{ !cancelled() }}
+        run: npm run test:pages-artifact
+
       - name: Verify Build Output
         run: |
           if [ ! -d "dist" ]; then

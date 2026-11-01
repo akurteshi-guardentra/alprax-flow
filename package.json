@@ -24,6 +24,7 @@
     "test:smoke": "vitest run",
     "check": "npm run lint && npm run typecheck && npm run test:smoke && npm run test:preflight && npm run test:payment-contract && npm run test:payment-recovery && npm run test:account-privileges && npm run test:pwa-worker && npm run build",
     "test:pwa-worker": "node --test scripts/verify/service-worker-boundary.test.mjs",
+    "test:pages-artifact": "node scripts/verify/pages-artifact-preview.mjs",
     "test:account-privileges": "node --test scripts/verify/account-privilege-containment.test.mjs",
     "test:account-privileges-postgres": "node scripts/verify/account-privilege-postgres.mjs",
     "backend:preflight": "node scripts/verify/backend-preflight.mjs",

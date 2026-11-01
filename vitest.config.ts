@@ -96,6 +96,7 @@ export default defineConfig({
       'src/tests/setup2FAUnavailable.test.tsx',
       'src/tests/loginContinuationBoundary.test.tsx',
       'src/tests/pagesDeepLinkBootstrap.test.ts',
+      'src/tests/pwaRegistrationBoundary.test.ts',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

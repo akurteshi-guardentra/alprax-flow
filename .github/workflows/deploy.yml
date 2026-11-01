@@ -99,6 +99,9 @@ jobs:
       - name: Build
         run: npm run build:github-pages
 
+      - name: Verify Pages artifact
+        run: npm run test:pages-artifact
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

@@ -61,6 +61,7 @@ export default defineConfig({
       'src/tests/authContextLifecycle.test.tsx',
       'src/tests/transactionAccountIsolation.test.tsx',
       'src/tests/bundleOptimizerBoundary.test.ts',
+      'src/tests/optimizedCallbacks.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

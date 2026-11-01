@@ -1,3 +1,4 @@
+import { classifyLegacyAssociation } from '../../supabase/functions/_shared/legacy-payment-association.ts';
 import { createConfirmationRepository } from '../../supabase/functions/_shared/payment-confirmation-repository.ts';
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -290,4 +291,43 @@ test('receipt retrieval sanitizes SDK failure without create fallback',async()=>
   assert.equal(calls,0);
   await assert.rejects(provider.retrieveConfirmation('pi_fixture'),/^Error: Provider confirmation requires reconciliation$/);
   assert.equal(calls,1);
+});
+
+function legacySnapshot() {
+  return {ownerId:request.ownerId,orderId:'33333333-3333-4333-8333-333333333333',
+    orders:[{id:'33333333-3333-4333-8333-333333333333',user_id:request.ownerId,stripe_session_id:'pi_fixture',amount:1050,currency:'usd'}],
+    paymentIntents:[{id:'44444444-4444-4444-8444-444444444444',user_id:request.ownerId,stripe_payment_intent_id:'pi_fixture',amount:1050,currency:'usd',client_secret:'synthetic-secret'}],funding:[]};
+}
+test('legacy classifier returns only a review candidate without mutating snapshot',()=>{
+  const input=legacySnapshot(),before=structuredClone(input);
+  assert.deepEqual(classifyLegacyAssociation(input),{kind:'review_candidate',ownerId:input.ownerId,orderId:input.orderId,
+    paymentIntentId:input.paymentIntents[0].id,providerId:'pi_fixture',amountMinor:1050,currency:'usd'});
+  assert.deepEqual(input,before);
+});
+for(const [name,mutate] of [
+  ['missing order',x=>{x.orders=[];}],['duplicate order',x=>x.orders.push({...x.orders[0]})],
+  ['missing intent',x=>{x.paymentIntents=[];}],['duplicate intent',x=>x.paymentIntents.push({...x.paymentIntents[0]})],
+  ['wrong owner',x=>{x.paymentIntents[0].user_id='22222222-2222-4222-8222-222222222222';}],
+  ['wrong currency',x=>{x.orders[0].currency='eur';}],['wrong amount',x=>{x.paymentIntents[0].amount=1051;}],
+  ['string amount',x=>{x.orders[0].amount='1050';}],['fractional amount',x=>{x.orders[0].amount=1.5;}],
+  ['unsafe amount',x=>{x.orders[0].amount=Number.MAX_SAFE_INTEGER+1;}],['zero amount',x=>{x.orders[0].amount=0;}],
+  ['missing owner',x=>{x.orders[0].user_id=null;}],['malformed snapshot',x=>{x.funding=[null];}],
+  ['checkout session',x=>{x.orders[0].stripe_session_id='cs_fixture';x.paymentIntents[0].stripe_payment_intent_id='cs_fixture';}],
+]) {
+  test('legacy classifier rejects '+name,()=>{const input=legacySnapshot();mutate(input);assert.equal(classifyLegacyAssociation(input).kind,'reconciliation_required');});
+}
+for(const [name,reference,user] of [
+  ['existing intent funding','44444444-4444-4444-8444-444444444444',request.ownerId],
+  ['legacy order reference','33333333-3333-4333-8333-333333333333',request.ownerId],
+  ['cross-owner reference','44444444-4444-4444-8444-444444444444','22222222-2222-4222-8222-222222222222'],
+  ['unassociated owner funding',null,request.ownerId],
+]) {
+  test('legacy classifier rejects '+name,()=>{const input=legacySnapshot();input.funding.push({id:'55555555-5555-4555-8555-555555555555',user_id:user,payment_intent_id:reference,status:'failed'});
+    assert.deepEqual(classifyLegacyAssociation(input),{kind:'reconciliation_required',reason:'existing_funding'});});
+}
+
+test('legacy classifier rejects noncanonical UUID funding references',()=>{
+  const input=legacySnapshot();input.paymentIntents[0].id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  input.funding.push({id:'55555555-5555-4555-8555-555555555555',user_id:input.ownerId,payment_intent_id:input.paymentIntents[0].id.toUpperCase()});
+  assert.deepEqual(classifyLegacyAssociation(input),{kind:'reconciliation_required',reason:'invalid_snapshot'});
 });

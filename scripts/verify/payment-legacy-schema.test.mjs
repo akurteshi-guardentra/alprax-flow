@@ -1,3 +1,4 @@
+import { classifyLegacyAssociation } from '../../supabase/functions/_shared/legacy-payment-association.ts';
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -67,4 +68,15 @@ test('wrapping both writes in a transaction rolls back the order on FK failure',
     await assert.rejects(funding(order),error=>error.code==='23503');
   } finally { await db.exec('ROLLBACK'); }
   assert.equal((await db.query('select status from public.orders')).rows[0].status,'pending');
+});
+
+test('classifier evaluates actual legacy rows and rejects subsequent funding',async()=>{
+  async function snapshot() { return {ownerId:owner,orderId:order,
+    orders:(await db.query('select * from public.orders')).rows,
+    paymentIntents:(await db.query('select * from public.payment_intents')).rows,
+    funding:(await db.query('select * from public.funding_transactions')).rows}; }
+  const result=classifyLegacyAssociation(await snapshot());
+  assert.deepEqual(result,{kind:'review_candidate',ownerId:owner,orderId:order,paymentIntentId:intent,providerId:'pi_fixture',amountMinor:1050,currency:'usd'});
+  await funding(intent,other);
+  assert.deepEqual(classifyLegacyAssociation(await snapshot()),{kind:'reconciliation_required',reason:'existing_funding'});
 });

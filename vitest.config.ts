@@ -83,6 +83,7 @@ export default defineConfig({
       'src/tests/onboardingOwnerBoundary.test.tsx',
       'src/tests/encryptionOwnerBoundary.test.ts',
       'src/tests/transactionHistoryIsolation.test.tsx',
+      'src/tests/ResetPasswordForm.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

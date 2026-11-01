@@ -116,6 +116,7 @@ export default defineConfig({
       'src/tests/sessionAuthorityStore.test.ts',
       'src/tests/cameraLifecycle.test.tsx',
       'src/tests/scannerLoopLifecycle.test.tsx',
+      'src/tests/autoPayRulesIsolation.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

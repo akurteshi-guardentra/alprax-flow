@@ -1,3 +1,4 @@
+import type { CapabilityNavigator } from '@/types/browser-capabilities';
 interface PrefetchOptions {
   priority?: 'high' | 'low' | 'auto'
   as?: string
@@ -202,7 +203,7 @@ class PrefetchManager {
 
   // Check network connection quality
   checkConnectionQuality(): boolean {
-    const connection = (navigator as any).connection
+    const connection = (navigator as CapabilityNavigator).connection
     if (!connection) return true // Assume good connection if not available
     
     const goodConnection = connection.effectiveType === '4g' || 

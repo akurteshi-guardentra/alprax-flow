@@ -1,3 +1,4 @@
+import type { CapabilityNavigator } from '@/types/browser-capabilities';
 
 import { useState, useEffect } from 'react';
 
@@ -15,7 +16,7 @@ export function useNetworkAwareLoading(isLoading: boolean = false) {
         setNetworkStatus('offline');
       } else {
         // Check connection quality if available
-        const connection = (navigator as any).connection;
+        const connection = (navigator as CapabilityNavigator).connection;
         if (connection) {
           const effectiveType = connection.effectiveType;
           if (effectiveType === 'slow-2g' || effectiveType === '2g') {

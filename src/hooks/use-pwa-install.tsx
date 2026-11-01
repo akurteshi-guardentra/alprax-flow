@@ -1,3 +1,4 @@
+import type { CapabilityNavigator } from '@/types/browser-capabilities';
 import { useState, useEffect } from 'react'
 
 interface BeforeInstallPromptEvent extends Event {
@@ -26,7 +27,7 @@ export function usePWAInstall(): PWAInstallHook {
       // Check display mode
       const isDisplayStandalone = window.matchMedia('(display-mode: standalone)').matches
       // Check if launched from home screen
-      const isNavigatorStandalone = (window.navigator as any).standalone === true
+      const isNavigatorStandalone = (window.navigator as CapabilityNavigator).standalone === true
       
       setIsInstalled(isDisplayStandalone || isNavigatorStandalone)
     }

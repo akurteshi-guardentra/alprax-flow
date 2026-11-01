@@ -1,14 +1,15 @@
 import { useCallback, useRef, useMemo } from 'react'
+import { MemoryManager } from './memory-management'
 
 // Throttle function for performance optimization
-export function throttle<T extends (...args: any[]) => any>(
-  func: T,
+export function throttle<Args extends unknown[], This = unknown>(
+  func: (this: This, ...args: Args) => unknown,
   wait: number
-): (...args: Parameters<T>) => void {
-  let timeout: NodeJS.Timeout | null = null
+): (this: This, ...args: Args) => void {
+  let timeout: ReturnType<typeof setTimeout> | null = null
   let previous = 0
 
-  return function (...args: Parameters<T>) {
+  return function (this: This, ...args: Args) {
     const now = Date.now()
     const remaining = wait - (now - previous)
 
@@ -30,14 +31,14 @@ export function throttle<T extends (...args: any[]) => any>(
 }
 
 // Debounce function for performance optimization
-export function debounce<T extends (...args: any[]) => any>(
-  func: T,
+export function debounce<Args extends unknown[], This = unknown>(
+  func: (this: This, ...args: Args) => unknown,
   wait: number,
   immediate = false
-): (...args: Parameters<T>) => void {
-  let timeout: NodeJS.Timeout | null = null
+): (this: This, ...args: Args) => void {
+  let timeout: ReturnType<typeof setTimeout> | null = null
 
-  return function (...args: Parameters<T>) {
+  return function (this: This, ...args: Args) {
     const callNow = immediate && !timeout
 
     const later = () => {
@@ -53,27 +54,27 @@ export function debounce<T extends (...args: any[]) => any>(
 }
 
 // React hook for throttling callbacks
-export function useThrottle<T extends (...args: any[]) => any>(
-  callback: T,
+export function useThrottle<Args extends unknown[]>(
+  callback: (...args: Args) => unknown,
   delay: number
-): T {
+): (...args: Args) => void {
   const throttledCallback = useRef(throttle(callback, delay))
   
-  return useCallback((...args: Parameters<T>) => {
+  return useCallback((...args: Args) => {
     return throttledCallback.current(...args)
-  }, []) as T
+  }, [])
 }
 
 // React hook for debouncing callbacks
-export function useDebounce<T extends (...args: any[]) => any>(
-  callback: T,
+export function useDebounce<Args extends unknown[]>(
+  callback: (...args: Args) => unknown,
   delay: number
-): T {
+): (...args: Args) => void {
   const debouncedCallback = useRef(debounce(callback, delay))
   
-  return useCallback((...args: Parameters<T>) => {
+  return useCallback((...args: Args) => {
     return debouncedCallback.current(...args)
-  }, []) as T
+  }, [])
 }
 
 // Hook to optimize expensive calculations
@@ -124,28 +125,16 @@ export function useRenderPerformance(componentName: string) {
 // Memory usage monitoring
 export function useMemoryMonitor() {
   const checkMemoryUsage = useCallback(() => {
-    if ('memory' in performance) {
-      const memory = (performance as any).memory
-      if (memory && typeof memory === 'object') {
-        const usedMB = memory.usedJSHeapSize / 1024 / 1024
-        const totalMB = memory.totalJSHeapSize / 1024 / 1024
-        const limitMB = memory.jsHeapSizeLimit / 1024 / 1024
-        
-        const usage = (usedMB / limitMB) * 100
-        
-        if (usage > 70) {
-          console.warn(`High memory usage detected: ${usage.toFixed(1)}%`)
-        }
-        
-        return {
-          used: usedMB,
-          total: totalMB,
-          limit: limitMB,
-          percentage: usage
-        }
-      }
+    const memory = MemoryManager.getMemoryInfo()
+    if (memory && memory.jsHeapSizeLimit > 0) {
+      const usedMB = memory.usedJSHeapSize / 1024 / 1024
+      const totalMB = memory.totalJSHeapSize / 1024 / 1024
+      const limitMB = memory.jsHeapSizeLimit / 1024 / 1024
+      const usage = (usedMB / limitMB) * 100
+      if (usage > 70) console.warn(`High memory usage detected: ${usage.toFixed(1)}%`)
+      return { used: usedMB, total: totalMB, limit: limitMB, percentage: usage }
     }
-    
+
     return null
   }, [])
   

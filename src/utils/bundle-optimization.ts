@@ -1,3 +1,5 @@
+import { MemoryManager } from './memory-management'
+
 interface PreloadConfig {
   css: string[]
   js: string[]
@@ -13,15 +15,15 @@ class BundleOptimizer {
     if (this.loadedChunks.has(routeName)) return
 
     try {
-      const chunkMap: Record<string, () => Promise<any>> = {
-        'dashboard': () => import('@/pages/Dashboard'),
-        'payments': () => import('@/pages/Payments'),
-        'profile': () => import('@/pages/Profile'),
-        'analytics': () => import('@/pages/Analytics'),
-        'settings': () => import('@/pages/Settings')
-      }
+      const chunkMap = new Map<string, () => Promise<unknown>>([
+        ['dashboard', () => import('@/pages/Dashboard')],
+        ['payments', () => import('@/pages/Payments')],
+        ['profile', () => import('@/pages/Profile')],
+        ['analytics', () => import('@/pages/Analytics')],
+        ['settings', () => import('@/pages/Settings')]
+      ])
 
-      const importFn = chunkMap[routeName]
+      const importFn = chunkMap.get(routeName)
       if (importFn) {
         await importFn()
         this.loadedChunks.add(routeName)
@@ -111,14 +113,8 @@ class BundleOptimizer {
       }
     })
 
-    if ('memory' in performance) {
-      const memory = (performance as any).memory
-      const memoryUsage = memory.usedJSHeapSize / memory.jsHeapSizeLimit
-      
-      if (memoryUsage > 0.8) {
-        this.loadedChunks.clear()
-      }
-    }
+    const memoryUsage = this.getMemoryUsage()
+    if (memoryUsage !== undefined && memoryUsage > 0.8) this.loadedChunks.clear()
   }
 
   getStats(): {
@@ -131,15 +127,15 @@ class BundleOptimizer {
       preloadedResources: this.preloadedResources.size
     }
 
-    if ('memory' in performance) {
-      const memory = (performance as any).memory
-      return {
-        ...stats,
-        memoryUsage: memory.usedJSHeapSize / memory.jsHeapSizeLimit
-      }
-    }
+    const memoryUsage = this.getMemoryUsage()
+    return memoryUsage === undefined ? stats : { ...stats, memoryUsage }
+  }
 
-    return stats
+  private getMemoryUsage(): number | undefined {
+    const memory = MemoryManager.getMemoryInfo()
+    if (!memory || memory.jsHeapSizeLimit <= 0) return undefined
+    const usage = memory.usedJSHeapSize / memory.jsHeapSizeLimit
+    return Number.isFinite(usage) ? usage : undefined
   }
 
   initialize(): void {

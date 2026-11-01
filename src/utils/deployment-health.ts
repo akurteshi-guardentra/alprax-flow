@@ -3,7 +3,7 @@ interface HealthCheck {
   status: 'healthy' | 'warning' | 'error'
   message: string
   timestamp: number
-  details?: any
+  details?: unknown
 }
 
 interface DeploymentHealth {
@@ -15,30 +15,30 @@ interface DeploymentHealth {
 }
 
 class DeploymentHealthChecker {
-  private checks: HealthCheck[] = []
+
   
   async runHealthChecks(): Promise<DeploymentHealth> {
-    this.checks = []
+    const checks: HealthCheck[] = []
     
     // Check critical services
-    await this.checkSupabaseConnection()
-    await this.checkLocalStorage()
-    await this.checkPerformance()
-    await this.checkSecurityHeaders()
-    await this.checkServiceWorker()
+    await this.checkSupabaseConnection(checks)
+    await this.checkLocalStorage(checks)
+    await this.checkPerformance(checks)
+    await this.checkSecurityHeaders(checks)
+    await this.checkServiceWorker(checks)
     
-    const overall = this.getOverallHealth()
+    const overall = this.getOverallHealth(checks)
     
     return {
       overall,
-      checks: this.checks,
+      checks,
       timestamp: Date.now(),
       environment: this.getEnvironment(),
       version: this.getVersion()
     }
   }
 
-  private async checkSupabaseConnection(): Promise<void> {
+  private async checkSupabaseConnection(checks: HealthCheck[]): Promise<void> {
     try {
       const response = await fetch('https://vixpxmvsndusngxdmjuv.supabase.co/rest/v1/', {
         headers: {
@@ -47,93 +47,103 @@ class DeploymentHealthChecker {
       })
       
       if (response.ok) {
-        this.addCheck('supabase', 'healthy', 'Supabase connection successful')
+        this.addCheck(checks, 'supabase', 'healthy', 'Supabase connection successful')
       } else {
-        this.addCheck('supabase', 'error', `Supabase connection failed: ${response.status}`)
+        this.addCheck(checks, 'supabase', 'error', `Supabase connection failed: ${response.status}`)
       }
     } catch (error) {
-      this.addCheck('supabase', 'error', `Supabase connection error: ${error}`)
+      this.addCheck(checks, 'supabase', 'error', `Supabase connection error: ${error}`)
     }
   }
 
-  private async checkLocalStorage(): Promise<void> {
+  private async checkLocalStorage(checks: HealthCheck[]): Promise<void> {
     try {
       const testKey = 'health_check_test'
       const testValue = Date.now().toString()
       
-      localStorage.setItem(testKey, testValue)
-      const retrieved = localStorage.getItem(testKey)
-      localStorage.removeItem(testKey)
+      const previous = localStorage.getItem(testKey)
+      let retrieved: string | null
+      try {
+        localStorage.setItem(testKey, testValue)
+        retrieved = localStorage.getItem(testKey)
+      } finally {
+        if (previous === null) localStorage.removeItem(testKey)
+        else localStorage.setItem(testKey, previous)
+      }
       
       if (retrieved === testValue) {
-        this.addCheck('localstorage', 'healthy', 'LocalStorage functioning correctly')
+        this.addCheck(checks, 'localstorage', 'healthy', 'LocalStorage functioning correctly')
       } else {
-        this.addCheck('localstorage', 'error', 'LocalStorage read/write test failed')
+        this.addCheck(checks, 'localstorage', 'error', 'LocalStorage read/write test failed')
       }
     } catch (error) {
-      this.addCheck('localstorage', 'error', `LocalStorage error: ${error}`)
+      this.addCheck(checks, 'localstorage', 'error', `LocalStorage error: ${error}`)
     }
   }
 
-  private async checkPerformance(): Promise<void> {
+  private async checkPerformance(checks: HealthCheck[]): Promise<void> {
     try {
       const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming
       
       if (navigation) {
         const loadTime = navigation.loadEventEnd - navigation.fetchStart
         
-        if (loadTime < 3000) {
-          this.addCheck('performance', 'healthy', `Page load time: ${loadTime.toFixed(0)}ms`)
+        if (!Number.isFinite(navigation.loadEventEnd) || navigation.loadEventEnd <= 0
+          || !Number.isFinite(navigation.fetchStart) || navigation.fetchStart < 0
+          || !Number.isFinite(loadTime) || loadTime < 0) {
+          this.addCheck(checks, 'performance', 'warning', 'Navigation timing not available')
+        } else if (loadTime < 3000) {
+          this.addCheck(checks, 'performance', 'healthy', `Page load time: ${loadTime.toFixed(0)}ms`)
         } else if (loadTime < 5000) {
-          this.addCheck('performance', 'warning', `Page load time slow: ${loadTime.toFixed(0)}ms`)
+          this.addCheck(checks, 'performance', 'warning', `Page load time slow: ${loadTime.toFixed(0)}ms`)
         } else {
-          this.addCheck('performance', 'error', `Page load time too slow: ${loadTime.toFixed(0)}ms`)
+          this.addCheck(checks, 'performance', 'error', `Page load time too slow: ${loadTime.toFixed(0)}ms`)
         }
       } else {
-        this.addCheck('performance', 'warning', 'Navigation timing not available')
+        this.addCheck(checks, 'performance', 'warning', 'Navigation timing not available')
       }
     } catch (error) {
-      this.addCheck('performance', 'error', `Performance check error: ${error}`)
+      this.addCheck(checks, 'performance', 'error', `Performance check error: ${error}`)
     }
   }
 
-  private async checkSecurityHeaders(): Promise<void> {
+  private async checkSecurityHeaders(checks: HealthCheck[]): Promise<void> {
     try {
       const isHTTPS = location.protocol === 'https:'
       const hasSecureContext = window.isSecureContext
       
       if (isHTTPS && hasSecureContext) {
-        this.addCheck('security', 'healthy', 'Running in secure context with HTTPS')
+        this.addCheck(checks, 'security', 'healthy', 'Running in secure context with HTTPS')
       } else if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
-        this.addCheck('security', 'warning', 'Development environment - security checks skipped')
+        this.addCheck(checks, 'security', 'warning', 'Development environment - security checks skipped')
       } else {
-        this.addCheck('security', 'error', 'Not running in secure context - HTTPS required')
+        this.addCheck(checks, 'security', 'error', 'Not running in secure context - HTTPS required')
       }
     } catch (error) {
-      this.addCheck('security', 'error', `Security check error: ${error}`)
+      this.addCheck(checks, 'security', 'error', `Security check error: ${error}`)
     }
   }
 
-  private async checkServiceWorker(): Promise<void> {
+  private async checkServiceWorker(checks: HealthCheck[]): Promise<void> {
     try {
       if ('serviceWorker' in navigator) {
         const registration = await navigator.serviceWorker.getRegistration()
         
         if (registration) {
-          this.addCheck('serviceworker', 'healthy', 'Service Worker registered')
+          this.addCheck(checks, 'serviceworker', 'healthy', 'Service Worker registered')
         } else {
-          this.addCheck('serviceworker', 'warning', 'Service Worker not registered')
+          this.addCheck(checks, 'serviceworker', 'warning', 'Service Worker not registered')
         }
       } else {
-        this.addCheck('serviceworker', 'warning', 'Service Worker not supported')
+        this.addCheck(checks, 'serviceworker', 'warning', 'Service Worker not supported')
       }
     } catch (error) {
-      this.addCheck('serviceworker', 'error', `Service Worker check error: ${error}`)
+      this.addCheck(checks, 'serviceworker', 'error', `Service Worker check error: ${error}`)
     }
   }
 
-  private addCheck(name: string, status: HealthCheck['status'], message: string, details?: any): void {
-    this.checks.push({
+  private addCheck(checks: HealthCheck[], name: string, status: HealthCheck['status'], message: string, details?: unknown): void {
+    checks.push({
       name,
       status,
       message,
@@ -142,9 +152,9 @@ class DeploymentHealthChecker {
     })
   }
 
-  private getOverallHealth(): 'healthy' | 'warning' | 'error' {
-    const hasError = this.checks.some(check => check.status === 'error')
-    const hasWarning = this.checks.some(check => check.status === 'warning')
+  private getOverallHealth(checks: HealthCheck[]): 'healthy' | 'warning' | 'error' {
+    const hasError = checks.some(check => check.status === 'error')
+    const hasWarning = checks.some(check => check.status === 'warning')
     
     if (hasError) return 'error'
     if (hasWarning) return 'warning'
@@ -166,9 +176,14 @@ class DeploymentHealthChecker {
   }
 
   startContinuousMonitoring(intervalMs: number = 5 * 60 * 1000): () => void {
+    let active = true
+    let running = false
     const interval = setInterval(async () => {
+      if (!active || running) return
+      running = true
       try {
         const health = await this.runHealthChecks()
+        if (!active) return
         
         if (health.overall === 'error') {
           console.error('Health check failed:', health)
@@ -177,12 +192,17 @@ class DeploymentHealthChecker {
         }
         
         sessionStorage.setItem('app_health_status', JSON.stringify(health))
-      } catch (error) {
-        console.error('Health monitoring error:', error)
+      } catch {
+        if (active) console.error('Health monitoring error')
+      } finally {
+        running = false
       }
     }, intervalMs)
 
-    return () => clearInterval(interval)
+    return () => {
+      active = false
+      clearInterval(interval)
+    }
   }
 }
 

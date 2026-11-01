@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { 
   Smartphone, 
@@ -35,6 +35,22 @@ interface BatteryInfo {
   dischargingTime: number | null;
 }
 
+interface OptionalBattery {
+  level?: unknown;
+  charging?: unknown;
+  chargingTime?: unknown;
+  dischargingTime?: unknown;
+  addEventListener: EventTarget['addEventListener'];
+  removeEventListener: EventTarget['removeEventListener'];
+}
+function isBattery(value: unknown): value is OptionalBattery {
+  return !!value && typeof value === 'object'
+    && 'addEventListener' in value && typeof value.addEventListener === 'function'
+    && 'removeEventListener' in value && typeof value.removeEventListener === 'function';
+}
+const emptyBattery: BatteryInfo = { level: null, charging: null, chargingTime: null, dischargingTime: null };
+const emptyLocation = { latitude: null, longitude: null, accuracy: null };
+
 export function DeviceInfoPanel() {
   const [isVisible, setIsVisible] = useState(false);
   const [deviceInfo, setDeviceInfo] = useState<DeviceInfo | null>(null);
@@ -63,78 +79,86 @@ export function DeviceInfoPanel() {
     startListening: startOrientationListening
   } = useDeviceOrientation();
 
+  const session = useRef<object | null>(null);
+  const pendingLocation = useRef<object | null>(null);
+  const [locationStatus, setLocationStatus] = useState<'idle' | 'loading' | 'error'>('idle');
+  useLayoutEffect(() => {
+    const current = isVisible ? {} : null;
+    session.current = current;
+    pendingLocation.current = null;
+    setGeolocation(emptyLocation);
+    setLocationStatus('idle');
+    return () => { session.current = null; pendingLocation.current = null; };
+  }, [isVisible]);
+
   useEffect(() => {
-    collectDeviceInfo();
-    getBatteryInfo();
-    getGeolocation();
-  }, []);
-
-  const collectDeviceInfo = () => {
-    const info: DeviceInfo = {
-      platform: navigator.platform,
-      userAgent: navigator.userAgent,
-      screenWidth: screen.width,
-      screenHeight: screen.height,
-      pixelRatio: window.devicePixelRatio,
-      colorDepth: screen.colorDepth,
-      language: navigator.language,
-      cookieEnabled: navigator.cookieEnabled,
-      onlineStatus: navigator.onLine
-    };
-    setDeviceInfo(info);
-  };
-
-  const getBatteryInfo = async () => {
-    try {
-      if ('getBattery' in navigator) {
-        const battery = await (navigator as any).getBattery();
-        setBatteryInfo({
-          level: Math.round(battery.level * 100),
-          charging: battery.charging,
-          chargingTime: battery.chargingTime,
-          dischargingTime: battery.dischargingTime
-        });
-
-        // Listen for battery events
-        battery.addEventListener('levelchange', () => {
-          setBatteryInfo(prev => ({ 
-            ...prev, 
-            level: Math.round(battery.level * 100) 
-          }));
-        });
-
-        battery.addEventListener('chargingchange', () => {
-          setBatteryInfo(prev => ({ 
-            ...prev, 
-            charging: battery.charging 
-          }));
-        });
+    if (!isVisible) return;
+    let active = true;
+    const origin = session.current;
+    let detach = () => {};
+    const current = () => active && session.current === origin;
+    setDeviceInfo({ platform: navigator.platform, userAgent: navigator.userAgent,
+      screenWidth: screen.width, screenHeight: screen.height, pixelRatio: window.devicePixelRatio,
+      colorDepth: screen.colorDepth, language: navigator.language,
+      cookieEnabled: navigator.cookieEnabled, onlineStatus: navigator.onLine });
+    setBatteryInfo(emptyBattery);
+    const loadBattery = async () => {
+      try {
+        if (!('getBattery' in navigator) || typeof navigator.getBattery !== 'function') return;
+        const battery: unknown = await navigator.getBattery();
+        if (!current() || !isBattery(battery)) return;
+        const update = () => {
+          if (!current()) return;
+          const time = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+          setBatteryInfo({
+            level: typeof battery.level === 'number' && Number.isFinite(battery.level) && battery.level >= 0 && battery.level <= 1 ? Math.round(battery.level * 100) : null,
+            charging: typeof battery.charging === 'boolean' ? battery.charging : null,
+            chargingTime: time(battery.chargingTime), dischargingTime: time(battery.dischargingTime),
+          });
+        };
+        update();
+        detach = () => {
+          for (const event of ['levelchange', 'chargingchange']) {
+            try { battery.removeEventListener(event, update); } catch { /* Optional capability may be malformed. */ }
+          }
+        };
+        battery.addEventListener('levelchange', update);
+        battery.addEventListener('chargingchange', update);
+      } catch {
+        detach();
+        if (current()) console.info('Battery information unavailable');
       }
-    } catch (error) {
-      console.log('Battery API not supported:', error);
-    }
-  };
+    };
+    void loadBattery();
+    return () => { active = false; detach(); };
+  }, [isVisible]);
 
   const getGeolocation = () => {
-    if ('geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          setGeolocation({
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-            accuracy: position.coords.accuracy
-          });
-        },
-        (error) => {
-          console.log('Geolocation error:', error);
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 300000
-        }
-      );
-    }
+    const origin = session.current;
+    if (!origin || pendingLocation.current) return;
+    const request = {};
+    pendingLocation.current = request;
+    setGeolocation(emptyLocation);
+    setLocationStatus('loading');
+    const current = () => session.current === origin && pendingLocation.current === request;
+    const fail = () => {
+      if (!current()) return;
+      pendingLocation.current = null;
+      setLocationStatus('error');
+    };
+    try {
+      if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') { fail(); return; }
+      navigator.geolocation.getCurrentPosition(position => {
+        if (!current()) return;
+        const coords = position?.coords;
+        if (!coords || !Number.isFinite(coords.latitude) || Math.abs(coords.latitude) > 90
+          || !Number.isFinite(coords.longitude) || Math.abs(coords.longitude) > 180
+          || !Number.isFinite(coords.accuracy) || coords.accuracy < 0) { fail(); return; }
+        pendingLocation.current = null;
+        setGeolocation({ latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy });
+        setLocationStatus('idle');
+      }, fail, { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 });
+    } catch { fail(); }
   };
 
   const getConnectionIcon = () => {
@@ -196,7 +220,8 @@ export function DeviceInfoPanel() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setIsVisible(false)}
+              aria-label="Hide device information"
+              onClick={() => { session.current = null; pendingLocation.current = null; setIsVisible(false); }}
               className="text-white hover:bg-white/10 h-6 w-6 p-0"
             >
               <EyeOff className="w-3 h-3" />
@@ -260,7 +285,11 @@ export function DeviceInfoPanel() {
           )}
 
           {/* Location */}
-          {geolocation.latitude && (
+          <Button variant="ghost" size="sm" onClick={getGeolocation} disabled={locationStatus === 'loading'}>
+            {locationStatus === 'loading' ? 'Requesting location...' : 'Show location'}
+          </Button>
+          {locationStatus === 'error' && <p role="alert" className="text-white/70">Location is unavailable. Try again.</p>}
+          {geolocation.latitude !== null && (
             <div className="space-y-1">
               <div className="text-white/50 text-xs font-medium">Location</div>
               <div className="text-white/70 flex items-center gap-1">

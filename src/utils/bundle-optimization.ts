@@ -10,6 +10,7 @@ interface PreloadConfig {
 class BundleOptimizer {
   private loadedChunks = new Set<string>()
   private preloadedResources = new Set<string>()
+  private resourceLinks = new Map<string, HTMLLinkElement>()
 
   async preloadRoute(routeName: string): Promise<void> {
     if (this.loadedChunks.has(routeName)) return
@@ -35,16 +36,28 @@ class BundleOptimizer {
 
   async preloadResources(config: PreloadConfig): Promise<void> {
     const preloadResource = (href: string, as: string, type?: string) => {
-      if (this.preloadedResources.has(href)) return
-
       const link = document.createElement('link')
-      link.rel = 'preload'
       link.href = href
+      const resourceUrl = link.href
+      if (this.preloadedResources.has(resourceUrl) || this.resourceLinks.has(resourceUrl)) return
+      link.rel = 'preload'
       link.as = as
       if (type) link.type = type
 
-      link.onload = () => this.preloadedResources.add(href)
-      link.onerror = () => console.warn(`Failed to preload ${href}`)
+      link.onload = () => {
+        this.preloadedResources.add(resourceUrl)
+        link.onload = null
+        link.onerror = null
+      }
+      link.onerror = () => {
+        this.resourceLinks.delete(resourceUrl)
+        link.onload = null
+        link.onerror = null
+        link.remove()
+        console.warn(`Failed to preload ${href}`)
+      }
+
+      this.resourceLinks.set(resourceUrl, link)
 
       document.head.appendChild(link)
     }
@@ -105,11 +118,11 @@ class BundleOptimizer {
   }
 
   cleanupUnusedResources(): void {
-    const preloadLinks = document.querySelectorAll('link[rel="preload"]')
-    preloadLinks.forEach(link => {
-      const href = (link as HTMLLinkElement).href
-      if (!this.preloadedResources.has(href)) {
-        link.remove()
+    this.resourceLinks.forEach((link, resourceUrl) => {
+      if (!link.isConnected) {
+        link.onload = null
+        link.onerror = null
+        this.resourceLinks.delete(resourceUrl)
       }
     })
 

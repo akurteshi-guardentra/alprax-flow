@@ -12,7 +12,7 @@ interface TestResult {
   status: 'pending' | 'running' | 'passed' | 'failed' | 'warning'
   message: string
   duration?: number
-  details?: any
+  details?: unknown
 }
 
 interface TestSuite {

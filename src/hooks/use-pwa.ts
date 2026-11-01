@@ -25,6 +25,44 @@ export function usePWA() {
   })
 
   useEffect(() => {
+    let active = true
+    const detach = new Set<() => void>()
+    const observedWorkers = new Set<ServiceWorker>()
+    const registerServiceWorker = async () => {
+      if (!('serviceWorker' in navigator)) return
+      const container = navigator.serviceWorker
+      try {
+        const registration = await container.register('/sw.js')
+        if (!active) return
+        logger.info('Service Worker registered successfully')
+        const handleUpdateFound = () => {
+          if (!active) return
+          const worker = registration.installing
+          if (!worker || observedWorkers.has(worker)) return
+          observedWorkers.add(worker)
+          const handleStateChange = () => {
+            if (!active) return
+            if (worker.state === 'installed' && container.controller) {
+              setPWAState(prev => ({ ...prev, isUpdateAvailable: true }))
+              logger.info('App update available')
+            }
+          }
+          worker.addEventListener('statechange', handleStateChange)
+          detach.add(() => worker.removeEventListener('statechange', handleStateChange))
+        }
+        const handleMessage = (event: MessageEvent) => {
+          if (active && event.data && event.data.type === 'UPDATE_AVAILABLE') {
+            setPWAState(prev => ({ ...prev, isUpdateAvailable: true }))
+          }
+        }
+        registration.addEventListener('updatefound', handleUpdateFound)
+        detach.add(() => registration.removeEventListener('updatefound', handleUpdateFound))
+        container.addEventListener('message', handleMessage)
+        detach.add(() => container.removeEventListener('message', handleMessage))
+      } catch {
+        if (active) logger.error('Service Worker registration failed')
+      }
+    }
     // Check if app is already installed
     const isInstalled = window.matchMedia('(display-mode: standalone)').matches ||
                         (window.navigator as CapabilityNavigator).standalone === true
@@ -32,10 +70,11 @@ export function usePWA() {
     setPWAState(prev => ({ ...prev, isInstalled }))
 
     // Register service worker
-    registerServiceWorker()
+    void registerServiceWorker()
 
     // Listen for install prompt
     const handleBeforeInstallPrompt = (e: BeforeInstallPromptEvent) => {
+      if (!active) return
       e.preventDefault()
       setPWAState(prev => ({
         ...prev,
@@ -48,6 +87,7 @@ export function usePWA() {
 
     // Listen for app installed
     const handleAppInstalled = () => {
+      if (!active) return
       setPWAState(prev => ({
         ...prev,
         isInstalled: true,
@@ -60,11 +100,13 @@ export function usePWA() {
 
     // Listen for online/offline status
     const handleOnline = () => {
+      if (!active) return
       setPWAState(prev => ({ ...prev, isOnline: true }))
       logger.info('App is now online')
     }
 
     const handleOffline = () => {
+      if (!active) return
       setPWAState(prev => ({ ...prev, isOnline: false }))
       logger.info('App is now offline')
     }
@@ -77,47 +119,16 @@ export function usePWA() {
 
     // Cleanup
     return () => {
+      active = false
+      detach.forEach(remove => remove())
+      detach.clear()
+      observedWorkers.clear()
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt as EventListener)
       window.removeEventListener('appinstalled', handleAppInstalled)
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
     }
   }, [])
-
-  const registerServiceWorker = async () => {
-    if ('serviceWorker' in navigator) {
-      try {
-        const registration = await navigator.serviceWorker.register('/sw.js')
-        
-        logger.info('Service Worker registered successfully', {
-          scope: registration.scope
-        })
-
-        // Check for updates
-        registration.addEventListener('updatefound', () => {
-          const newWorker = registration.installing
-          if (newWorker) {
-            newWorker.addEventListener('statechange', () => {
-              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                setPWAState(prev => ({ ...prev, isUpdateAvailable: true }))
-                logger.info('App update available')
-              }
-            })
-          }
-        })
-
-        // Listen for messages from service worker
-        navigator.serviceWorker.addEventListener('message', (event) => {
-          if (event.data && event.data.type === 'UPDATE_AVAILABLE') {
-            setPWAState(prev => ({ ...prev, isUpdateAvailable: true }))
-          }
-        })
-
-      } catch (error) {
-        logger.error('Service Worker registration failed', { error: error.message })
-      }
-    }
-  }
 
   const installApp = async (): Promise<boolean> => {
     const { installPrompt } = pwaState

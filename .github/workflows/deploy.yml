@@ -49,6 +49,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run test:smoke
 
+      - name: Isolated service worker tests
+        if: ${{ !cancelled() }}
+        run: npm run test:pwa-worker
+
       - name: Backend preflight scanner tests
         if: ${{ !cancelled() }}
         run: npm run test:preflight

@@ -94,6 +94,8 @@ export default defineConfig({
       'src/tests/appBaseAuthUrls.test.tsx',
       'src/tests/numberAuthUnavailable.test.tsx',
       'src/tests/setup2FAUnavailable.test.tsx',
+      'src/tests/loginContinuationBoundary.test.tsx',
+      'src/tests/pagesDeepLinkBootstrap.test.ts',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

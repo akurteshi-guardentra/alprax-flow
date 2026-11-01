@@ -10,7 +10,7 @@ interface SecureFormProps {
   children: React.ReactNode;
   title?: string;
   description?: string;
-  onSubmit: (data: any) => Promise<void>;
+  onSubmit: (data: Record<string, FormDataEntryValue>) => Promise<void>;
   rateLimitKey: string;
   maxAttempts?: number;
   windowMs?: number;
@@ -72,7 +72,7 @@ export const SecureForm: React.FC<SecureFormProps> = ({
 
     try {
       const formData = new FormData(event.currentTarget);
-      const data: Record<string, any> = {};
+      const data: Record<string, FormDataEntryValue> = {};
 
       // Sanitize and validate form data
       for (const [key, value] of formData.entries()) {
@@ -185,11 +185,11 @@ export const SecureForm: React.FC<SecureFormProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {React.Children.map(children, (child) => {
-            if (React.isValidElement(child)) {
+            if (React.isValidElement<{ disabled?: boolean }>(child)) {
               // Disable form elements if rate limited or submitting
               return React.cloneElement(child, {
                 disabled: child.props.disabled || isRateLimited || isSubmitting
-              } as any);
+              });
             }
             return child;
           })}

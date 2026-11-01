@@ -103,7 +103,7 @@ describe('conversion outputs', () => {
   it('allows tiny display balances rounded to zero', async () => {
     expect(await convertXLMToFiat(1e-12)).toBe(0);
   });
-  it('rate failure stops the real payment service before funding or payment execution', async () => {
+  it('contained payment service stops before rates or payment execution', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'owner-a' } } });
     const single = vi.fn()
@@ -114,8 +114,8 @@ describe('conversion outputs', () => {
     fetchMock.mockRejectedValue(new Error('private provider payload'));
     const result = await AbstractPaymentService.sendPayment({ recipientId: 'recipient', amount: 12, currency: 'USD' });
     expect(result.success).toBe(false);
-    expect(result.error).toBe('Exchange rates unavailable. Please try again.');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.error).toBe('Payments are temporarily unavailable. Please try again later.');
+    expect(fetchMock).not.toHaveBeenCalled();
     for (const effect of [mocks.check, mocks.fund, mocks.decrypt, mocks.key, mocks.send]) expect(effect).not.toHaveBeenCalled();
   });
 });

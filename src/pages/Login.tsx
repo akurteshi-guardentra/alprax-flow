@@ -70,7 +70,7 @@ const Login = () => {
         showBackButton 
         onBack={() => loginHook.setShowNumberAuth(false)}
         title="Number Authentication"
-        subtitle="Enter your 6-digit authentication number"
+        subtitle="Number authentication is unavailable"
       >
         <div className="max-w-md mx-auto">
           <div className="glass-card modern-shadow p-8">

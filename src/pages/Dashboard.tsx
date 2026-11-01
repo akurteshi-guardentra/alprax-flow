@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
@@ -10,17 +10,30 @@ import { OnboardingFlow } from "@/components/onboarding/OnboardingFlow";
 import { BackButton } from "@/components/ui/back-button";
 
 const Dashboard = () => {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  if (loading || !user) return <p role="status">Loading your account...</p>;
+  return <OwnedDashboard key={user.id} ownerId={user.id} />;
+};
+
+function OwnedDashboard({ ownerId }: { ownerId: string }) {
+  const storageKey = `alprax:onboarding_completed:${ownerId}`;
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const [showOnboarding, setShowOnboarding] = useState(() => {
-    // Check if user has completed onboarding
-    return !localStorage.getItem('onboarding_completed');
+    try { return localStorage.getItem(storageKey) !== 'true'; }
+    catch { return true; }
   });
 
   const handleOnboardingComplete = () => {
-    localStorage.setItem('onboarding_completed', 'true');
+    if (!active.current) return;
+    // This is an owner-scoped presentation preference, not wallet-creation proof.
+    try { localStorage.setItem(storageKey, 'true'); }
+    catch { /* Continue in memory when browser storage is unavailable. */ }
     setShowOnboarding(false);
   };
-
   if (showOnboarding) {
     return <OnboardingFlow onComplete={handleOnboardingComplete} />;
   }

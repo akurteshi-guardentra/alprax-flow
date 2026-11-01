@@ -6,8 +6,8 @@ vi.mock('@/utils/logger', () => ({ logger: logs }));
 import { UpdatePrompt } from '@/components/ui/UpdatePrompt';
 import { usePWA } from '@/hooks/use-pwa';
 
-class Worker extends EventTarget { state = 'installing'; }
-class Registration extends EventTarget { scope = window.location.origin + import.meta.env.BASE_URL; waiting = { scriptURL: window.location.origin + import.meta.env.BASE_URL + 'sw.js', postMessage: vi.fn() }; installing: Worker | null = null; unregister = vi.fn(); }
+class Worker extends EventTarget { state = 'installing'; scriptURL = window.location.origin + import.meta.env.BASE_URL + 'sw.js'; postMessage = vi.fn(); }
+class Registration extends EventTarget { scope = window.location.origin + import.meta.env.BASE_URL; active = new Worker(); waiting: Worker | null = null; installing: Worker | null = null; unregister = vi.fn(); }
 class Container extends EventTarget { getRegistration = vi.fn(); controller = {}; register = vi.fn(); }
 const originalContainer = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
 let container: Container;
@@ -17,7 +17,7 @@ async function flush() { await act(async () => { await Promise.resolve(); }); }
 const strict = ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode>;
 beforeEach(() => {
   vi.clearAllMocks();
-  container = new Container(); registration = new Registration();
+  container = new Container(); registration = new Registration(); container.controller = registration.active;
   container.register.mockResolvedValue(registration); container.getRegistration.mockResolvedValue(registration);
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: container });
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() })));
@@ -74,15 +74,16 @@ it('removes container and registration callbacks on cleanup while preserving unr
   expect(messageRemove).toHaveBeenCalledWith('message', owned);
   expect(messageRemove).not.toHaveBeenCalledWith('message', other);
   expect(registrationRemove).toHaveBeenCalledTimes(1);
-  other.mockClear(); container.dispatchEvent(new MessageEvent('message', { data: { type: 'UPDATE_AVAILABLE' } }));
+  other.mockClear(); container.dispatchEvent(updateMessage());
   expect(other).toHaveBeenCalledTimes(1);
 });
 
 it('isolates cleanup for two simultaneous consumers sharing one registration', async () => {
   const remove = vi.spyOn(container, 'removeEventListener');
   const first = renderHook(usePWA); const second = renderHook(usePWA); await flush();
+  registration.waiting = new Worker();
   first.unmount(); expect(remove).toHaveBeenCalledTimes(1);
-  act(() => container.dispatchEvent(new MessageEvent('message', { data: { type: 'UPDATE_AVAILABLE' } })));
+  act(() => container.dispatchEvent(updateMessage()));
   expect(second.result.current.isUpdateAvailable).toBe(true);
   second.unmount(); expect(remove).toHaveBeenCalledTimes(2);
   expect(registration.unregister).not.toHaveBeenCalled();
@@ -115,10 +116,11 @@ it('does not prefetch private routes or request an update after unmount', async 
 });
 
 it('renders an honest requested update state without claiming activation', async () => {
+  registration.waiting = new Worker();
   render(<UpdatePrompt />); await flush();
-  act(() => container.dispatchEvent(new MessageEvent('message', { data: { type: 'UPDATE_AVAILABLE' } })));
+  act(() => container.dispatchEvent(updateMessage()));
   fireEvent.click(screen.getByRole('button', { name: 'Request update' })); await flush();
-  expect(registration.waiting.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'SKIP_WAITING' });
+  expect(registration.waiting?.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'SKIP_WAITING' });
   expect(screen.getByRole('button', { name: 'Update requested' })).toBeDisabled();
   expect(screen.getByText('Update requested. Reopen the app after the update finishes.')).toBeInTheDocument();
   expect(logs.userAction).toHaveBeenCalledWith('app_update_requested', 'UpdatePrompt');
@@ -126,11 +128,51 @@ it('renders an honest requested update state without claiming activation', async
 });
 it('allows retry when no own waiting update is available', async () => {
   container.getRegistration.mockResolvedValueOnce(undefined);
+  registration.waiting = new Worker();
   render(<UpdatePrompt />); await flush();
-  act(() => container.dispatchEvent(new MessageEvent('message', { data: { type: 'UPDATE_AVAILABLE' } })));
+  act(() => container.dispatchEvent(updateMessage()));
   fireEvent.click(screen.getByRole('button', { name: 'Request update' })); await flush();
   expect(screen.getByText('Unable to request the update. Please try again.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Request update' })).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: 'Request update' })); await flush();
   expect(screen.getByRole('button', { name: 'Update requested' })).toBeDisabled();
+});
+
+function updateMessage(source: unknown = registration.active) {
+  const event = new MessageEvent('message', { data: { type: 'UPDATE_AVAILABLE' } });
+  Object.defineProperty(event, 'source', { value: source });
+  return event;
+}
+it('discovers existing waiting workers on mount and remount without another registration', async () => {
+  registration.waiting = new Worker();
+  const first = renderHook(usePWA); await flush();
+  expect(first.result.current.isUpdateAvailable).toBe(true); first.unmount();
+  const second = renderHook(usePWA); await flush();
+  expect(second.result.current.isUpdateAvailable).toBe(true);
+  expect(container.register).toHaveBeenCalledTimes(1);
+});
+it('observes an installing worker already present before listener attachment', async () => {
+  const worker = new Worker(); registration.installing = worker;
+  const view = renderHook(usePWA); await flush();
+  expect(view.result.current.isUpdateAvailable).toBe(false);
+  act(() => { worker.state = 'installed'; registration.waiting = worker; registration.installing = null; worker.dispatchEvent(new Event('statechange')); });
+  expect(view.result.current.isUpdateAvailable).toBe(true);
+});
+it('ignores wrong-script workers, foreign messages and replaced-worker callbacks', async () => {
+  const wrong = new Worker(); wrong.scriptURL = window.location.origin + '/other/sw.js';
+  registration.waiting = wrong; registration.installing = wrong;
+  const view = renderHook(usePWA); await flush();
+  expect(view.result.current.isUpdateAvailable).toBe(false);
+  const own = new Worker(); registration.installing = own; registration.waiting = null;
+  const add = vi.spyOn(own, 'addEventListener');
+  act(() => registration.dispatchEvent(new Event('updatefound')));
+  const listener = add.mock.calls[0][1];
+  registration.installing = null; own.state = 'installed';
+  act(() => { if (typeof listener === 'function') listener.call(own, new Event('statechange')); });
+  expect(view.result.current.isUpdateAvailable).toBe(false);
+  registration.waiting = new Worker();
+  act(() => { container.dispatchEvent(updateMessage(wrong)); container.dispatchEvent(updateMessage(own)); container.dispatchEvent(updateMessage(null)); });
+  expect(view.result.current.isUpdateAvailable).toBe(false);
+  act(() => container.dispatchEvent(updateMessage()));
+  expect(view.result.current.isUpdateAvailable).toBe(true);
 });

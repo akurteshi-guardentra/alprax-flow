@@ -41,30 +41,37 @@ export function usePWA() {
         const registration = await registerAppWorker(container, base)
         if (!active) return
         logger.info('Service Worker registered successfully')
-        const handleUpdateFound = () => {
+        const scriptUrl = new URL('sw.js', registration.scope).href
+        const ownsWorker = (worker: ServiceWorker | null): worker is ServiceWorker => !!worker && worker.scriptURL === scriptUrl
+        const inspectWorkers = () => {
           if (!active) return
+          if (ownsWorker(registration.waiting)) setPWAState(prev => ({ ...prev, isUpdateAvailable: true }))
           const worker = registration.installing
-          if (!worker || observedWorkers.has(worker)) return
+          if (!ownsWorker(worker) || observedWorkers.has(worker)) return
           observedWorkers.add(worker)
           const handleStateChange = () => {
-            if (!active) return
-            if (worker.state === 'installed' && container.controller) {
+            if (!active || !ownsWorker(worker)
+                || (registration.installing !== worker && registration.waiting !== worker && registration.active !== worker)) return
+            if (worker.state === 'installed' && ownsWorker(container.controller)) {
               setPWAState(prev => ({ ...prev, isUpdateAvailable: true }))
               logger.info('App update available')
             }
           }
           worker.addEventListener('statechange', handleStateChange)
           detach.add(() => worker.removeEventListener('statechange', handleStateChange))
+          handleStateChange()
         }
+        const handleUpdateFound = () => inspectWorkers()
         const handleMessage = (event: MessageEvent) => {
-          if (active && event.data && event.data.type === 'UPDATE_AVAILABLE') {
-            setPWAState(prev => ({ ...prev, isUpdateAvailable: true }))
-          }
+          const source = [registration.active, registration.waiting, registration.installing]
+            .find(worker => ownsWorker(worker) && worker === event.source)
+          if (active && source && event.data?.type === 'UPDATE_AVAILABLE') inspectWorkers()
         }
         registration.addEventListener('updatefound', handleUpdateFound)
         detach.add(() => registration.removeEventListener('updatefound', handleUpdateFound))
         container.addEventListener('message', handleMessage)
         detach.add(() => container.removeEventListener('message', handleMessage))
+        inspectWorkers()
       } catch {
         if (active) logger.error('Service Worker registration failed')
       }

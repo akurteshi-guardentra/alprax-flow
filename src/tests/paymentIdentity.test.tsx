@@ -1,8 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ getUser: vi.fn(), invoke: vi.fn(), success: vi.fn(), error: vi.fn(), refresh: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getUser: vi.fn(), from: vi.fn(), invoke: vi.fn(), success: vi.fn(), error: vi.fn(), refresh: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {
-  auth: { getUser: mocks.getUser }, functions: { invoke: mocks.invoke },
+  auth: { getUser: mocks.getUser }, from: mocks.from, functions: { invoke: mocks.invoke },
 } }));
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }));
 vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => ({ refreshBalance: mocks.refresh }) }));
@@ -123,4 +123,15 @@ it.each([
   ['metadata type',()=>StripePaymentService.createPaymentIntent(10.5,'usd',undefined,{value:1} as unknown as Record<string,string>)],
 ] as const)('rejects invalid creation %s before auth',async(_name,request)=>{
   expect(await request()).toBeNull();expect(mocks.getUser).not.toHaveBeenCalled();expect(mocks.invoke).not.toHaveBeenCalled();
+});
+
+it('funding history rejects a changed verified owner before querying',async()=>{
+  mocks.getUser.mockResolvedValue({data:{user:{id:'owner-b'}}});
+  expect(await PaymentService.getFundingTransactions('owner-a')).toEqual([]);
+  expect(mocks.from).not.toHaveBeenCalled();
+});
+
+it('funding history denies an auth error even when a user object is supplied',async()=>{
+  mocks.getUser.mockResolvedValue({data:{user:{id:'owner-a'}},error:{message:'synthetic'}});
+  expect(await PaymentService.getFundingTransactions('owner-a')).toEqual([]);expect(mocks.from).not.toHaveBeenCalled();
 });

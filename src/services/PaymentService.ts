@@ -122,10 +122,10 @@ export class PaymentService {
   /**
    * Get user's funding transactions
    */
-  static async getFundingTransactions(): Promise<FundingTransaction[]> {
+  static async getFundingTransactions(expectedOwnerId?: string): Promise<FundingTransaction[]> {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return [];
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError || !user || (expectedOwnerId !== undefined && user.id !== expectedOwnerId)) return [];
 
       const { data, error } = await supabase
         .from('funding_transactions')

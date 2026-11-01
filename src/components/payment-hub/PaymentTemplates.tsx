@@ -1,13 +1,14 @@
-import { useState, memo, useEffect } from "react";
+import { useState, memo, useLayoutEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { Plus, Edit3, Trash2, Calendar, RefreshCw, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useTransferTemplates } from "@/hooks/useTransferTemplates";
+import { useFavoriteRecipients } from "@/hooks/useFavoriteRecipients";
 import { toast } from "sonner";
 
 interface PaymentTemplate {
@@ -32,47 +33,52 @@ export const PaymentTemplates = memo(function PaymentTemplates({
 }: PaymentTemplatesProps) {
   const { templates, isLoading, addTemplate, deleteTemplate, isAdding, isDeleting } = useTransferTemplates();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
-  const [editingTemplate, setEditingTemplate] = useState<PaymentTemplate | null>(null);
+  const { recipients, isLoading: recipientsLoading, recipientsError } = useFavoriteRecipients();
+  const mounted = useRef(false);
+  const submitting = useRef(false);
+  const [saving, setSaving] = useState(false);
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  const [newTemplate, setNewTemplate] = useState({
+  const [newTemplate, setNewTemplate] = useState<{ name: string; recipientId: string; amount: string; currency: string; frequency: PaymentTemplate['frequency'] }>({
     name: '',
-    recipientName: '',
+    recipientId: '',
     amount: '',
     currency: 'EUR',
-    frequency: 'monthly' as const
+    frequency: 'monthly'
   });
 
-  const handleCreateTemplate = async () => {
-    if (!newTemplate.name || !newTemplate.recipientName || !newTemplate.amount) {
-      toast.error('Please fill in all required fields');
+  const handleCreateTemplate = () => {
+    if (submitting.current || isAdding) return;
+    const recipient = recipients?.find(item => item.id === newTemplate.recipientId);
+    const amount = Number(newTemplate.amount);
+    if (!newTemplate.name.trim() || recipientsLoading || recipientsError || !recipient
+      || !Number.isFinite(amount) || amount <= 0) {
+      toast.error('Choose a saved recipient, a name and a positive amount');
       return;
     }
-
-    try {
-      await addTemplate({
-        name: newTemplate.name,
-        currency: newTemplate.currency,
-        amount: parseFloat(newTemplate.amount),
-        frequency: newTemplate.frequency,
-        recipient_id: null, // We'll need to link this to actual recipients later
-        next_transfer_date: getNextDate(newTemplate.frequency)
-      });
-
-      setNewTemplate({
-        name: '',
-        recipientName: '',
-        amount: '',
-        currency: 'EUR',
-        frequency: 'monthly'
-      });
-      setShowCreateDialog(false);
-      toast.success('Template created successfully');
-    } catch (error) {
-      toast.error('Failed to create template');
-    }
+    submitting.current = true;
+    setSaving(true);
+    addTemplate({
+      name: newTemplate.name.trim(), currency: newTemplate.currency, amount,
+      frequency: newTemplate.frequency, recipient_id: recipient.id,
+      ...(newTemplate.frequency === 'once' ? {} : { next_transfer_date: getNextDate(newTemplate.frequency) }),
+    }, {
+      onSuccess: () => {
+        if (!mounted.current) return;
+        submitting.current = false;
+        setSaving(false);
+        setNewTemplate({ name: '', recipientId: '', amount: '', currency: 'EUR', frequency: 'monthly' });
+        setShowCreateDialog(false);
+      },
+      onError: () => {
+        if (!mounted.current) return;
+        submitting.current = false;
+        setSaving(false);
+      },
+    });
   };
 
-  const getNextDate = (frequency: string): string => {
+  const getNextDate = (frequency: PaymentTemplate['frequency']): string | undefined => {
     const now = new Date();
     switch (frequency) {
       case 'weekly':
@@ -85,7 +91,7 @@ export const PaymentTemplates = memo(function PaymentTemplates({
         now.setMonth(now.getMonth() + 3);
         break;
       default:
-        return '';
+        return undefined;
     }
     return now.toISOString().split('T')[0];
   };
@@ -112,7 +118,7 @@ export const PaymentTemplates = memo(function PaymentTemplates({
     <div className={cn("space-y-4", className)}>
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-semibold text-white">Payment Templates</h3>
-        <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+        <Dialog open={showCreateDialog} onOpenChange={open => { if (!submitting.current) setShowCreateDialog(open); }}>
           <DialogTrigger asChild>
             <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white">
               <Plus className="w-4 h-4 mr-2" />
@@ -122,6 +128,7 @@ export const PaymentTemplates = memo(function PaymentTemplates({
           <DialogContent className="bg-slate-900 border-slate-700 text-white">
             <DialogHeader>
               <DialogTitle>Create Payment Template</DialogTitle>
+              <DialogDescription>Save payment details for a recipient. Saving a template does not send money.</DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
               <div>
@@ -136,14 +143,17 @@ export const PaymentTemplates = memo(function PaymentTemplates({
               </div>
               
               <div>
-                <Label htmlFor="recipient-name">Recipient</Label>
-                <Input
-                  id="recipient-name"
-                  value={newTemplate.recipientName}
-                  onChange={(e) => setNewTemplate(prev => ({ ...prev, recipientName: e.target.value }))}
-                  placeholder="Recipient name"
-                  className="bg-white/10 border-white/20 text-white"
-                />
+                <Label htmlFor="template-recipient">Recipient</Label>
+                <select id="template-recipient" value={newTemplate.recipientId}
+                  onChange={event => setNewTemplate(prev => ({ ...prev, recipientId: event.target.value }))}
+                  disabled={recipientsLoading || !!recipientsError || saving}
+                  className="w-full rounded-md bg-slate-800 border border-white/20 p-2 text-white">
+                  <option value="">Choose a saved recipient</option>
+                  {recipients?.map(recipient => <option key={recipient.id} value={recipient.id}>{recipient.recipient_name}</option>)}
+                </select>
+                {recipientsLoading ? <p>Loading saved recipients...</p>
+                  : recipientsError ? <p role="alert">Saved recipients could not be loaded. Please try again.</p>
+                  : !recipients?.length ? <p>Add a saved recipient before creating a template.</p> : null}
               </div>
               
               <div className="grid grid-cols-2 gap-2">
@@ -161,7 +171,7 @@ export const PaymentTemplates = memo(function PaymentTemplates({
                 
                 <div>
                   <Label>Frequency</Label>
-                  <Select value={newTemplate.frequency} onValueChange={(value: any) => setNewTemplate(prev => ({ ...prev, frequency: value }))}>
+                  <Select value={newTemplate.frequency} onValueChange={value => { if (value === 'once' || value === 'weekly' || value === 'monthly' || value === 'quarterly') setNewTemplate(prev => ({ ...prev, frequency: value })); }}>
                     <SelectTrigger className="bg-white/10 border-white/20 text-white">
                       <SelectValue />
                     </SelectTrigger>
@@ -177,10 +187,10 @@ export const PaymentTemplates = memo(function PaymentTemplates({
               
               <Button 
                 onClick={handleCreateTemplate} 
-                disabled={isAdding}
+                disabled={isAdding || saving || recipientsLoading || !!recipientsError || !recipients?.some(item => item.id === newTemplate.recipientId)}
                 className="w-full bg-blue-600 hover:bg-blue-700"
               >
-                {isAdding ? (
+                {isAdding || saving ? (
                   <>
                     <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
                     Creating...
@@ -236,7 +246,7 @@ export const PaymentTemplates = memo(function PaymentTemplates({
                     recipientName: template.favorite_recipients?.recipient_name || 'Unknown',
                     amount: template.amount.toString(),
                     currency: template.currency,
-                    frequency: template.frequency as any,
+                    frequency: template.frequency ?? 'monthly',
                     isActive: true
                   })}
                   className="bg-white/10 border-white/20 text-white hover:bg-white/20"

@@ -11,7 +11,7 @@ export interface TransferTemplate {
   recipient_id: string;
   amount: number;
   currency: string;
-  frequency?: 'once' | 'weekly' | 'monthly';
+  frequency?: 'once' | 'weekly' | 'monthly' | 'quarterly';
   scheduled_day?: number;
   next_transfer_date?: string;
   created_at: string;

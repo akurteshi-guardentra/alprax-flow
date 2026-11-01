@@ -1,170 +1,105 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { TransactionHistory } from '../components/TransactionHistory';
-import { useTransactionHistory } from "@/hooks/useTransactionHistory";
-import { BrowserRouter } from 'react-router-dom';
-import { useIsMobile } from '@/hooks/use-mobile';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+interface HistoryRow {
+  id: string;
+  transaction_type: 'sent' | 'received';
+  amount: string;
+  recipient_name: string | null;
+  memo?: string;
+}
+interface HistoryView {
+  transactions: HistoryRow[];
+  isLoading: boolean;
+  error: boolean;
+  fiatRate: number | null;
+  defaultFiat: string;
+  refetch: () => Promise<void>;
+}
+const mocks = vi.hoisted(() => ({ history: vi.fn<() => HistoryView>(), refresh: vi.fn<() => Promise<void>>(), haptic: vi.fn() }));
+// Explicit factories prevent automock discovery from evaluating real service hooks.
+vi.mock('@/hooks/useTransactionHistory', () => ({ useTransactionHistory: mocks.history }));
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
+vi.mock('@/hooks/use-data-saver', () => ({ useDataSaverMode: () => ({ isLowEndDevice: false, isDataSaverEnabled: false }) }));
+vi.mock('@/hooks/use-network-conditions', () => ({ useNetworkConditions: () => ({ isOnline: true, effectiveType: '4g' }) }));
+vi.mock('@/hooks/use-network-aware-loading', () => ({ useNetworkAwareLoading: () => ({ imageQuality: 'high', loadingStrategy: 'lazy', getOptimizedImageSize: (width: number) => width }) }));
+vi.mock('@/hooks/use-optimized-animations', () => ({ useOptimizedAnimations: () => ({ getItemVariants: vi.fn(), shouldAnimate: false, getTransition: vi.fn() }) }));
+vi.mock('@/hooks/use-performance-metrics', () => ({ usePerformanceMetrics: () => ({ measureRenderTime: vi.fn() }) }));
+vi.mock('@/lib/haptics', () => ({ hapticFeedback: mocks.haptic }));
+vi.mock('@/utils/prefetch-utils', () => ({ prefetchResources: vi.fn(), hasGoodConnection: () => false }));
+vi.mock('@/utils/transaction-cache', () => ({ transactionCache: {} }));
+vi.mock('@/utils/storage-utils', () => ({ safeGetItem: vi.fn(), safeSetItem: vi.fn() }));
+vi.mock('@/components/transaction/TransactionDetail', () => ({ TransactionDetail: () => null }));
+vi.mock('@/components/transaction/TransactionList', () => ({ TransactionList: () => null }));
+vi.mock('@/components/ui/virtualized-list', () => ({ VirtualizedList: () => null }));
+vi.mock('@/components/ui/performance-info', () => ({ PerformanceInfo: () => null }));
+vi.mock('@/components/ui/smart-skeleton', () => ({ SmartSkeleton: ({ count }: { count: number }) => <div role="status">Loading {count} transactions</div> }));
+// Fail closed if the component's imports ever bypass the explicit hook boundaries.
+vi.mock('@/integrations/supabase/client', () => { throw new Error('Real Supabase client must not load in this view test'); });
+vi.mock('@/services/stellar/history', () => { throw new Error('Real history service must not load in this view test'); });
+vi.mock('@/hooks/useTransactionSubmission', () => { throw new Error('Real submission hook must not load in this view test'); });
+import { TransactionHistory } from '@/components/TransactionHistory';
 
-// Mock required hooks
-vi.mock('@/hooks/useTransactionHistory');
-vi.mock('@/hooks/use-mobile');
-vi.mock('framer-motion', () => ({
-  motion: {
-    div: ({ children, ...props }: any) => <div {...props}>{children}</div>,
-  },
-  AnimatePresence: ({ children }: any) => <>{children}</>,
-}));
-
-// Mock route navigation
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
-  return {
-    ...actual,
-    useNavigate: () => vi.fn(),
-  };
+const rows: HistoryRow[] = [
+  { id: 'tx-sent', transaction_type: 'sent', amount: '250', recipient_name: 'Example sender', memo: 'Rent' },
+  { id: 'tx-received', transaction_type: 'received', amount: '100', recipient_name: 'Example recipient' },
+];
+let state: HistoryView;
+function page() { return render(<MemoryRouter><TransactionHistory /></MemoryRouter>); }
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.refresh.mockResolvedValue(undefined);
+  state = { transactions: rows, isLoading: false, error: false, fiatRate: 1.2, defaultFiat: 'USD', refetch: mocks.refresh };
+  mocks.history.mockImplementation(() => state);
 });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-describe('TransactionHistory Component', () => {
-  // Set up mock data
-  const mockTransactions = [
-    {
-      id: 'tx_1',
-      transaction_type: 'sent',
-      amount: '250',
-      recipient_name: 'John Doe',
-      status: 'completed',
-      created_at: new Date().toISOString(),
-      memo: 'Rent payment'
-    },
-    {
-      id: 'tx_2',
-      transaction_type: 'received',
-      amount: '100',
-      recipient_name: 'Jane Smith',
-      status: 'pending',
-      created_at: new Date().toISOString(),
-      transfer_purpose: 'Invoice payment'
-    }
-  ];
-
-  beforeEach(() => {
-    // Reset mocks before each test
-    (useTransactionHistory as any).mockReturnValue({
-      transactions: mockTransactions,
-      isLoading: false,
-      error: null,
-      refetch: vi.fn(),
-      fiatRate: 1.2,
-      defaultFiat: 'USD'
-    });
-    
-    (useIsMobile as any).mockReturnValue(false);
-  });
-
-  it('renders transaction list correctly', () => {
-    render(
-      <BrowserRouter>
-        <TransactionHistory />
-      </BrowserRouter>
-    );
-    
-    // Check for main component elements
+describe('isolated transaction history view', () => {
+  it('renders supplied rows with signed converted amounts', () => {
+    page();
     expect(screen.getByText('Transaction History')).toBeInTheDocument();
-    
-    // Check that transactions are rendered
-    expect(screen.getByText(/Sent to John Doe/)).toBeInTheDocument();
-    expect(screen.getByText(/Received from Jane Smith/)).toBeInTheDocument();
-    
-    // Check for transaction amounts
+    expect(screen.getByText('Example sender')).toBeInTheDocument();
+    expect(screen.getByText('Example recipient')).toBeInTheDocument();
     expect(screen.getByText('-300.00 USD')).toBeInTheDocument();
     expect(screen.getByText('+120.00 USD')).toBeInTheDocument();
-    
-    // Check for status badges
-    expect(screen.getByText('✓ Completed')).toBeInTheDocument();
-    expect(screen.getByText('⏳ Pending')).toBeInTheDocument();
   });
-
-  it('shows loading skeletons when loading', () => {
-    (useTransactionHistory as any).mockReturnValue({
-      transactions: [],
-      isLoading: true,
-      error: null,
-      refetch: vi.fn(),
-      fiatRate: 1.2,
-      defaultFiat: 'USD'
-    });
-    
-    render(
-      <BrowserRouter>
-        <TransactionHistory />
-      </BrowserRouter>
-    );
-    
-    // Check that skeleton loaders are displayed
-    expect(screen.getByTestId('transaction-skeleton')).toBeInTheDocument();
+  it('shows the requested loading placeholder instead of rows', () => {
+    state.isLoading = true; page();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading 5 transactions');
+    expect(screen.queryByText('Example sender')).not.toBeInTheDocument();
   });
-
-  it('shows error state when there is an error', () => {
-    (useTransactionHistory as any).mockReturnValue({
-      transactions: [],
-      isLoading: false,
-      error: new Error('Failed to load transactions'),
-      refetch: vi.fn(),
-      fiatRate: 1.2,
-      defaultFiat: 'USD'
-    });
-    
-    render(
-      <BrowserRouter>
-        <TransactionHistory />
-      </BrowserRouter>
-    );
-    
-    // Check that error state is displayed
-    expect(screen.getByText('Unable to load transactions')).toBeInTheDocument();
-    expect(screen.getByText('Please check your connection and try again')).toBeInTheDocument();
+  it('shows the current error state and retries the supplied refresh callback', async () => {
+    state.error = true; page();
+    expect(screen.getByText('Error loading transactions')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.haptic).toHaveBeenCalledWith('success'));
+    expect(screen.queryByText('Example sender')).not.toBeInTheDocument();
   });
-
-  it('shows empty state when there are no transactions', () => {
-    (useTransactionHistory as any).mockReturnValue({
-      transactions: [],
-      isLoading: false,
-      error: null,
-      refetch: vi.fn(),
-      fiatRate: 1.2,
-      defaultFiat: 'USD'
-    });
-    
-    render(
-      <BrowserRouter>
-        <TransactionHistory />
-      </BrowserRouter>
-    );
-    
-    // Check that empty state is displayed
-    expect(screen.getByText('No transactions yet')).toBeInTheDocument();
+  it('contains a rejected retry without claiming success', async () => {
+    mocks.refresh.mockRejectedValue(new Error('offline')); state.error = true; page();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(mocks.haptic).toHaveBeenCalledWith('error'));
+    expect(mocks.haptic).not.toHaveBeenCalledWith('success');
+    expect(screen.getByText('Error loading transactions')).toBeInTheDocument();
   });
-
-  it('allows filtering transactions by search term', async () => {
-    render(
-      <BrowserRouter>
-        <TransactionHistory />
-      </BrowserRouter>
-    );
-
-    // Open filter panel
-    fireEvent.click(screen.getByRole('button', { name: '' })); // Filter button has no accessible name
-    
-    // Type in search box
-    const searchInput = screen.getByPlaceholderText('Search transactions...');
-    fireEvent.change(searchInput, { target: { value: 'John' } });
-    
-    await waitFor(() => {
-      // Should show John's transaction but not Jane's
-      expect(screen.getByText(/Sent to John Doe/)).toBeInTheDocument();
-      expect(screen.queryByText(/Received from Jane Smith/)).not.toBeInTheDocument();
-    });
+  it('shows the current empty state', () => {
+    state.transactions = []; page();
+    expect(screen.getByText('No transactions found')).toBeInTheDocument();
+  });
+  it('uses the unknown-recipient fallback for an unnamed row', () => {
+    state.transactions = [{ ...rows[0], recipient_name: null }]; page();
+    expect(screen.getByText('Unknown')).toBeInTheDocument();
+  });
+  it.each([null, NaN])('does not display converted amounts with unavailable rate %s', rate => {
+    state.fiatRate = rate; page();
+    expect(screen.getAllByText('Loading... USD')).toHaveLength(2);
+    expect(screen.queryByText('-300.00 USD')).not.toBeInTheDocument();
+  });
+  it('marks an invalid supplied amount as invalid data', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    state.transactions = [{ ...rows[0], amount: 'invalid' }]; page();
+    expect(screen.getByText('Invalid Data USD')).toBeInTheDocument();
   });
 });

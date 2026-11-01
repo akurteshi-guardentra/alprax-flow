@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Check, Clock, AlertTriangle, XCircle, RefreshCw, ArrowUpRight, ArrowDownLeft, History } from "lucide-react";
+import { Check, Clock, AlertTriangle, XCircle, RefreshCw, History } from "lucide-react";
 import { motion } from "framer-motion";
 import { useTransactionHistory } from "@/hooks/useTransactionHistory";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,7 +37,7 @@ const getStatusColor = (status: string) => {
 };
 
 export function TransactionStatus() {
-  const { transactions, isLoading, refetch, fiatRate, defaultFiat } = useTransactionHistory();
+  const { transactions, isLoading, error, refetch, fiatRate, defaultFiat } = useTransactionHistory();
     // Format amount in fiat currency
   const formatAmount = (amount: string, assetType: string) => {
     const amountNum = parseFloat(amount);
@@ -52,6 +52,12 @@ export function TransactionStatus() {
     // For non-native assets, show the asset type without XLM reference
     return `${amountNum.toFixed(2)} ${assetType === 'XLM' ? defaultFiat : assetType}`;
   };
+  if (error) {
+    return <Card className="border-none bg-white/5"><CardContent className="p-6 text-center">
+      <p role="alert" className="text-white/70">Transaction history unavailable</p>
+      <Button onClick={() => { void refetch(); }} className="mt-2">Try Again</Button>
+    </CardContent></Card>;
+  }
   return (
     <Card className="border-none shadow-lg bg-white/5 backdrop-blur-sm overflow-hidden">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 border-b border-white/10">
@@ -82,36 +88,28 @@ export function TransactionStatus() {
               <div className="flex justify-between items-center">
                 <div>
                   <div className="flex items-center gap-2">
-                    {transaction.transaction_type === 'payment' ? (
-                      transaction.from_address === transaction.to_address ? (
-                        <Clock className="h-5 w-5 text-blue-400" />
-                      ) : transaction.from_address ? (
-                        <ArrowUpRight className="h-5 w-5 text-green-400" />
-                      ) : (
-                        <ArrowDownLeft className="h-5 w-5 text-red-400" />
-                      )
-                    ) : (
-                      <History className="h-5 w-5 text-purple-400" />
-                    )}
+                    {transaction.transaction_type === 'payment'
+                      ? <Clock className="h-5 w-5 text-blue-400" />
+                      : <History className="h-5 w-5 text-purple-400" />}
                     <p className="text-lg font-semibold text-white">
                       {transaction.transaction_type === 'payment' ? 'Payment' : 
                        transaction.transaction_type === 'create_account' ? 'Account Created' : 
                        transaction.transaction_type || "Transaction"}
                     </p>
                   </div>                  <div className="flex items-center gap-2 mt-1">
-                    <p className="text-sm text-white/60 font-medium">{formatAmount(transaction.amount, transaction.asset_type)}</p>
+                    <p className="text-sm text-white/60 font-medium">{formatAmount(String(transaction.amount), transaction.from_asset === 'XLM' ? 'native' : transaction.from_asset)}</p>
                   </div>
                 </div>
                 <div className="text-right flex items-center gap-3">
                   <div>
-                    <p className={`text-sm font-medium ${getStatusColor(transaction.status || 'completed')}`}>
-                      {(transaction.status || 'completed').charAt(0).toUpperCase() + (transaction.status || 'completed').slice(1)}
+                    <p className={`text-sm font-medium ${getStatusColor(transaction.status || 'unknown')}`}>
+                      {(transaction.status || 'unknown').charAt(0).toUpperCase() + (transaction.status || 'unknown').slice(1)}
                     </p>
                     <p className="text-sm text-white/60">
                       {transaction.created_at ? formatDistanceToNow(new Date(transaction.created_at), { addSuffix: true }) : ''}
                     </p>
                   </div>
-                  {getStatusIcon(transaction.status || 'completed')}
+                  {getStatusIcon(transaction.status || 'unknown')}
                 </div>
               </div>
             </motion.div>

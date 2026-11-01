@@ -112,6 +112,7 @@ export default defineConfig({
       'src/tests/mobileConnectionLifecycle.test.tsx',
       'src/tests/debugExportBoundary.test.tsx',
       'src/tests/authTransition.test.ts',
+      'src/tests/authSdkPublicationBoundary.test.ts',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

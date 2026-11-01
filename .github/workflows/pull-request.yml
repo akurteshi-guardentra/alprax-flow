@@ -65,6 +65,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run test:account-privileges-postgres
 
+      - name: Verify synthetic assurance policies
+        if: ${{ !cancelled() }}
+        run: npm run test:assurance-policy
+
+      - name: Verify assurance policies on isolated PostgreSQL
+        if: ${{ !cancelled() }}
+        run: npm run test:assurance-postgres
+
       - name: Build
         if: ${{ !cancelled() }}
         run: npm run build

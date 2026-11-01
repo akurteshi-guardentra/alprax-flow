@@ -108,6 +108,7 @@ export default defineConfig({
       'src/tests/profileAvatarIsolation.test.tsx',
       'src/tests/profileSecurityUnavailable.test.tsx',
       'src/tests/sessionAssuranceVerifier.test.ts',
+      'src/tests/profileHistoryIsolation.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { ESLint } from 'eslint';
+import { rollup } from 'rollup';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, cp, readFile, writeFile, rm, mkdir, stat, rename, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,6 +12,10 @@ import { generateMcp, isLocalImport, mcpPlugin } from '../../scripts/lib/mcp-vit
 vi.mock('node:fs/promises', async importOriginal => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   return { ...actual, writeFile: vi.fn(actual.writeFile), rename: vi.fn(actual.rename) };
+});
+vi.mock('rollup', async importOriginal => {
+  const actual = await importOriginal<typeof import('rollup')>();
+  return { ...actual, rollup: vi.fn(actual.rollup) };
 });
 const roots: string[] = [];
 async function fixture() {
@@ -23,7 +29,7 @@ const options = (projectRoot: string) => ({ projectRoot, publicEnv: { VITE_SUPAB
 const output = (root: string) => join(root, 'supabase/functions/mcp/index.ts');
 afterEach(async () => { for (const root of roots.splice(0)) { expect(dirname(root)).toBe(resolve(tmpdir())); expect(basename(root)).toMatch(/^alprax-mcp-fixture-/); await rm(root, { recursive: true, force: true }); } });
 
-describe('portable MCP generator with real esbuild and no module execution', () => {
+describe('portable MCP generator with real compilers and no module execution', () => {
   it.each(['C:\\fixture\\index.ts', 'C:/fixture/index.ts', '\\\\server\\share\\index.ts', '//server/share/index.ts', '/fixture/index.ts', './index.ts', '../index.ts'])('keeps local path %s local', path => expect(isLocalImport(path)).toBe(true));
   it.each(['@lovable.dev/mcp-js', 'zod', 'npm:zod@4', 'https://example.invalid/module'])('does not classify package/protocol %s as local', path => expect(isLocalImport(path)).toBe(false));
   it('bundles all actual tools and caller identity protections without executing dependencies', async () => {
@@ -91,4 +97,34 @@ describe('portable MCP generator with real esbuild and no module execution', () 
     expect(plugin.api.mcpEntry).toBe(resolve('src/lib/mcp/index.ts'));
     for (const hook of [plugin.configResolved, plugin.buildStart, plugin.configureServer]) expect(typeof hook).toBe('function');
   });
+});
+it('generates lint-clean code using actual repository rules without text rewriting', async () => {
+  const root = await fixture(); await generateMcp(options(root));
+  const code = await readFile(output(root), 'utf8');
+  const eslint = new ESLint({ cwd: process.cwd() });
+  const results = await eslint.lintText(code, { filePath: resolve('supabase/functions/mcp/index.ts') });
+  expect(results).toHaveLength(1);
+  expect(results[0].messages).toEqual([]);
+  expect(code).toContain('@preserve A legacy key can coexist with an invalid key dictionary.');
+  expect(code).not.toMatch(/\bvar\s/);
+});
+it('rejects multiple output modules without changing the existing handler', async () => {
+  const root = await fixture(); await generateMcp(options(root)); const original = await readFile(output(root), 'utf8');
+  const entry = join(root, 'src/lib/mcp/index.ts');
+  await writeFile(join(root, 'src/lib/mcp/lazy.ts'), 'export const fixture = Date.now();');
+  await writeFile(entry, (await readFile(entry, 'utf8')) + '\nvoid import("./lazy").then(value => console.log(value.fixture));');
+  await expect(generateMcp(options(root))).rejects.toThrow('single module');
+  expect(await readFile(output(root), 'utf8')).toBe(original);
+});
+it('closes the compiler bundle when generation fails and retains the handler', async () => {
+  const root = await fixture(); await generateMcp(options(root)); const original = await readFile(output(root), 'utf8');
+  let close: ReturnType<typeof vi.fn> | undefined;
+  vi.mocked(rollup).mockImplementationOnce(async options => {
+    const actual = await vi.importActual<typeof import('rollup')>('rollup'); const bundle = await actual.rollup(options);
+    close = vi.fn(bundle.close.bind(bundle)); bundle.close = close;
+    bundle.generate = vi.fn().mockRejectedValue(new Error('Synthetic generation failure'));
+    return bundle;
+  });
+  await expect(generateMcp(options(root))).rejects.toThrow('Synthetic generation failure');
+  expect(close).toHaveBeenCalledOnce(); expect(await readFile(output(root), 'utf8')).toBe(original);
 });

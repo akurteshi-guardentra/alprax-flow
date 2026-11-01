@@ -1,5 +1,5 @@
 
-import { useEffect } from 'react';
+import { Fragment, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Loader2 } from 'lucide-react';
@@ -50,5 +50,7 @@ export function AuthGuard({
     return null;
   }
 
-  return <>{children}</>;
+  // A direct authenticated-owner change must discard private form selections,
+  // even when the route and authenticated state stay the same.
+  return <Fragment key={requireAuth ? user?.id : 'public'}>{children}</Fragment>;
 }

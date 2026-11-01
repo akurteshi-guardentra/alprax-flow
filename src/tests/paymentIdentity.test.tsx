@@ -7,6 +7,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }));
 vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => ({ refreshBalance: mocks.refresh }) }));
 vi.mock('@/lib/haptics', () => ({ hapticFeedback: vi.fn() }));
+import { StripePaymentService } from '@/services/StripePaymentService';
 import { PaymentService } from '@/services/PaymentService';
 import { usePaymentFlow } from '@/hooks/usePaymentFlow';
 
@@ -71,4 +72,55 @@ describe('payment flow keeps the current provider/order pair', () => {
     await act(async () => { expect(await result.current.confirmPayment(paymentIntentId)).toBe(false); });
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
+});
+
+describe('Stripe service response boundary',()=>{
+  const confirmed={success:true,status:'succeeded',orderId,amount:10.5,currency:'usd'};
+  it.each([{success:'true'},{success:1},{status:'processing'},{orderId:'33333333-3333-4333-8333-333333333333'},
+    {amount:'10.50'},{amount:NaN},{currency:null}])('rejects malformed confirmation %#',async patch=>{
+    mocks.invoke.mockResolvedValue({data:{...confirmed,...patch},error:null});
+    expect((await StripePaymentService.confirmPayment(paymentIntentId,orderId)).success).toBe(false);
+  });
+  it('accepts only a matching literal successful confirmation',async()=>{
+    mocks.invoke.mockResolvedValue({data:confirmed,error:null});
+    expect(await StripePaymentService.confirmPayment(paymentIntentId,orderId)).toMatchObject(confirmed);
+  });
+  it('does not send conflated IDs to the endpoint',async()=>{
+    expect((await StripePaymentService.confirmPayment(orderId,orderId)).success).toBe(false);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+  it.each([{clientSecret:true},{paymentIntentId:orderId},{orderId:paymentIntentId}])('rejects malformed creation %#',async patch=>{
+    mocks.invoke.mockResolvedValue({data:{...created,...patch},error:null});
+    expect(await StripePaymentService.createPaymentIntent(10.5)).toBeNull();
+  });
+});
+
+describe('Stripe service malformed transport and request isolation',()=>{
+  it.each([null,[],true,'success',{}])('rejects malformed confirmation body %#',async data=>{
+    mocks.invoke.mockResolvedValue({data,error:null});
+    expect((await StripePaymentService.confirmPayment(paymentIntentId,orderId)).success).toBe(false);
+  });
+  it.each([NaN,Infinity,0,-1,1000001])('rejects invalid creation amount %s before auth',async amount=>{
+    expect(await StripePaymentService.createPaymentIntent(amount)).toBeNull();
+    expect(mocks.getUser).not.toHaveBeenCalled();expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+  it('does not return or toast transport details',async()=>{
+    mocks.invoke.mockResolvedValue({data:null,error:{message:'synthetic-secret'}});
+    expect(await StripePaymentService.confirmPayment(paymentIntentId,orderId)).toEqual({success:false,error:'Payment confirmation requires verification'});
+    await StripePaymentService.createPaymentIntent(10.5);
+    expect(mocks.error).toHaveBeenCalledWith('Failed to create payment intent');
+  });
+  it('keeps a valid non-success provider result unsuccessful',async()=>{
+    mocks.invoke.mockResolvedValue({data:{success:false,status:'processing',orderId,amount:10.5,currency:'usd',error:'synthetic-secret'},error:null});
+    expect(await StripePaymentService.confirmPayment(paymentIntentId,orderId)).toEqual({success:false,status:'processing',orderId,amount:10.5,currency:'usd',error:'Payment was not confirmed'});
+  });
+});
+
+it.each([
+  ['currency',()=>StripePaymentService.createPaymentIntent(10.5,'xyz')],
+  ['description',()=>StripePaymentService.createPaymentIntent(10.5,'usd','x'.repeat(501))],
+  ['metadata size',()=>StripePaymentService.createPaymentIntent(10.5,'usd',undefined,{value:'x'.repeat(2001)})],
+  ['metadata type',()=>StripePaymentService.createPaymentIntent(10.5,'usd',undefined,{value:1} as unknown as Record<string,string>)],
+] as const)('rejects invalid creation %s before auth',async(_name,request)=>{
+  expect(await request()).toBeNull();expect(mocks.getUser).not.toHaveBeenCalled();expect(mocks.invoke).not.toHaveBeenCalled();
 });

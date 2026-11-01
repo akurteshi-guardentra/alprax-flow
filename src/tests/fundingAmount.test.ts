@@ -11,7 +11,7 @@ describe('USD funding amount at the edge request boundary', () => {
     vi.clearAllMocks();
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'test-user' } } });
     mocks.invoke.mockResolvedValue({ data: {
-      clientSecret: 'test-only', paymentIntentId: 'pi_test', orderId: 'test-order',
+      clientSecret: 'test-only', paymentIntentId: 'pi_test1234567890', orderId: '11111111-1111-4111-8111-111111111111',
     }, error: null });
   });
   it.each([[1, 0.01], [1050, 10.5], [10000, 100]])(

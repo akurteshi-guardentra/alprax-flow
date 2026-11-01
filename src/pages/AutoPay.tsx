@@ -4,9 +4,8 @@ import { Send, Bot, User, Zap, Clock, Trash2, ToggleLeft, ToggleRight, ArrowLeft
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ModernCard, ModernCardContent } from "@/components/ui/modern-card";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAutoPayRules } from "@/hooks/useAutoPayRules";
 import { supabase } from "@/integrations/supabase/client";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
@@ -107,7 +106,7 @@ async function streamChat({
         const parsed = JSON.parse(json);
         const c = parsed.choices?.[0]?.delta?.content;
         if (c) onDelta(c);
-      } catch {}
+      } catch { /* Ignore incomplete or invalid trailing SSE data. */ }
     }
   }
 
@@ -115,9 +114,8 @@ async function streamChat({
 }
 
 export default function AutoPay() {
-  const { user } = useAuth();
+  const { rules, refetchRules, deactivateRule, isLoading: rulesLoading, error: rulesError, isSaving: ruleSaving } = useAutoPayRules();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -125,51 +123,6 @@ export default function AutoPay() {
   const [activeTab, setActiveTab] = useState<"chat" | "rules">("chat");
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  // Fetch payment rules
-  const { data: rules = [], refetch: refetchRules } = useQuery({
-    queryKey: ["payment-rules"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("payment_rules")
-        .select("*")
-        .eq("is_active", true)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: !!user,
-  });
-
-  // Toggle rule
-  const toggleRule = useMutation({
-    mutationFn: async ({ id, active }: { id: string; active: boolean }) => {
-      const { error } = await supabase
-        .from("payment_rules")
-        .update({ is_active: active })
-        .eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["payment-rules"] });
-      toast.success("Rule updated");
-    },
-  });
-
-  // Delete rule
-  const deleteRule = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from("payment_rules")
-        .update({ is_active: false })
-        .eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["payment-rules"] });
-      toast.success("Rule deleted");
-    },
-  });
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -368,7 +321,9 @@ export default function AutoPay() {
         ) : (
           /* Rules Panel */
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
-            {rules.length === 0 ? (
+            {rulesLoading ? <p role="status">Loading rules...</p> : rulesError ? (
+              <div><p role="alert">Rules unavailable</p><Button onClick={() => { void refetchRules(); }}>Try again</Button></div>
+            ) : rules.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20 text-center">
                 <Zap className="w-12 h-12 text-white/20 mb-4" />
                 <h3 className="text-white font-semibold mb-2">No active rules</h3>
@@ -384,36 +339,38 @@ export default function AutoPay() {
                 </Button>
               </div>
             ) : (
-              rules.map((rule: any) => (
+              rules.map((rule) => (
                 <ModernCard key={rule.id} variant="glass" className="bg-white/5 border border-white/10">
                   <ModernCardContent className="p-4">
                     <div className="flex items-start justify-between">
                       <div className="space-y-1 flex-1">
                         <div className="flex items-center gap-2">
-                          <h3 className="text-white font-semibold text-sm">{rule.rule_name}</h3>
+                          <h3 className="text-white font-semibold text-sm">{rule.name ?? 'Rule name unavailable'}</h3>
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-violet-500/20 text-violet-300">
-                            {rule.rule_type}
+                            {rule.type ?? 'Type unavailable'}
                           </span>
                         </div>
                         <p className="text-white/60 text-xs">
-                          {rule.action_config?.amount} {rule.action_config?.currency} → {rule.action_config?.recipient_email}
+                          {rule.amount ?? 'Amount unavailable'} {rule.currency ?? '(currency unavailable)'} → {rule.recipientEmail ?? 'Recipient unavailable'}
                         </p>
-                        {rule.trigger_config?.frequency && (
+                        {rule.frequency && (
                           <div className="flex items-center gap-1 text-white/40 text-xs">
                             <Clock className="w-3 h-3" />
-                            <span>{rule.trigger_config.frequency}</span>
-                            {rule.next_trigger_at && (
-                              <span>· Next: {new Date(rule.next_trigger_at).toLocaleDateString()}</span>
+                            <span>{rule.frequency}</span>
+                            {rule.nextTriggerAt && (
+                              <span>· Next: {new Date(rule.nextTriggerAt).toLocaleDateString()}</span>
                             )}
                           </div>
                         )}
                         <p className="text-white/30 text-xs">
-                          Executed {rule.execution_count || 0} times
+                          Execution count: {rule.executionCount ?? 'unavailable'}
                         </p>
                       </div>
                       <div className="flex gap-2">
                         <button
-                          onClick={() => deleteRule.mutate(rule.id)}
+                          onClick={() => { void deactivateRule(rule.id); }}
+                          disabled={ruleSaving}
+                          aria-label="Disable rule"
                           className="p-2 rounded-lg hover:bg-red-500/20 text-white/40 hover:text-red-400 transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />

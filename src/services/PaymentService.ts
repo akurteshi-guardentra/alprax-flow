@@ -1,36 +1,13 @@
 
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import type { Tables } from '@/integrations/supabase/types';
 
 const PROVIDER_INTENT_ID = /^pi_[a-zA-Z0-9]{10,100}$/;
 const ORDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export interface PaymentIntent {
-  id: string;
-  user_id: string;
-  stripe_payment_intent_id: string;
-  amount: number;
-  currency: string;
-  status: string;
-  client_secret?: string;
-  metadata: Record<string, any>;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface FundingTransaction {
-  id: string;
-  user_id: string;
-  payment_intent_id?: string;
-  amount_usd: number;
-  amount_xlm?: number;
-  exchange_rate?: number;
-  status: string;
-  stellar_tx_hash?: string;
-  error_message?: string;
-  completed_at?: string;
-  created_at: string;
-}
+export type PaymentIntent = Tables<'payment_intents'>;
+export type FundingTransaction = Tables<'funding_transactions'>;
 
 export interface TestCard {
   name: string;
@@ -157,7 +134,7 @@ export class PaymentService {
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      return data as FundingTransaction[];
+      return data ?? [];
     } catch (error) {
       console.error('Error fetching funding transactions:', error);
       return [];
@@ -180,7 +157,7 @@ export class PaymentService {
         .single();
 
       if (error) throw error;
-      return data as PaymentIntent;
+      return data;
     } catch (error) {
       console.error('Error fetching payment intent:', error);
       return null;

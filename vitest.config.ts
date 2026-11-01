@@ -100,6 +100,8 @@ export default defineConfig({
       'src/tests/mcpGenerator.test.ts',
       'src/tests/performanceAnalyzerEvidence.test.tsx',
       'src/tests/AbstractRecipientService.test.ts',
+      'src/tests/ForgotPasswordForm.test.tsx',
+      'src/tests/assurancePolicy.test.ts',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

@@ -14,27 +14,51 @@ function response(status: number, body: object) {
     'Content-Type': 'application/json', 'Cache-Control': 'no-store',
   } });
 }
-async function readBody(request: Request): Promise<unknown> {
+class BodyReadInterrupted extends Error {}
+export interface RecoveryHandlerOptions { bodyReadTimeoutMs?: number }
+
+/** Deadline applies only while consuming the body, not to authentication or provider work. */
+async function readBody(request: Request, timeoutMs: number): Promise<unknown> {
   const length = request.headers.get('Content-Length');
   if (length !== null && (!/^\d+$/.test(length) || Number(length) > maxBytes)) throw new Error('Invalid length');
   if (!request.body) throw new Error('Missing body');
   const reader = request.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
-  let size = 0, text = '';
+  let size = 0, text = '', complete = false;
+  let interrupt!: (reason: BodyReadInterrupted) => void;
+  const interrupted = new Promise<never>((_, reject) => { interrupt = reject; });
+  const onAbort = () => interrupt(new BodyReadInterrupted());
+  const timer = setTimeout(onAbort, timeoutMs);
+  request.signal.addEventListener('abort', onAbort, { once: true });
   try {
+    if (request.signal.aborted) throw new BodyReadInterrupted();
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await Promise.race([reader.read(), interrupted]);
+      if (request.signal.aborted) throw new BodyReadInterrupted();
       if (done) break;
       size += value.byteLength;
-      if (size > maxBytes) { await reader.cancel(); throw new Error('Oversized body'); }
+      if (size > maxBytes) throw new Error('Oversized body');
       text += decoder.decode(value, { stream: true });
     }
-    return JSON.parse(text + decoder.decode());
-  } finally { reader.releaseLock(); }
+    const value = JSON.parse(text + decoder.decode());
+    complete = true;
+    return value;
+  } finally {
+    clearTimeout(timer);
+    request.signal.removeEventListener('abort', onAbort);
+    // A stream's underlying cancel promise may never settle. Do not await it.
+    if (!complete) {
+      try { void reader.cancel().catch(() => undefined); } catch { /* Already closed. */ }
+    }
+    reader.releaseLock();
+  }
 }
-
 /** Candidate HTTP boundary; no Deno.serve, SDK construction or deployment registration. */
-export function createPaymentRecoveryHandler(deps: RecoveryHandlerDependencies) {
+export function createPaymentRecoveryHandler(deps: RecoveryHandlerDependencies, options: RecoveryHandlerOptions = {}) {
+  const bodyReadTimeoutMs = options.bodyReadTimeoutMs ?? 10000;
+  if (!Number.isInteger(bodyReadTimeoutMs) || bodyReadTimeoutMs < 1 || bodyReadTimeoutMs > 30000) {
+    throw new Error('Invalid body read timeout');
+  }
   return async (request: Request): Promise<Response> => {
     if (request.method !== 'POST') {
       const result = response(405, { error: 'Method not allowed' });
@@ -47,6 +71,7 @@ export function createPaymentRecoveryHandler(deps: RecoveryHandlerDependencies) 
     if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
       return response(415, { error: 'JSON required' });
     }
+    if (request.signal.aborted) return response(408, { error: 'Request body unavailable' });
     let owner: string | null;
     try { owner = await deps.authenticate(bearer[1]); }
     catch { return response(503, { error: 'Authentication unavailable' }); }
@@ -55,14 +80,18 @@ export function createPaymentRecoveryHandler(deps: RecoveryHandlerDependencies) 
 
     let body: Record<string, unknown>;
     try {
-      const value = await readBody(request);
+      const value = await readBody(request, bodyReadTimeoutMs);
+      if (request.signal.aborted) throw new BodyReadInterrupted();
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid object');
       body = value as Record<string, unknown>;
       if (Object.keys(body).some(key => !['requestKey', 'amountMinor', 'currency'].includes(key))
         || typeof body.requestKey !== 'string' || !body.requestKey.trim() || body.requestKey.length > 128
         || typeof body.amountMinor !== 'number' || !Number.isSafeInteger(body.amountMinor)
         || body.amountMinor <= 0 || body.amountMinor > 100000000 || body.currency !== 'usd') throw new Error('Invalid request');
-    } catch { return response(400, { error: 'Invalid payment request' }); }
+    } catch (error) {
+      if (error instanceof BodyReadInterrupted) return response(408, { error: 'Request body unavailable' });
+      return response(400, { error: 'Invalid payment request' });
+    }
 
     try {
       const customer = await deps.resolveCustomer(owner);

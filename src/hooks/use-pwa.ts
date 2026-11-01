@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { logger } from '@/utils/logger'
+import type { CapabilityNavigator } from '@/types/browser-capabilities'
 
 interface PWAState {
   isInstallable: boolean
@@ -26,7 +27,7 @@ export function usePWA() {
   useEffect(() => {
     // Check if app is already installed
     const isInstalled = window.matchMedia('(display-mode: standalone)').matches ||
-                        (window.navigator as any).standalone === true
+                        (window.navigator as CapabilityNavigator).standalone === true
 
     setPWAState(prev => ({ ...prev, isInstalled }))
 
@@ -204,7 +205,8 @@ export function usePWA() {
   }
 
   const getConnectionInfo = () => {
-    const connection = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection
+    const optionalNavigator = navigator as CapabilityNavigator
+    const connection = optionalNavigator.connection || optionalNavigator.mozConnection || optionalNavigator.webkitConnection
     
     if (connection) {
       return {

@@ -12,4 +12,5 @@ export type CapabilityNavigator = Navigator & {
   mozConnection?: NetworkInformation;
   webkitConnection?: NetworkInformation;
   deviceMemory?: number;
+  standalone?: boolean;
 };

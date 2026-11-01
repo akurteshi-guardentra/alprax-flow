@@ -164,6 +164,30 @@ try {
   assert.equal(await sql('select count(*) from payment_contract.funding;'), '0');
   assert.equal(await sql('select state from payment_contract.attempts;'), 'created');
   console.log('PASS: failure after funding insert rolls back both changes');
+  // Permission smoke test on minimal public tables. Full legacy column definitions
+  // and adversarial column/inheritance cases are covered by the PGlite suite.
+  await sql('create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; grant usage on schema public to anon,authenticated,service_role;');
+  for (const table of ['orders','payment_intents','funding_transactions']) {
+    await sql(`create table public.${table}(id uuid primary key, user_id uuid not null, status text);
+      insert into public.${table} values ('11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','pending');
+      grant all on public.${table} to anon,authenticated,service_role;
+      alter table public.${table} enable row level security;
+      create policy fixture_owner on public.${table} for all to authenticated
+      using(user_id=nullif(current_setting('fixture.user_id',true),'')::uuid)
+      with check(user_id=nullif(current_setting('fixture.user_id',true),'')::uuid);`);
+  }
+  await sql(await readFile(new URL('./fixtures/legacy-payment-write-containment.sql', import.meta.url), 'utf8'));
+  for (const table of ['orders','payment_intents','funding_transactions']) {
+    assert.equal(await sql(`set role authenticated; set fixture.user_id='22222222-2222-4222-8222-222222222222'; select count(*) from public.${table};`),'1');
+    await assert.rejects(sql(`set role authenticated; truncate public.${table};`),/permission denied/);
+    await sql(`grant insert,update,delete on public.${table} to authenticated,anon;
+      create policy fixture_admin on public.${table} for all to authenticated using(true) with check(true);`);
+    assert.equal(await sql(`set role authenticated; update public.${table} set status='forged' returning id;`),'');
+    await assert.rejects(sql(`set role authenticated; insert into public.${table} values(gen_random_uuid(),'22222222-2222-4222-8222-222222222222','forged');`),/row-level security/);
+    assert.equal(await sql(`set role anon; select count(*) from public.${table};`),'0');
+    assert.equal(await sql(`set role service_role; update public.${table} set status='backend' returning status;`),'backend');
+  }
+  console.log('PASS: legacy containment preserves reads/backend writes and denies browser mutation with permissive admin policies');
 } finally {
   if (container && /^[a-f0-9]{64}$/.test(container)) {
     const owned = JSON.parse(await command(['inspect', container]))[0];

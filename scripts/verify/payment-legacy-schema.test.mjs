@@ -80,3 +80,76 @@ test('classifier evaluates actual legacy rows and rejects subsequent funding',as
   await funding(intent,other);
   assert.deepEqual(classifyLegacyAssociation(await snapshot()),{kind:'reconciliation_required',reason:'existing_funding'});
 });
+
+test('containment preserves owner reads and denies browser writes despite permissive policies',async()=>{
+  const containment=await readFile(new URL('./fixtures/legacy-payment-write-containment.sql',import.meta.url),'utf8');
+  await funding(intent);
+  await db.exec('BEGIN');
+  try {
+    await db.exec("create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; grant usage on schema public to anon,authenticated,service_role;");
+    for(const table of ['orders','payment_intents','funding_transactions']) {
+      await db.exec('alter table public.'+table+' enable row level security; grant all on public.'+table+' to anon,authenticated,service_role;');
+      await db.exec('create policy fixture_owner on public.'+table+" for all to authenticated using (user_id=nullif(current_setting('fixture.user_id',true),'')::uuid) with check (user_id=nullif(current_setting('fixture.user_id',true),'')::uuid);");
+      await db.exec('create policy fixture_admin on public.'+table+" for all to authenticated using (current_setting('fixture.admin',true)='yes') with check (current_setting('fixture.admin',true)='yes');");
+    }
+    await db.exec(containment);
+    await db.exec(containment); // Repeat application is safe within the fixture.
+    await db.query("select set_config('fixture.user_id',$1,true)",[owner]);
+    for(const table of ['orders','payment_intents','funding_transactions']) {
+      await db.exec('set local role authenticated');
+      assert.equal((await db.query('select count(*)::int as n from public.'+table)).rows[0].n,1);
+      await db.exec('reset role');
+      assert.equal((await db.query("select has_table_privilege('authenticated',$1,'TRUNCATE') as allowed",['public.'+table])).rows[0].allowed,false);
+      // Simulate grants being reintroduced; restrictive policies must still win.
+      await db.exec('grant insert,update,delete on public.'+table+' to authenticated,anon');
+      await db.query("select set_config('fixture.admin','yes',true)");
+      await db.exec('set local role authenticated');
+      assert.equal((await db.query("update public."+table+" set status='forged' returning id")).rows.length,0);
+      assert.equal((await db.query('delete from public.'+table+' returning id')).rows.length,0);
+      await db.exec('reset role');
+      await db.exec('set local role anon');
+      assert.equal((await db.query('select count(*)::int as n from public.'+table)).rows[0].n,0);
+      assert.equal((await db.query("update public."+table+" set status='forged' returning id")).rows.length,0);
+      await db.exec('reset role');
+    }
+
+    const inserts=[
+      "insert into public.orders(user_id,amount) values ($1,1)",
+      "insert into public.payment_intents(user_id,stripe_payment_intent_id,amount) values ($1,'pi_forbidden',1)",
+      "insert into public.funding_transactions(user_id,amount_usd) values ($1,1)",
+    ];
+    for(const role of ['anon','authenticated']) {
+      await db.exec('set local role '+role);
+      for(const statement of inserts) {
+        await db.exec('savepoint denied_insert');
+        await assert.rejects(db.query(statement,[owner]),error=>error.code==='42501');
+        await db.exec('rollback to savepoint denied_insert');
+      }
+      await db.exec('reset role');
+    }
+    await db.exec('set local role authenticated; savepoint rejected_insert');
+    await assert.rejects(db.query("insert into public.funding_transactions(user_id,payment_intent_id,amount_usd) values ($1,$2,1)",[owner,intent]),error=>error.code==='42501');
+    await db.exec('rollback to savepoint rejected_insert; reset role');
+    await db.query("select set_config('fixture.admin','no',true)");
+    await db.query("select set_config('fixture.user_id',$1,true)",[other]);
+    await db.exec('set local role authenticated');
+    assert.equal((await db.query('select count(*)::int as n from public.funding_transactions')).rows[0].n,0);
+
+    await db.exec('reset role; create role fixture_inherited nologin; grant fixture_inherited to authenticated; grant insert,update,delete on public.funding_transactions to fixture_inherited; revoke insert,update,delete on public.funding_transactions from authenticated; grant update(status) on public.funding_transactions to authenticated;');
+    await db.query("select set_config('fixture.admin','yes',true)");
+    await db.exec('set local role authenticated');
+    assert.equal((await db.query("update public.funding_transactions set status='forged' returning id")).rows.length,0);
+    await db.exec('savepoint rejected_truncate');
+    await assert.rejects(db.exec('truncate public.funding_transactions'),error=>error.code==='42501');
+    await db.exec('rollback to savepoint rejected_truncate; reset role; savepoint unsafe_inheritance');
+    await db.exec('grant truncate on public.funding_transactions to fixture_inherited');
+    await assert.rejects(db.exec(containment),/Inherited browser privileges require reconciliation/);
+
+    await db.exec('rollback to savepoint unsafe_inheritance; savepoint unsafe_column_reference');
+    await db.exec('grant references(id) on public.funding_transactions to fixture_inherited');
+    await assert.rejects(db.exec(containment),/Inherited browser privileges require reconciliation/);
+    await db.exec('rollback to savepoint unsafe_column_reference; set local role service_role');
+    assert.equal((await db.query("update public.orders set status='backend_fixture' returning id")).rows.length,1);
+  } finally { await db.exec('reset role; ROLLBACK'); }
+  assert.equal((await db.query('select status from public.orders')).rows[0].status,'pending');
+});

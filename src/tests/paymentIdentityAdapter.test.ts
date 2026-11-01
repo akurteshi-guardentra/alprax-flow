@@ -2,11 +2,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { createPaymentIdentityAdapter } from '../../supabase/functions/_shared/payment-identity-adapter';
 const owner = '11111111-1111-4111-8111-111111111111';
 const getUser = vi.fn(), rpc = vi.fn();
-const adapter = createPaymentIdentityAdapter({ auth: { getUser } }, rpc);
+const adapter = createPaymentIdentityAdapter({ auth: { getUser } }, rpc, { accountId: 'acct_fixture', livemode: false });
 beforeEach(() => {
   vi.resetAllMocks();
   getUser.mockResolvedValue({ data: { user: { id: owner } }, error: null });
-  rpc.mockResolvedValue({ data: [{ owner_id: owner, customer_id: 'cus_fixture' }], error: null });
+  rpc.mockResolvedValue({ data: [{ owner_id: owner, customer_id: 'cus_fixture', provider_account_id: 'acct_fixture', livemode: false }], error: null });
 });
 it('uses explicit auth-server token verification and an owner-scoped mapping RPC', async () => {
   expect(await adapter.authenticate('token-fixture')).toBe(owner);
@@ -53,4 +53,8 @@ it('sanitizes database errors', async () => {
 it('rejects invalid owners before querying mappings', async () => {
   await expect(adapter.resolveCustomer('bad')).rejects.toThrow('Invalid customer');
   expect(rpc).not.toHaveBeenCalled();
+});
+it.each([{ provider_account_id: 'acct_other' }, { livemode: true }, { livemode: undefined }])('rejects mismatched provider context %#', async change => {
+  rpc.mockResolvedValue({ data: [{ owner_id: owner, customer_id: 'cus_fixture', provider_account_id: 'acct_fixture', livemode: false, ...change }], error: null });
+  await expect(adapter.resolveCustomer(owner)).rejects.toThrow('Customer mapping unavailable');
 });

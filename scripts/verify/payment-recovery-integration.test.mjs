@@ -7,6 +7,7 @@ import { createAttemptRepository } from '../../supabase/functions/_shared/paymen
 import { createStripeRecoveryProvider } from '../../supabase/functions/_shared/stripe-recovery-provider.ts';
 import { createPaymentRecoveryHandler } from '../../supabase/functions/_shared/payment-recovery-handler.ts';
 import { createPaymentIdentityAdapter } from '../../supabase/functions/_shared/payment-identity-adapter.ts';
+import { verifyAndRegisterCustomer } from '../../supabase/functions/_shared/customer-provisioning.ts';
 
 let db;
 before(async () => {
@@ -128,10 +129,10 @@ test('lost response after reservation commit reuses the persisted attempt', asyn
 });
 test('HTTP boundary uses trusted identity and recovers through both adapters and SQL', async () => {
   const { deps, calls } = setup({ loseBindResponse: true });
-  await db.query('insert into payment_contract.customer_mappings(owner_id,customer_id) values ($1,$2)', [request.ownerId, request.customerId]);
+  await db.query("insert into payment_contract.customer_mappings(owner_id,customer_id,provider_account_id,livemode) values ($1,$2,'acct_fixture',false)", [request.ownerId, request.customerId]);
   const identity = createPaymentIdentityAdapter({ auth: { getUser: async token => ({
     data: { user: token === 'fixture-token' ? { id: request.ownerId } : null }, error: null,
-  }) } }, rpc);
+  }) } }, rpc, { accountId: 'acct_fixture', livemode: false });
   const handler = createPaymentRecoveryHandler({
     ...identity,
     recovery: deps,
@@ -155,7 +156,7 @@ test('unprovisioned verified user cannot create an attempt or provider payment',
   const { deps, calls } = setup();
   const identity = createPaymentIdentityAdapter({ auth: { getUser: async () => ({
     data: { user: { id: request.ownerId } }, error: null,
-  }) } }, rpc);
+  }) } }, rpc, { accountId: 'acct_fixture', livemode: false });
   const handler = createPaymentRecoveryHandler({ ...identity, recovery: deps });
   const result = await handler(new Request('https://fixture.invalid', { method: 'POST',
     headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
@@ -163,4 +164,24 @@ test('unprovisioned verified user cannot create an attempt or provider payment',
   assert.equal(result.status, 409);
   assert.equal(calls.length, 0);
   assert.equal((await db.query('select count(*)::int as n from payment_contract.attempts')).rows[0].n, 0);
+});
+test('verified provisioning persists context and resolver refuses another environment', async () => {
+  const context = { accountId: 'acct_fixture', livemode: false };
+  const register = async input => {
+    await db.exec('SET ROLE contract_provisioner');
+    try { return (await db.query('select payment_contract.register_customer_mapping($1,$2,$3,$4) as id',
+      [input.ownerId, input.customerId, input.accountId, input.livemode])).rows[0].id; }
+    finally { await db.exec('RESET ROLE'); }
+  };
+  const provider = {
+    currentAccount: async () => ({ id: context.accountId }),
+    retrieveCustomer: async () => ({ id: request.customerId, object: 'customer', livemode: false,
+      metadata: { alprax_owner_id: request.ownerId, alprax_provisioning_version: '1' } }), register,
+  };
+  await verifyAndRegisterCustomer(request.ownerId, request.customerId, context, provider);
+  await verifyAndRegisterCustomer(request.ownerId, request.customerId, context, provider);
+  const auth = { auth: { getUser: async () => ({ data: { user: { id: request.ownerId } }, error: null }) } };
+  assert.equal(await createPaymentIdentityAdapter(auth, rpc, context).resolveCustomer(request.ownerId), request.customerId);
+  await assert.rejects(createPaymentIdentityAdapter(auth, rpc, { ...context, livemode: true }).resolveCustomer(request.ownerId), /mapping unavailable/);
+  assert.equal((await db.query('select count(*)::int as n from payment_contract.customer_mappings')).rows[0].n, 1);
 });

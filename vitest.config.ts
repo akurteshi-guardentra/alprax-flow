@@ -49,6 +49,7 @@ export default defineConfig({
       'src/tests/stripeOutcome.test.tsx',
       'src/tests/paymentRepositoryAdapter.test.ts',
       'src/tests/stripeRecoveryAdapter.test.ts',
+      'src/tests/customerProvisioning.test.ts',
       'src/tests/paymentIdentityAdapter.test.ts',
       'src/tests/paymentRecoveryHandler.test.ts',
       'src/tests/paymentRecovery.test.ts',

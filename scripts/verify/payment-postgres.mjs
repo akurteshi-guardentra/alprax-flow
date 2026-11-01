@@ -98,7 +98,7 @@ try {
   await sql(await readFile(new URL('./fixtures/payment-contract.sql', import.meta.url), 'utf8'));
   for (const conflicting of [false, true]) {
     await sql('truncate payment_contract.customer_mappings;');
-    const register = customer => `select payment_contract.register_customer_mapping('${owner}','${customer}');`;
+    const register = customer => `select payment_contract.register_customer_mapping('${owner}','${customer}','acct_fixture',false);`;
     const held = await holdTransaction(register('cus_original'), 'alprax_mapping_first', 'contract_provisioner');
     const contender = sql(`set role contract_provisioner; ${register(conflicting ? 'cus_changed' : 'cus_original')}`, 'alprax_mapping_second')
       .then(value => ({ value }), error => ({ error }));

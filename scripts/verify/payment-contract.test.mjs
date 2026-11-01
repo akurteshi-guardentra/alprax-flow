@@ -224,8 +224,8 @@ test('backend recovery read returns persisted fields only for the supplied owner
   } finally { await db.exec('RESET ROLE'); }
 });
 test('customer mappings are unique and unreadable/unwritable by browsers', async () => {
-  await db.query('insert into payment_contract.customer_mappings(owner_id,customer_id) values ($1,$2)', [owner, 'cus_fixture']);
-  await assert.rejects(db.query('insert into payment_contract.customer_mappings(owner_id,customer_id) values ($1,$2)', [other, 'cus_fixture']), /unique constraint/);
+  await db.query("insert into payment_contract.customer_mappings(owner_id,customer_id,provider_account_id,livemode) values ($1,$2,'acct_fixture',false)", [owner, 'cus_fixture']);
+  await assert.rejects(db.query("insert into payment_contract.customer_mappings(owner_id,customer_id,provider_account_id,livemode) values ($1,$2,'acct_fixture',false)", [other, 'cus_fixture']), /unique constraint/);
   await db.exec('SET ROLE contract_browser');
   try {
     await assert.rejects(db.query('select * from payment_contract.resolve_customer($1)', [owner]), /permission denied/);
@@ -235,14 +235,14 @@ test('customer mappings are unique and unreadable/unwritable by browsers', async
   await db.exec('SET ROLE contract_backend');
   try {
     assert.deepEqual((await db.query('select * from payment_contract.resolve_customer($1)', [owner])).rows,
-      [{ owner_id: owner, customer_id: 'cus_fixture' }]);
+      [{ owner_id: owner, customer_id: 'cus_fixture', provider_account_id: 'acct_fixture', livemode: false }]);
     assert.equal((await db.query('select * from payment_contract.resolve_customer($1)', [other])).rows.length, 0);
     await assert.rejects(db.exec("update payment_contract.customer_mappings set customer_id='cus_other'"), /permission denied/);
   } finally { await db.exec('RESET ROLE'); }
 });
 async function provision(mappedOwner = owner, customer = 'cus_fixture') {
   await db.exec('SET ROLE contract_provisioner');
-  try { return (await db.query('select payment_contract.register_customer_mapping($1,$2) as id', [mappedOwner, customer])).rows[0].id; }
+  try { return (await db.query("select payment_contract.register_customer_mapping($1,$2,'acct_fixture',false) as id", [mappedOwner, customer])).rows[0].id; }
   finally { await db.exec('RESET ROLE'); }
 }
 test('provisioning retries retain the mapping and conflicting replacements fail', async () => {
@@ -251,13 +251,13 @@ test('provisioning retries retain the mapping and conflicting replacements fail'
   await assert.rejects(provision(owner, 'cus_replacement'), /mapping conflict/);
   await assert.rejects(provision(other), /unique constraint/);
   assert.deepEqual((await db.query('select * from payment_contract.customer_mappings')).rows,
-    [{ owner_id: owner, customer_id: 'cus_fixture' }]);
+    [{ owner_id: owner, customer_id: 'cus_fixture', provider_account_id: 'acct_fixture', livemode: false }]);
 });
 for (const role of ['contract_browser', 'contract_backend']) {
   test(`${role} cannot provision customer mappings`, async () => {
     await db.exec(`SET ROLE ${role}`);
     try {
-      await assert.rejects(db.query('select payment_contract.register_customer_mapping($1,$2)', [owner, 'cus_fixture']), /permission denied/);
+      await assert.rejects(db.query("select payment_contract.register_customer_mapping($1,$2,'acct_fixture',false)", [owner, 'cus_fixture']), /permission denied/);
     } finally { await db.exec('RESET ROLE'); }
   });
 }
@@ -274,5 +274,18 @@ for (const [mappedOwner, customer] of [[null, 'cus_fixture'], [owner, null], [ow
   test(`invalid provisioning request rejects (${mappedOwner},${customer})`, async () => {
     await assert.rejects(provision(mappedOwner, customer), /Invalid customer mapping/);
     assert.equal((await db.query('select count(*)::int as n from payment_contract.customer_mappings')).rows[0].n, 0);
+  });
+}
+for (const [account, live] of [['acct_other', false], ['acct_fixture', true], [null, false], ['acct_fixture', null]]) {
+  test(`registration refuses context change or missing context: ${account}/${live}`, async () => {
+    await provision();
+    await db.exec('SET ROLE contract_provisioner');
+    try {
+      await assert.rejects(db.query('select payment_contract.register_customer_mapping($1,$2,$3,$4)',
+        [owner, 'cus_fixture', account, live]), /mapping conflict|Invalid customer mapping/);
+    } finally { await db.exec('RESET ROLE'); }
+    const row = (await db.query('select * from payment_contract.customer_mappings')).rows[0];
+    assert.equal(row.provider_account_id, 'acct_fixture');
+    assert.equal(row.livemode, false);
   });
 }

@@ -1,5 +1,6 @@
 import type { AttemptRpc } from './payment-attempt-repository.ts';
 import type { RecoveryHandlerDependencies } from './payment-recovery-handler.ts';
+import type { ProviderContext } from './customer-provisioning.ts';
 
 export interface VerifiedAuthClient {
   auth: { getUser(token: string): Promise<unknown> };
@@ -11,8 +12,12 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 /** Clients must be server-configured for the intended Supabase project and candidate schema. */
-export function createPaymentIdentityAdapter(client: VerifiedAuthClient, rpc: AttemptRpc):
+export function createPaymentIdentityAdapter(client: VerifiedAuthClient, rpc: AttemptRpc, context: ProviderContext):
 Pick<RecoveryHandlerDependencies, 'authenticate' | 'resolveCustomer'> {
+  if (!context || !/^acct_[a-zA-Z0-9]+$/.test(context.accountId) || typeof context.livemode !== 'boolean') {
+    throw new Error('Invalid provider context');
+  }
+  const expectedContext = { ...context };
   return {
     async authenticate(token) {
       if (typeof token !== 'string' || !token || /\s/.test(token) || token.length > 16384) return null;
@@ -39,7 +44,8 @@ Pick<RecoveryHandlerDependencies, 'authenticate' | 'resolveCustomer'> {
         if (result.data.length === 0) return null;
         if (result.data.length !== 1) throw new Error('Ambiguous mapping');
         const row = record(result.data[0]);
-        if (row.owner_id !== ownerId || typeof row.customer_id !== 'string' || !/^cus_[a-zA-Z0-9]+$/.test(row.customer_id)) {
+        if (row.owner_id !== ownerId || typeof row.customer_id !== 'string' || !/^cus_[a-zA-Z0-9]+$/.test(row.customer_id)
+          || row.provider_account_id !== expectedContext.accountId || row.livemode !== expectedContext.livemode) {
           throw new Error('Mapping mismatch');
         }
         return row.customer_id;

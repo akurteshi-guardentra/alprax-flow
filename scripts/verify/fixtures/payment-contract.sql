@@ -10,32 +10,36 @@ GRANT USAGE ON SCHEMA payment_contract TO contract_browser, contract_backend, co
 -- Only a separate provisioning role may register externally verified mappings.
 CREATE TABLE payment_contract.customer_mappings (
   owner_id uuid PRIMARY KEY,
-  customer_id text NOT NULL UNIQUE CHECK (customer_id ~ '^cus_[a-zA-Z0-9]+$')
+  customer_id text NOT NULL UNIQUE CHECK (customer_id ~ '^cus_[a-zA-Z0-9]+$'),
+  provider_account_id text NOT NULL CHECK (provider_account_id ~ '^acct_[a-zA-Z0-9]+$'),
+  livemode boolean NOT NULL
 );
 ALTER TABLE payment_contract.customer_mappings ENABLE ROW LEVEL SECURITY;
-CREATE FUNCTION payment_contract.register_customer_mapping(p_owner uuid, p_customer text)
+CREATE FUNCTION payment_contract.register_customer_mapping(p_owner uuid, p_customer text, p_account text, p_live boolean)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog
 AS $$
-DECLARE existing_customer text;
+DECLARE existing payment_contract.customer_mappings%ROWTYPE;
 BEGIN
   IF p_owner IS NULL OR p_customer IS NULL OR p_customer !~ '^cus_[a-zA-Z0-9]+$'
+    OR p_account IS NULL OR p_account !~ '^acct_[a-zA-Z0-9]+$' OR p_live IS NULL
   THEN RAISE EXCEPTION 'Invalid customer mapping'; END IF;
-  INSERT INTO payment_contract.customer_mappings(owner_id,customer_id)
-    VALUES(p_owner,p_customer) ON CONFLICT(owner_id) DO NOTHING;
-  SELECT customer_id INTO existing_customer FROM payment_contract.customer_mappings
+  INSERT INTO payment_contract.customer_mappings(owner_id,customer_id,provider_account_id,livemode)
+    VALUES(p_owner,p_customer,p_account,p_live) ON CONFLICT(owner_id) DO NOTHING;
+  SELECT * INTO existing FROM payment_contract.customer_mappings
     WHERE owner_id=p_owner FOR UPDATE;
-  IF existing_customer IS DISTINCT FROM p_customer THEN
+  IF existing.customer_id IS DISTINCT FROM p_customer OR existing.provider_account_id IS DISTINCT FROM p_account
+    OR existing.livemode IS DISTINCT FROM p_live THEN
     RAISE EXCEPTION 'Customer mapping conflict';
   END IF;
-  RETURN existing_customer;
+  RETURN existing.customer_id;
 END;
 $$;
-REVOKE ALL ON FUNCTION payment_contract.register_customer_mapping(uuid,text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION payment_contract.register_customer_mapping(uuid,text) TO contract_provisioner;
+REVOKE ALL ON FUNCTION payment_contract.register_customer_mapping(uuid,text,text,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION payment_contract.register_customer_mapping(uuid,text,text,boolean) TO contract_provisioner;
 CREATE FUNCTION payment_contract.resolve_customer(p_owner uuid)
-RETURNS TABLE(owner_id uuid, customer_id text)
+RETURNS TABLE(owner_id uuid, customer_id text, provider_account_id text, livemode boolean)
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog
-AS $$ SELECT owner_id,customer_id FROM payment_contract.customer_mappings WHERE owner_id=p_owner; $$;
+AS $$ SELECT owner_id,customer_id,provider_account_id,livemode FROM payment_contract.customer_mappings WHERE owner_id=p_owner; $$;
 REVOKE ALL ON FUNCTION payment_contract.resolve_customer(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION payment_contract.resolve_customer(uuid) TO contract_backend;
 

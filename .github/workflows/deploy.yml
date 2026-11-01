@@ -78,6 +78,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run test:payment-postgres
 
+      - name: PostgreSQL account privilege tests
+        if: ${{ !cancelled() }}
+        run: npm run test:account-privileges-postgres
+
   build:
     name: 🏗️ Build
     needs: test

@@ -24,6 +24,7 @@
     "test:smoke": "vitest run",
     "check": "npm run lint && npm run typecheck && npm run test:smoke && npm run test:preflight && npm run test:payment-contract && npm run test:payment-recovery && npm run test:account-privileges && npm run build",
     "test:account-privileges": "node --test scripts/verify/account-privilege-containment.test.mjs",
+    "test:account-privileges-postgres": "node scripts/verify/account-privilege-postgres.mjs",
     "backend:preflight": "node scripts/verify/backend-preflight.mjs",
     "test:preflight": "node --test scripts/verify/backend-preflight.test.mjs",
     "test:payment-contract": "node --experimental-strip-types --test scripts/verify/payment-contract.test.mjs scripts/verify/payment-legacy-schema.test.mjs",

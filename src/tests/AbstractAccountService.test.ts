@@ -1,158 +1,85 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { AbstractAccountService } from '../services/account/AbstractAccountService';
-import { supabase } from '../integrations/supabase/client';
-
-// Mock Supabase
-vi.mock('../integrations/supabase/client', () => ({
-  supabase: {
-    auth: {
-      getUser: vi.fn()
-    },
-    from: vi.fn()
-  }
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+const mocks = vi.hoisted(() => ({
+  getUser: vi.fn(), from: vi.fn(), balance: vi.fn(), convert: vi.fn(),
+  capture: vi.fn(() => { throw new Error('Creation forbidden in projection tests'); }),
+  create: vi.fn(() => { throw new Error('Creation forbidden in projection tests'); }),
+  fetch: vi.fn(() => { throw new Error('Network forbidden in projection tests'); }),
 }));
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: mocks.getUser }, from: mocks.from } }));
+vi.mock('@/lib/stellar/enhanced-account', () => ({ captureCreationOwner: mocks.capture, createStellarAccountForUser: mocks.create }));
+vi.mock('@/lib/stellar/utils', () => ({ getBalance: mocks.balance }));
+vi.mock('@/lib/currency/abstractionLayer', () => ({ convertXLMToFiat: mocks.convert, generateAccountId: () => { throw new Error('Identifier generation forbidden'); } }));
+vi.mock('stellar-sdk', () => { throw new Error('Real SDK forbidden'); });
+vi.mock('@/lib/stellar/config', () => { throw new Error('Real network configuration forbidden'); });
+vi.mock('@/lib/security/encryption', () => { throw new Error('Real encryption forbidden'); });
+import { AbstractAccountService } from '@/services/account/AbstractAccountService';
 
-// Mock StellarService
-vi.mock('../services/stellar', () => ({
-  StellarService: {
-    createAccount: vi.fn().mockResolvedValue({
-      publicKey: 'MOCK_PUBLIC_KEY',
-      secretKey: 'MOCK_SECRET_KEY'
-    }),
-    encryptSecretKey: vi.fn().mockResolvedValue('ENCRYPTED_SECRET'),
-    getAccountDetails: vi.fn().mockResolvedValue({
-      id: 'MOCK_PUBLIC_KEY',
-      balances: [
-        { asset_type: 'native', balance: '1000' }
-      ]
-    })
-  }
-}));
+function query(data: unknown) {
+  const chain = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn().mockResolvedValue({ data, error: null }) };
+  for (const key of ['select', 'eq', 'order', 'limit'] as const) chain[key].mockReturnValue(chain);
+  mocks.from.mockReturnValueOnce(chain);
+  return chain;
+}
+const createdAt = '2026-01-02T03:04:05Z';
+function accountRows(profile: unknown) {
+  const profileQuery = query(profile);
+  const accountQuery = query({ public_key: 'public-only-fixture', created_at: createdAt });
+  return { profileQuery, accountQuery };
+}
+beforeEach(() => {
+  vi.clearAllMocks(); mocks.from.mockReset();
+  mocks.getUser.mockResolvedValue({ data: { user: { id: 'owner' } }, error: null });
+  mocks.balance.mockResolvedValue([{ asset: 'XLM', balance: '1000.2500000' }]);
+  mocks.convert.mockResolvedValue(502.5);
+  vi.stubGlobal('fetch', mocks.fetch);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  expect(mocks.capture).not.toHaveBeenCalled(); expect(mocks.create).not.toHaveBeenCalled(); expect(mocks.fetch).not.toHaveBeenCalled();
+  vi.restoreAllMocks(); vi.unstubAllGlobals();
+});
 
-// Mock currency conversion
-vi.mock('../lib/currency/abstractionLayer', () => ({
-  convertXLMToFiat: vi.fn().mockResolvedValue(502.50)
-}));
-
-describe('AbstractAccountService', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    
-    (supabase.auth.getUser as any).mockResolvedValue({
-      data: { user: { id: 'test-user-id', email: 'test@example.com' } }
-    });
+describe('AbstractAccountService public projection', () => {
+  it.each(['USD', 'EUR', 'GBP'] as const)('projects a nonzero account in %s without wallet internals', async currency => {
+    const { profileQuery, accountQuery } = accountRows({ user_account_id: 'ALF-12345678', preferred_currency: currency });
+    const account = await AbstractAccountService.getAccount('owner');
+    expect(account).toEqual({ accountId: 'ALF-12345678', balance: 502.5, currency, createdAt, status: 'active' });
+    expect(mocks.convert).toHaveBeenCalledExactlyOnceWith(1000.25, currency);
+    expect(mocks.balance).toHaveBeenCalledExactlyOnceWith('public-only-fixture');
+    expect(profileQuery.eq).toHaveBeenCalledWith('id', 'owner');
+    expect(accountQuery.order).toHaveBeenCalledWith('is_primary', { ascending: false });
+    expect(accountQuery.limit).toHaveBeenCalledWith(1);
+    expect(accountQuery.maybeSingle).toHaveBeenCalledOnce();
   });
 
-  describe('getAccount', () => {
-    it('should fetch user account with balance in preferred currency', async () => {
-      (supabase.from as any).mockReturnValueOnce({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        maybeSingle: vi.fn().mockResolvedValue({
-          data: {
-            user_account_id: 'ALF-12345678',
-            preferred_currency: 'USD'
-          }
-        })
-      }).mockReturnValueOnce({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        order: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({
-          data: {
-            public_key: 'MOCK_PUBLIC_KEY',
-            created_at: new Date().toISOString()
-          }
-        })
-      });
-
-      const account = await AbstractAccountService.getAccount();
-
-      expect(account).toBeDefined();
-      expect(account?.balance).toBe(502.50);
-      expect(account?.currency).toBe('USD');
-      expect(account?.accountId).toBe('ALF-12345678');
-    });
-
-    it('should return null when no account exists', async () => {
-      (supabase.from as any).mockReturnValue({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        maybeSingle: vi.fn().mockResolvedValue({ data: null })
-      });
-
-      const account = await AbstractAccountService.getAccount();
-
-      expect(account).toBeNull();
-    });
-
-    it('should handle different currencies', async () => {
-      const { convertXLMToFiat } = await import('../lib/currency/abstractionLayer');
-      
-      (supabase.from as any).mockReturnValue({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        maybeSingle: vi.fn().mockResolvedValue({
-          data: {
-            id: 'account-id',
-            user_id: 'test-user-id',
-            public_key: 'MOCK_PUBLIC_KEY',
-            preferred_currency: 'EUR'
-          }
-        })
-      });
-
-      await AbstractAccountService.getAccount();
-
-      expect(convertXLMToFiat).toHaveBeenCalledWith('1000', 'EUR');
-    });
+  it('uses the existing USD default for an unsupported stored preference', async () => {
+    accountRows({ user_account_id: 'ALF-12345678', preferred_currency: 'unsupported' });
+    expect(await AbstractAccountService.getAccount()).toMatchObject({ currency: 'USD' });
+    expect(mocks.convert).toHaveBeenCalledWith(1000.25, 'USD');
   });
 
-  describe('createAccount', () => {
-    it('should create a new account successfully', async () => {
-      (supabase.from as any).mockReturnValue({
-        insert: vi.fn().mockReturnThis(),
-        select: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({
-          data: {
-            id: 'new-account-id',
-            user_id: 'test-user-id',
-            public_key: 'MOCK_PUBLIC_KEY',
-            user_account_id: 'ALF-NEWACCT1'
-          }
-        })
-      });
-
-      const account = await AbstractAccountService.createAccount('test-user-id');
-
-      expect(account).toBeDefined();
-      expect(account.accountId).toBe('ALF-NEWACCT1');
-    });
+  it('preserves the current missing-profile presentation without inventing an identifier', async () => {
+    accountRows(null);
+    expect(await AbstractAccountService.getAccount()).toEqual({ accountId: 'N/A', balance: 502.5, currency: 'USD', createdAt, status: 'active' });
   });
 
-  describe('updatePreferredCurrency', () => {
-    it('should update user preferred currency', async () => {
-      (supabase.from as any).mockReturnValue({
-        update: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockResolvedValue({ error: null })
-      });
+  it('writes the supported currency to the verified profile', async () => {
+    const eq = vi.fn().mockResolvedValue({ error: null });
+    const update = vi.fn(() => ({ eq }));
+    mocks.from.mockReturnValue({ update });
+    expect(await AbstractAccountService.updatePreferredCurrency('owner', 'EUR')).toBe(true);
+    expect(mocks.from).toHaveBeenCalledExactlyOnceWith('profiles');
+    expect(update).toHaveBeenCalledExactlyOnceWith({ preferred_currency: 'EUR' });
+    expect(eq).toHaveBeenCalledExactlyOnceWith('id', 'owner');
+  });
 
-      const success = await AbstractAccountService.updatePreferredCurrency('test-user-id', 'EUR');
-
-      expect(success).toBe(true);
-      expect(supabase.from).toHaveBeenCalledWith('profiles');
-    });
-
-    it('should handle update failure', async () => {
-      (supabase.from as any).mockReturnValue({
-        update: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockResolvedValue({ error: new Error('Update failed') })
-      });
-
-      const success = await AbstractAccountService.updatePreferredCurrency('test-user-id', 'GBP');
-
-      expect(success).toBe(false);
-    });
+  it.each(['database', 'rejection'] as const)('reports %s currency write failure honestly', async mode => {
+    const eq = vi.fn();
+    if (mode === 'database') eq.mockResolvedValue({ error: new Error('private detail') });
+    else eq.mockRejectedValue(new Error('private detail'));
+    mocks.from.mockReturnValue({ update: vi.fn(() => ({ eq })) });
+    expect(await AbstractAccountService.updatePreferredCurrency('owner', 'GBP')).toBe(false);
+    if (mode === 'rejection') expect(console.error).toHaveBeenCalledExactlyOnceWith('Error updating preferred currency');
+    else expect(console.error).not.toHaveBeenCalled();
   });
 });

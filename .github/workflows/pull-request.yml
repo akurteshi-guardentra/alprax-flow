@@ -49,6 +49,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run test:payment-recovery
 
+      - name: Isolated account privilege tests
+        if: ${{ !cancelled() }}
+        run: npm run test:account-privileges
+
       - name: PostgreSQL multi-session contract tests
         if: ${{ !cancelled() }}
         run: npm run test:payment-postgres

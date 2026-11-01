@@ -1,5 +1,8 @@
 
 import { supabase } from '@/integrations/supabase/client';
+import type { Database } from '@/integrations/supabase/types';
+
+type StellarTransactionTable = Database['public']['Tables']['stellar_transactions'];
 
 export const getStellarTransactions = async (userId: string) => {
   try {
@@ -21,7 +24,7 @@ export const getStellarTransactions = async (userId: string) => {
   }
 };
 
-export const transformStellarTransactionToTransaction = (stellarTx: any): any => {
+export const transformStellarTransactionToTransaction = (stellarTx: StellarTransactionTable['Row']) => {
   return {
     id: stellarTx.id,
     amount: stellarTx.amount,
@@ -98,7 +101,7 @@ export const getTransactionDetails = async (transactionId: string) => {
 };
 
 // Add missing functions
-export const trackTransaction = async (transactionData: any) => {
+export const trackTransaction = async (transactionData: StellarTransactionTable['Insert']) => {
   try {
     const { data, error } = await supabase
       .from('stellar_transactions')
@@ -114,7 +117,7 @@ export const trackTransaction = async (transactionData: any) => {
   }
 };
 
-export const updateTransactionTimeline = async (transactionId: string, timelineData: any) => {
+export const updateTransactionTimeline = async (transactionId: string, timelineData: Pick<StellarTransactionTable['Update'], 'status' | 'completed_at'>) => {
   try {
     // Since timeline is not a column in the stellar_transactions table,
     // we'll update the status and any other relevant fields instead

@@ -1,10 +1,11 @@
+import type { PaymentHubDraft } from './types';
 import { memo } from "react";
 import { motion } from "framer-motion";
 import { CheckCircle, Share, Download, Home, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export interface SuccessStepProps {
-  data: Record<string, any>;
+  data: PaymentHubDraft;
   onComplete: () => void;
 }
 

@@ -1,3 +1,4 @@
+import type { PaymentHubDraft } from './payment-hub/types';
 
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -26,7 +27,7 @@ type Action = 'send' | 'request' | 'fund';
 
 export function UnifiedPaymentHub({ open, onOpenChange, defaultAction = 'send' }: UnifiedPaymentHubProps) {
   const [step, setStep] = useState<Step>('action');
-  const [wizardData, setWizardData] = useState<Record<string, any>>({
+  const [wizardData, setWizardData] = useState<PaymentHubDraft>({
     action: defaultAction
   });
   const [isProcessing, setIsProcessing] = useState(false);
@@ -34,7 +35,7 @@ export function UnifiedPaymentHub({ open, onOpenChange, defaultAction = 'send' }
 
   const accountBalance = userAccount?.balance?.toString() || "0";
 
-  const handleNext = (stepData?: any) => {
+  const handleNext = (stepData?: PaymentHubDraft) => {
     if (stepData) {
       setWizardData(prev => ({ ...prev, ...stepData }));
     }

@@ -1,3 +1,4 @@
+import type { PaymentHubDraft } from './types';
 import { memo, useState } from "react";
 import { motion } from "framer-motion";
 import { PaymentSuggestions } from "./PaymentSuggestions";
@@ -7,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
 export interface AmountSelectionStepProps {
-  data: Record<string, any>;
-  onNext: (data?: any) => void;
+  data: PaymentHubDraft;
+  onNext: (data?: PaymentHubDraft) => void;
   onBack: () => void;
 }
 

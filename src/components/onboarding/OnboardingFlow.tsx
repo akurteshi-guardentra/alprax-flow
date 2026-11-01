@@ -1,6 +1,7 @@
-import { getErrorMessage } from '@/utils/error-message';
 
-import { useState } from 'react';
+
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,21 @@ interface OnboardingFlowProps {
 }
 
 export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
+  const { user, loading } = useAuth();
+  const ownerId = loading ? null : user?.id ?? null;
+  const scope = useMemo(() => ({ ownerId }), [ownerId]);
+  const committed = useRef<typeof scope | null>(null);
+  const pending = useRef<typeof scope | null>(null);
+  useLayoutEffect(() => {
+    committed.current = scope;
+    setCurrentStep(0);
+    setIsCreatingAccount(false);
+    setAccountCreated(false);
+    setAccountError(null);
+    setCreatedAccountId(null);
+    return () => { committed.current = null; };
+  }, [scope]);
+  const isCurrent = () => !!scope.ownerId && committed.current === scope;
   const [currentStep, setCurrentStep] = useState(0);
   const [isCreatingAccount, setIsCreatingAccount] = useState(false);
   const [accountCreated, setAccountCreated] = useState(false);
@@ -26,39 +42,42 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
     {
       id: 'welcome',
       title: 'Welcome to Alprax Flow',
-      description: 'Experience the future of global payments. Send money anywhere, instantly.',
+      description: 'Set up your account to manage recipients and view activity.',
       icon: <Zap className="h-12 w-12 text-blue-400" />,
       action: null
     },
     {
       id: 'security',
-      title: 'Bank-Level Security',
-      description: 'Your funds are protected with military-grade encryption and secure protocols.',
+      title: 'Protect Your Account',
+      description: 'Use a strong password and keep your account access details private.',
       icon: <Shield className="h-12 w-12 text-green-400" />,
       action: null
     },
     {
       id: 'create-account',
       title: 'Create Your Wallet',
-      description: 'We\'ll set up your secure digital wallet. This only takes a few seconds.',
+      description: 'Set up your wallet. Setup may need additional verification if a step cannot be confirmed.',
       icon: <Wallet className="h-12 w-12 text-purple-400" />,
       action: 'createAccount'
     }
   ];
 
   const handleCreateAccount = async () => {
+    if (!isCurrent() || pending.current === scope) return;
+    pending.current = scope;
     setIsCreatingAccount(true);
     setAccountError(null);
     
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (!isCurrent() || authError || !user || user.id !== scope.ownerId) {
         throw new Error('User not authenticated');
       }
 
       // Check if account already exists
       const existingAccount = await AbstractAccountService.getAccount(user.id);
       
+      if (!isCurrent()) return;
       if (existingAccount && existingAccount.accountId !== 'N/A') {
         // Account already exists
         setCreatedAccountId(existingAccount.accountId);
@@ -66,21 +85,24 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
         toast.success('Wallet ready!');
       } else {
         // Create new account
-        const account = await AbstractAccountService.createAccount(user.id);
+        const account = await AbstractAccountService.createAccount(user.id, isCurrent);
+        if (!isCurrent()) return;
         setCreatedAccountId(account.accountId);
         setAccountCreated(true);
         toast.success('Wallet created successfully!');
       }
-    } catch (error: unknown) {
-      console.error('Account creation error:', error);
-      setAccountError(getErrorMessage(error, 'Failed to create wallet. Please try again.'));
+    } catch {
+      if (!isCurrent()) return;
+      setAccountError('Wallet setup could not be confirmed. Your existing wallet, if any, has been kept.');
       toast.error('Failed to create wallet');
     } finally {
-      setIsCreatingAccount(false);
+      if (pending.current === scope) pending.current = null;
+      if (isCurrent()) setIsCreatingAccount(false);
     }
   };
 
   const handleNext = async () => {
+    if (!isCurrent() || pending.current === scope) return;
     const currentStepData = steps[currentStep];
     
     // If this step requires account creation and it hasn't been done yet
@@ -97,6 +119,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
   };
 
   const handleBack = () => {
+    if (!isCurrent() || pending.current === scope) return;
     if (currentStep > 0) {
       setCurrentStep(currentStep - 1);
     }
@@ -147,9 +170,9 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
                 
                 <p className="text-white/80 mb-6 leading-relaxed text-center">
                   {accountCreated && isAccountStep ? (
-                    <>Your secure wallet is ready. Account ID: <span className="font-mono text-blue-300">{createdAccountId}</span></>
+                    <>Your wallet setup is verified. Account ID: <span className="font-mono text-blue-300">{createdAccountId}</span></>
                   ) : isCreatingAccount ? (
-                    'Setting up your wallet and funding it with test funds...'
+                    'Checking your wallet setup...'
                   ) : (
                     currentStepData.description
                   )}
@@ -167,7 +190,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
                 {accountCreated && isAccountStep && (
                   <div className="mb-6 p-4 bg-green-500/20 border border-green-500/30 rounded-lg">
                     <p className="text-sm text-green-200">
-                      ✓ Your wallet has been funded with test funds. You're ready to start!
+                      Your wallet setup has been verified.
                     </p>
                   </div>
                 )}
@@ -232,7 +255,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
         {/* Skip option for testing */}
         <div className="mt-4 text-center">
           <button
-            onClick={onComplete}
+            onClick={() => { if (isCurrent() && pending.current !== scope) onComplete(); }}
             className="text-white/50 hover:text-white/70 text-sm underline"
           >
             Skip for now

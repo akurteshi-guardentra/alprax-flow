@@ -4,10 +4,10 @@
  */
 
 import { supabase } from '@/integrations/supabase/client';
-import { createStellarAccountForUser } from '@/lib/stellar/enhanced-account';
+import { captureCreationOwner, createStellarAccountForUser } from '@/lib/stellar/enhanced-account';
 import { 
   convertXLMToFiat, 
-  getUserPreferredCurrency,
+
   generateAccountId,
   type SupportedCurrency 
 } from '@/lib/currency/abstractionLayer';
@@ -20,51 +20,46 @@ export interface UserAccount {
   status: 'active' | 'pending' | 'inactive';
 }
 
+const creatingOwners = new Set<string>();
+
 export class AbstractAccountService {
   /**
    * Create account for new user
    * Stellar account creation happens silently
    */
-  static async createAccount(userId: string): Promise<UserAccount> {
+  static async createAccount(userId: string, isCurrent: () => boolean = () => true): Promise<UserAccount> {
+    if (creatingOwners.has(userId)) throw new Error('Wallet creation already in progress');
+    creatingOwners.add(userId);
+    let scope: Awaited<ReturnType<typeof captureCreationOwner>> | undefined;
     try {
-      // 1. Create Stellar account (hidden operation)
-      console.log('[INTERNAL] Creating Stellar account...');
-      const stellarAccount = await createStellarAccountForUser(userId);
-      
-      // 2. Generate user-friendly account ID
-      const accountId = generateAccountId();
-      
-      // 3. Update profile with account ID
-      await supabase
-        .from('profiles')
-        .update({ user_account_id: accountId })
-        .eq('id', userId);
-      
-      // 4. Get initial balance (should be ~10,000 XLM from friendbot)
-      const { getBalance } = await import('@/lib/stellar/utils');
-      const balances = await getBalance(stellarAccount.publicKey);
-      const xlmBalance = balances.find(b => b.asset === 'XLM');
-      
-      const userCurrency = await getUserPreferredCurrency();
-      const fiatBalance = xlmBalance 
-        ? await convertXLMToFiat(parseFloat(xlmBalance.balance), userCurrency)
-        : 0;
-      
-      // 5. Return user-friendly account details
-      return {
-        accountId,
-        balance: fiatBalance,
-        currency: userCurrency,
-        createdAt: new Date().toISOString(),
-        status: 'active',
-      };
-    } catch (error) {
-      console.error('Error creating account:', error);
-      throw new Error('Failed to create account');
+      scope = await captureCreationOwner(userId, isCurrent);
+      scope.assertCurrent();
+      const { data: profile, error: profileError } = await supabase.from('profiles')
+        .select('id, user_account_id').eq('id', userId)
+        .setHeader('Authorization', `Bearer ${scope.token}`).single();
+      await scope.check(); scope.assertCurrent();
+      if (profileError || !profile || profile.id !== userId) throw new Error('Account profile unavailable');
+      await createStellarAccountForUser(userId, scope.current);
+      await scope.check(); scope.assertCurrent();
+      // Preserve an existing identifier when resuming a partially completed attempt.
+      if (!profile.user_account_id) {
+        const accountId = generateAccountId();
+        const { data: updated, error } = await supabase.from('profiles')
+          .update({ user_account_id: accountId }).eq('id', userId).is('user_account_id', null)
+          .select('id, user_account_id').setHeader('Authorization', `Bearer ${scope.token}`).single();
+        await scope.check(); scope.assertCurrent();
+        if (error || updated?.id !== userId || updated.user_account_id !== accountId) throw new Error('Account profile update unavailable');
+      }
+      const account = await this.getAccount(userId);
+      await scope.check(); scope.assertCurrent();
+      if (!account || account.accountId === 'N/A') throw new Error('Account setup could not be confirmed');
+      return account;
+    } finally {
+      scope?.close();
+      creatingOwners.delete(userId);
     }
   }
-  
-  /**
+    /**
    * Get account details for user
    */
   static async getAccount(userId?: string): Promise<UserAccount | null> {

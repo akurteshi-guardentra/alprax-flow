@@ -33,30 +33,8 @@ export function useLogin() {
     setShowNumberAuth(true);
   };
 
-  const handleNumberSubmit = async (code: string) => {
-    try {
-      setIsLoading(true);
-      const { data, error } = await supabase
-        .from('user_auth_methods')
-        .select('*')
-        .eq('auth_method', 'number')
-        .eq('auth_number', code)
-        .single();
-
-      if (error) throw error;
-
-      if (!data) {
-        toast.error('Invalid authentication code');
-        return;
-      }
-
-      toast.success('Authentication successful!');
-      navigate((await import("@/lib/next-redirect")).consumeNextOr("/dashboard"));
-    } catch (error) {
-      toast.error('Failed to authenticate with number');
-    } finally {
-      setIsLoading(false);
-    }
+  const handleNumberSubmit = async (_code: string) => {
+    toast.error('Number authentication is unavailable. Sign in with email and password.');
   };
 
   const handleLogin = async (e: React.FormEvent) => {

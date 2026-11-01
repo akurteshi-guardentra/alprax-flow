@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react'
+import { registerAppWorker, requestAppWorkerUpdate } from '@/lib/pwa-registration'
+import { hostedAppPath } from '@/lib/app-base'
+import { useState, useEffect, useRef } from 'react'
 import { logger } from '@/utils/logger'
 import type { CapabilityNavigator } from '@/types/browser-capabilities'
 
@@ -16,6 +18,8 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export function usePWA() {
+  const activeScope = useRef<object | null>(null)
+  const base = import.meta.env.BASE_URL
   const [pwaState, setPWAState] = useState<PWAState>({
     isInstallable: false,
     isInstalled: false,
@@ -25,6 +29,8 @@ export function usePWA() {
   })
 
   useEffect(() => {
+    const scope = {}
+    activeScope.current = scope
     let active = true
     const detach = new Set<() => void>()
     const observedWorkers = new Set<ServiceWorker>()
@@ -32,7 +38,7 @@ export function usePWA() {
       if (!('serviceWorker' in navigator)) return
       const container = navigator.serviceWorker
       try {
-        const registration = await container.register('/sw.js')
+        const registration = await registerAppWorker(container, base)
         if (!active) return
         logger.info('Service Worker registered successfully')
         const handleUpdateFound = () => {
@@ -120,6 +126,7 @@ export function usePWA() {
     // Cleanup
     return () => {
       active = false
+      if (activeScope.current === scope) activeScope.current = null
       detach.forEach(remove => remove())
       detach.clear()
       observedWorkers.clear()
@@ -128,7 +135,7 @@ export function usePWA() {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
     }
-  }, [])
+  }, [base])
 
   const installApp = async (): Promise<boolean> => {
     const { installPrompt } = pwaState
@@ -157,19 +164,15 @@ export function usePWA() {
     }
   }
 
-  const updateApp = async (): Promise<void> => {
-    if ('serviceWorker' in navigator) {
-      const registration = await navigator.serviceWorker.getRegistration()
-      
-      if (registration && registration.waiting) {
-        // Tell the waiting service worker to skip waiting and become active
-        registration.waiting.postMessage({ type: 'SKIP_WAITING' })
-        
-        // Reload the page to activate the new service worker
-        window.location.reload()
-        
-        logger.info('App updated successfully')
-      }
+  const updateApp = async (): Promise<boolean> => {
+    const scope = activeScope.current
+    if (!scope || !('serviceWorker' in navigator)) return false
+    try {
+      return await requestAppWorkerUpdate(navigator.serviceWorker, base, window.location.origin, () => activeScope.current === scope)
+      // Activation is asynchronous. Do not reload or claim that posting applied an update.
+    } catch {
+      if (activeScope.current === scope) logger.error('Service Worker update request failed')
+      return false
     }
   }
 
@@ -185,8 +188,8 @@ export function usePWA() {
   const sendNotification = (title: string, options?: NotificationOptions) => {
     if ('Notification' in window && Notification.permission === 'granted') {
       const notification = new Notification(title, {
-        icon: '/icon-192.png',
-        badge: '/icon-192.png',
+        icon: hostedAppPath('/favicon.ico', base),
+        badge: hostedAppPath('/favicon.ico', base),
         ...options
       })
       
@@ -231,21 +234,8 @@ export function usePWA() {
     return null
   }
 
-  const preloadCriticalResources = async () => {
-    const criticalRoutes = ['/dashboard', '/payments', '/profile']
-    
-    try {
-      await Promise.all(
-        criticalRoutes.map(route => 
-          fetch(route, { method: 'GET' }).catch(() => {})
-        )
-      )
-      
-      logger.info('Critical resources preloaded')
-    } catch (error) {
-      logger.warn('Failed to preload some resources', { error: error.message })
-    }
-  }
+  // Compatibility entry point: private routes must not be prefetched by PWA helpers.
+  const preloadCriticalResources = async (): Promise<void> => {}
 
   return {
     ...pwaState,

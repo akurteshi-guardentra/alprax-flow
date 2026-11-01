@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef, useLayoutEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -10,23 +10,34 @@ export function UpdatePrompt() {
   const { isUpdateAvailable, updateApp } = usePWA()
   const [isVisible, setIsVisible] = useState(true)
   const [isUpdating, setIsUpdating] = useState(false)
+  const [requested, setRequested] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const mounted = useRef(false)
+  const busy = useRef(false)
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
 
   if (!isUpdateAvailable || !isVisible) {
     return null
   }
 
   const handleUpdate = async () => {
+    if (busy.current || requested) return
+    busy.current = true
     setIsUpdating(true)
-    
+    setFailed(false)
     try {
-      await updateApp()
-      logger.userAction('app_updated', 'UpdatePrompt')
-    } catch (error) {
-      logger.error('App update failed', { 
-        component: 'UpdatePrompt',
-        error: error.message 
-      })
-      setIsUpdating(false)
+      const dispatched = await updateApp()
+      if (!mounted.current) return
+      setRequested(dispatched)
+      setFailed(!dispatched)
+      if (dispatched) {
+        try { logger.userAction('app_update_requested', 'UpdatePrompt') } catch { /* Telemetry must not affect the update request. */ }
+      }
+    } catch {
+      if (mounted.current) setFailed(true)
+    } finally {
+      busy.current = false
+      if (mounted.current) setIsUpdating(false)
     }
   }
 
@@ -57,18 +68,18 @@ export function UpdatePrompt() {
                   App Update Available
                 </h3>
                 <p className="text-xs text-green-700 dark:text-green-300 mt-1">
-                  A new version of the app is ready. Update now to get the latest features and improvements.
+                  {requested ? 'Update requested. Reopen the app after the update finishes.' : failed ? 'Unable to request the update. Please try again.' : 'An app update is available. You can request it when ready.'}
                 </p>
                 
                 <div className="flex items-center space-x-2 mt-3">
                   <Button
                     size="sm"
                     onClick={handleUpdate}
-                    disabled={isUpdating}
+                    disabled={isUpdating || requested}
                     className="text-xs bg-green-600 hover:bg-green-700 text-white"
                   >
                     <RefreshCw className={`w-3 h-3 mr-1 ${isUpdating ? 'animate-spin' : ''}`} />
-                    {isUpdating ? 'Updating...' : 'Update Now'}
+                    {requested ? 'Update requested' : isUpdating ? 'Requesting...' : 'Request update'}
                   </Button>
                   
                   <Button

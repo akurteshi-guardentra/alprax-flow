@@ -1,13 +1,14 @@
 import { StrictMode, type ReactNode } from 'react';
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook, render, screen, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const logs = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), warn: vi.fn() }));
+const logs = vi.hoisted(() => ({ userAction: vi.fn(), info: vi.fn(), error: vi.fn(), warn: vi.fn() }));
 vi.mock('@/utils/logger', () => ({ logger: logs }));
+import { UpdatePrompt } from '@/components/ui/UpdatePrompt';
 import { usePWA } from '@/hooks/use-pwa';
 
 class Worker extends EventTarget { state = 'installing'; }
-class Registration extends EventTarget { installing: Worker | null = null; unregister = vi.fn(); }
-class Container extends EventTarget { controller = {}; register = vi.fn(); }
+class Registration extends EventTarget { scope = window.location.origin + import.meta.env.BASE_URL; waiting = { scriptURL: window.location.origin + import.meta.env.BASE_URL + 'sw.js', postMessage: vi.fn() }; installing: Worker | null = null; unregister = vi.fn(); }
+class Container extends EventTarget { getRegistration = vi.fn(); controller = {}; register = vi.fn(); }
 const originalContainer = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
 let container: Container;
 let registration: Registration;
@@ -17,9 +18,9 @@ const strict = ({ children }: { children: ReactNode }) => <StrictMode>{children}
 beforeEach(() => {
   vi.clearAllMocks();
   container = new Container(); registration = new Registration();
-  container.register.mockResolvedValue(registration);
+  container.register.mockResolvedValue(registration); container.getRegistration.mockResolvedValue(registration);
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: container });
-  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() })));
 });
 afterEach(() => {
   cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks();
@@ -37,17 +38,13 @@ it('does not attach or log a registration completed after unmount', async () => 
   expect(logs.info).not.toHaveBeenCalled(); expect(registration.unregister).not.toHaveBeenCalled();
 });
 
-it('ignores StrictMode stale registration while the live effect remains functional', async () => {
-  const old = deferred<Registration>(); const live = deferred<Registration>();
-  container.register.mockReturnValueOnce(old.promise).mockReturnValueOnce(live.promise);
-  const abandoned = new Registration(); const abandonedAdd = vi.spyOn(abandoned, 'addEventListener');
+it('coalesces StrictMode registration while only the active effect attaches listeners', async () => {
+  const pending = deferred<Registration>(); container.register.mockReturnValue(pending.promise);
   const activeAdd = vi.spyOn(registration, 'addEventListener');
-  const { result } = renderHook(usePWA, { wrapper: strict });
-  expect(container.register).toHaveBeenCalledTimes(2);
-  await act(async () => { old.resolve(abandoned); live.resolve(registration); });
-  expect(abandonedAdd).not.toHaveBeenCalled(); expect(activeAdd).toHaveBeenCalledTimes(1);
-  act(() => container.dispatchEvent(new MessageEvent('message', { data: { type: 'UPDATE_AVAILABLE' } })));
-  expect(result.current.isUpdateAvailable).toBe(true);
+  renderHook(usePWA, { wrapper: strict }); await flush();
+  expect(container.register).toHaveBeenCalledTimes(1);
+  await act(async () => pending.resolve(registration));
+  expect(activeAdd).toHaveBeenCalledTimes(1);
 });
 
 it('tracks an installing worker once and detaches its owned state listener', async () => {
@@ -107,4 +104,33 @@ it('cleans up window lifecycle listeners and ignores retained callbacks', async 
   logs.info.mockClear();
   if (typeof offline === 'function') offline.call(window, new Event('offline'));
   expect(logs.info).not.toHaveBeenCalled();
+});
+
+it('does not prefetch private routes or request an update after unmount', async () => {
+  const fetch = vi.fn(() => { throw new Error('Network forbidden'); }); vi.stubGlobal('fetch', fetch);
+  const view = renderHook(usePWA); await flush();
+  await view.result.current.preloadCriticalResources();
+  const update = view.result.current.updateApp; view.unmount(); await update();
+  expect(fetch).not.toHaveBeenCalled(); expect(container.getRegistration).not.toHaveBeenCalled();
+});
+
+it('renders an honest requested update state without claiming activation', async () => {
+  render(<UpdatePrompt />); await flush();
+  act(() => container.dispatchEvent(new MessageEvent('message', { data: { type: 'UPDATE_AVAILABLE' } })));
+  fireEvent.click(screen.getByRole('button', { name: 'Request update' })); await flush();
+  expect(registration.waiting.postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'SKIP_WAITING' });
+  expect(screen.getByRole('button', { name: 'Update requested' })).toBeDisabled();
+  expect(screen.getByText('Update requested. Reopen the app after the update finishes.')).toBeInTheDocument();
+  expect(logs.userAction).toHaveBeenCalledWith('app_update_requested', 'UpdatePrompt');
+  expect(logs.userAction).not.toHaveBeenCalledWith('app_updated', 'UpdatePrompt');
+});
+it('allows retry when no own waiting update is available', async () => {
+  container.getRegistration.mockResolvedValueOnce(undefined);
+  render(<UpdatePrompt />); await flush();
+  act(() => container.dispatchEvent(new MessageEvent('message', { data: { type: 'UPDATE_AVAILABLE' } })));
+  fireEvent.click(screen.getByRole('button', { name: 'Request update' })); await flush();
+  expect(screen.getByText('Unable to request the update. Please try again.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Request update' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Request update' })); await flush();
+  expect(screen.getByRole('button', { name: 'Update requested' })).toBeDisabled();
 });

@@ -12,7 +12,10 @@ class RequestDeduplicator {
     }
 
     const promise = requestFn().finally(() => {
-      this.pendingRequests.delete(key)
+      // clear() may have allowed a replacement request under the same key.
+      if (this.pendingRequests.get(key) === promise) {
+        this.pendingRequests.delete(key)
+      }
     })
 
     this.pendingRequests.set(key, promise)

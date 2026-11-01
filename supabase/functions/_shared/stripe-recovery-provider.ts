@@ -1,7 +1,11 @@
+import type { ProviderContext } from './customer-provisioning.ts';
 import type { ProviderPayment, RecoveryDependencies } from './payment-recovery.ts';
 import type { ConfirmationEvidence } from './payment-confirmation-repository.ts';
 
 export interface StripeRecoveryClient {
+  // Must inspect the authenticated account using the SAME fixed account scope as paymentIntents.
+  // Looking up an arbitrary expected account ID is not an authentication check.
+  currentAccount(): Promise<unknown>;
   paymentIntents: {
     create(params: { amount: number; currency: 'usd'; customer: string; confirm: false;
       metadata: { alprax_attempt_id: string; alprax_owner_id: string } },
@@ -21,7 +25,7 @@ function record(value: unknown): Record<string, unknown> {
 function matches(value: unknown, pattern: RegExp): value is string {
   return typeof value === 'string' && pattern.test(value);
 }
-function parse(value: unknown): ProviderPayment {
+function parse(value: unknown, livemode: boolean): ProviderPayment {
   const row = record(value);
   const metadata = record(row.metadata);
   const customer = typeof row.customer === 'string' ? row.customer : (() => {
@@ -29,7 +33,7 @@ function parse(value: unknown): ProviderPayment {
     if (expanded.deleted !== undefined && expanded.deleted !== false) throw new Error('Unavailable customer');
     return expanded.id;
   })();
-  if (!matches(row.id, paymentId) || !matches(customer, customerId)
+  if (row.object !== 'payment_intent' || row.livemode !== livemode || !matches(row.id, paymentId) || !matches(customer, customerId)
     || typeof row.amount !== 'number' || !Number.isSafeInteger(row.amount) || row.amount <= 0 || row.amount > 100000000
     || row.currency !== 'usd' || typeof row.status !== 'string' || !statuses.has(row.status)
     || !matches(metadata.alprax_attempt_id, uuid) || !matches(metadata.alprax_owner_id, uuid)) {
@@ -40,15 +44,28 @@ function parse(value: unknown): ProviderPayment {
 }
 
 /** Inject an authenticated server SDK client; this module never constructs one or reads secrets. */
-export function createStripeRecoveryProvider(client: StripeRecoveryClient): Pick<RecoveryDependencies, 'create' | 'retrieve'> & {
+export function createStripeRecoveryProvider(client: StripeRecoveryClient, context: ProviderContext): Pick<RecoveryDependencies, 'create' | 'retrieve'> & {
   retrieveConfirmation(id: string): Promise<ConfirmationEvidence>;
 } {
+  if (!context || !/^acct_[a-zA-Z0-9]+$/.test(context.accountId) || typeof context.livemode !== 'boolean') {
+    throw new Error('Invalid provider context');
+  }
+  const expected = { accountId: context.accountId, livemode: context.livemode };
+  // Snapshot capabilities; the server must still supply one immutable authenticated SDK scope.
+  const currentAccount = client.currentAccount.bind(client);
+  const create = client.paymentIntents.create.bind(client.paymentIntents);
+  const retrieve = client.paymentIntents.retrieve.bind(client.paymentIntents);
+  const verifyAccount = async () => {
+    const account = record(await currentAccount());
+    if (account.object !== 'account' || account.id !== expected.accountId) throw new Error('Provider account mismatch');
+  };
   return {
     async retrieveConfirmation(id) {
       try {
         if (!matches(id, paymentId)) throw new Error('Invalid provider ID');
-        const raw = record(await client.paymentIntents.retrieve(id));
-        const payment = parse(raw);
+        await verifyAccount();
+        const raw = record(await retrieve(id));
+        const payment = parse(raw, expected.livemode);
         if (raw.object !== 'payment_intent' || payment.id !== id || payment.status !== 'succeeded'
           || typeof raw.amount_received !== 'number' || !Number.isSafeInteger(raw.amount_received)
           || raw.amount_received !== payment.amountMinor) throw new Error('Incomplete receipt');
@@ -57,17 +74,19 @@ export function createStripeRecoveryProvider(client: StripeRecoveryClient): Pick
     },
     async create(input, idempotencyKey) {
       try {
-        if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0 || input.amountMinor > 100000000
-          || input.currency !== 'usd' || !matches(input.customerId, customerId)
-          || !matches(input.metadata?.attemptId, uuid) || !matches(input.metadata?.ownerId, uuid)
-          || idempotencyKey !== `alprax-attempt-v1:${input.metadata.attemptId}`) throw new Error('Invalid creation input');
-        const result = parse(await client.paymentIntents.create({
-          amount: input.amountMinor, currency: input.currency, customer: input.customerId, confirm: false,
-          metadata: { alprax_attempt_id: input.metadata.attemptId, alprax_owner_id: input.metadata.ownerId },
-        }, { idempotencyKey }));
-        if (result.customerId !== input.customerId || result.amountMinor !== input.amountMinor
-          || result.currency !== input.currency || result.attemptId !== input.metadata.attemptId
-          || result.ownerId !== input.metadata.ownerId) throw new Error('Provider evidence mismatch');
+        const expectedInput = { ...input, metadata: { ...input.metadata } };
+        if (!Number.isSafeInteger(expectedInput.amountMinor) || expectedInput.amountMinor <= 0 || expectedInput.amountMinor > 100000000
+          || expectedInput.currency !== 'usd' || !matches(expectedInput.customerId, customerId)
+          || !matches(expectedInput.metadata?.attemptId, uuid) || !matches(expectedInput.metadata?.ownerId, uuid)
+          || idempotencyKey !== `alprax-attempt-v1:${expectedInput.metadata.attemptId}`) throw new Error('Invalid creation input');
+        await verifyAccount();
+        const result = parse(await create({
+          amount: expectedInput.amountMinor, currency: expectedInput.currency, customer: expectedInput.customerId, confirm: false,
+          metadata: { alprax_attempt_id: expectedInput.metadata.attemptId, alprax_owner_id: expectedInput.metadata.ownerId },
+        }, { idempotencyKey }), expected.livemode);
+        if (result.customerId !== expectedInput.customerId || result.amountMinor !== expectedInput.amountMinor
+          || result.currency !== expectedInput.currency || result.attemptId !== expectedInput.metadata.attemptId
+          || result.ownerId !== expectedInput.metadata.ownerId) throw new Error('Provider evidence mismatch');
         return result;
       } catch {
         // SDK errors may carry request bodies or client secrets; never propagate their details.
@@ -77,7 +96,8 @@ export function createStripeRecoveryProvider(client: StripeRecoveryClient): Pick
     async retrieve(id) {
       try {
         if (!matches(id, paymentId)) throw new Error('Invalid provider ID');
-        const result = parse(await client.paymentIntents.retrieve(id));
+        await verifyAccount();
+        const result = parse(await retrieve(id), expected.livemode);
         if (result.id !== id) throw new Error('Provider ID mismatch');
         return result;
       } catch {

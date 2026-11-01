@@ -18,6 +18,8 @@ before(async () => {
 });
 after(async () => { await db?.close(); });
 beforeEach(async () => { await db.exec('TRUNCATE payment_contract.funding,payment_contract.attempts,payment_contract.customer_mappings'); });
+const providerContext = { accountId: 'acct_fixture', livemode: false };
+const currentAccount = async () => ({ object: 'account', id: providerContext.accountId });
 const request = { ownerId: '11111111-1111-4111-8111-111111111111', requestKey: 'checkout-fixture',
   customerId: 'cus_fixture', amountMinor: 1050, currency: 'usd' };
 
@@ -43,17 +45,17 @@ async function rpc(name, args) {
     return { data: null, error: { message: 'Synthetic database failure' } };
   } finally { await db.exec('RESET ROLE'); }
 }
-function setup({ loseResponse = false, failBind = false, loseBindResponse = false, loseReserveResponse = false } = {}) {
+function setup({ loseResponse = false, failBind = false, loseBindResponse = false, loseReserveResponse = false, accountId = providerContext.accountId, livemode = false } = {}) {
   const providerPayments = new Map();
   const calls = [];
   let createFailed = false, bindingFailed = false, committedResponseLost = false;
-  const client = { paymentIntents: {
+  const client = { currentAccount: async () => ({ object: 'account', id: accountId }), paymentIntents: {
     async create(params, options) {
       calls.push({ params, options });
       const key = options.idempotencyKey;
       let payment = providerPayments.get(key);
       if (!payment) {
-        payment = { id: `pi_fixture${providerPayments.size + 1}`, amount: params.amount,
+        payment = { object: 'payment_intent', livemode, id: `pi_fixture${providerPayments.size + 1}`, amount: params.amount,
           currency: params.currency, customer: params.customer, metadata: { ...params.metadata }, status: 'requires_payment_method' };
         providerPayments.set(key, payment);
       } else assert.deepEqual(params, calls[0].params, 'Retry parameters must remain identical');
@@ -80,7 +82,17 @@ function setup({ loseResponse = false, failBind = false, loseBindResponse = fals
     }
     return result;
   });
-  return { calls, providerPayments, deps: { ...repository, ...createStripeRecoveryProvider(client), now: Date.now } };
+  return { calls, providerPayments, deps: { ...repository, ...createStripeRecoveryProvider(client, providerContext), now: Date.now } };
+}
+for (const mismatch of [{ accountId: 'acct_wrong' }, { livemode: true }]) {
+  test('provider context mismatch cannot bind or create funding ' + JSON.stringify(mismatch), async () => {
+    const { deps, calls } = setup(mismatch);
+    await assert.rejects(recoverPaymentAttempt(request, deps));
+    assert.equal(calls.length, mismatch.accountId ? 0 : 1);
+    const attempts = (await db.query('select state,provider_id from payment_contract.attempts')).rows;
+    assert.equal(attempts[0].state, 'reserved'); assert.equal(attempts[0].provider_id, null);
+    assert.equal((await db.query('select count(*)::int as n from payment_contract.funding')).rows[0].n, 0);
+  });
 }
 for (const scenario of [{ loseResponse: true }, { failBind: true }]) {
   test(`recovers through actual SQL and both adapters after ${JSON.stringify(scenario)}`, async () => {
@@ -252,13 +264,13 @@ test('confirmation adapter observes atomic rollback after funding insert',async(
 });
 
 function receiptProvider(evidence, patch={}) {
-  const raw={object:'payment_intent',id:evidence.id,customer:evidence.customerId,
+  const raw={livemode:false,object:'payment_intent',id:evidence.id,customer:evidence.customerId,
     amount:evidence.amountMinor,amount_received:evidence.amountReceivedMinor,currency:evidence.currency,
     status:evidence.status,metadata:{alprax_owner_id:evidence.ownerId,alprax_attempt_id:evidence.attemptId},
     client_secret:'synthetic-secret',...patch};
-  return createStripeRecoveryProvider({paymentIntents:{
+  return createStripeRecoveryProvider({currentAccount,paymentIntents:{
     async retrieve(){return raw;}, async create(){throw new Error('Must not create during confirmation');}
-  }});
+  }}, providerContext);
 }
 test('retrieved receipt maps through confirmation repository to one pending funding record',async()=>{
   const {ownerId,attemptId,evidence}=await confirmationFixture();
@@ -285,8 +297,8 @@ for(const patch of [{amount_received:undefined},{amount_received:null},{amount_r
 }
 test('receipt retrieval sanitizes SDK failure without create fallback',async()=>{
   let calls=0;
-  const provider=createStripeRecoveryProvider({paymentIntents:{async retrieve(){calls++;throw new Error('synthetic-secret');},
-    async create(){assert.fail('No create fallback');}}});
+  const provider=createStripeRecoveryProvider({currentAccount,paymentIntents:{async retrieve(){calls++;throw new Error('synthetic-secret');},
+    async create(){assert.fail('No create fallback');}}}, providerContext);
   await assert.rejects(provider.retrieveConfirmation('invalid'),/^Error: Provider confirmation requires reconciliation$/);
   assert.equal(calls,0);
   await assert.rejects(provider.retrieveConfirmation('pi_fixture'),/^Error: Provider confirmation requires reconciliation$/);

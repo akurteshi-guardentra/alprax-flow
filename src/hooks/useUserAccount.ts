@@ -1,61 +1,60 @@
-/**
- * User Account Hook - Abstracted from Stellar
- * Provides user-friendly account information without blockchain details
- */
-
-import { useState, useEffect } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AbstractAccountService, UserAccount } from '@/services/account/AbstractAccountService';
+import { AbstractAccountService } from '@/services/account/AbstractAccountService';
+import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 
 export function useUserAccount() {
-  const [isLoading, setIsLoading] = useState(true);
+  const { user, loading } = useAuth();
+  const ownerId = !loading ? user?.id : undefined;
+  const scope = useMemo(() => ({ ownerId }), [ownerId]);
+  const committed = useRef<typeof scope | null>(null);
+  useLayoutEffect(() => {
+    committed.current = scope;
+    return () => { committed.current = null; };
+  }, [scope]);
+  const current = () => !!ownerId && committed.current === scope;
   const queryClient = useQueryClient();
-
-  const { data: account, isLoading: queryLoading } = useQuery({
-    queryKey: ['user-account'],
+  const queryKey = ['user-account', ownerId];
+  const query = useQuery({
+    queryKey,
+    enabled: !!ownerId,
     queryFn: async () => {
-      const account = await AbstractAccountService.getAccount();
-      return account;
+      if (!current()) throw new Error('Account owner unavailable');
+      const account = await AbstractAccountService.getAccount(ownerId);
+      if (!current()) throw new Error('Account owner changed');
+      return { ownerId, account };
     },
-    refetchInterval: 30000, // Refresh balance every 30 seconds
+    refetchInterval: 30000,
   });
-
-  useEffect(() => {
-    setIsLoading(queryLoading);
-  }, [queryLoading]);
-
+  const account = ownerId && query.data?.ownerId === ownerId ? query.data.account : undefined;
   const refreshAccount = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['user-account'] });
+    if (current()) await queryClient.invalidateQueries({ queryKey, exact: true });
   };
-
   const updateCurrency = async (currency: 'USD' | 'EUR' | 'GBP') => {
-    if (!account) return false;
-    
+    if (!current() || !account) return false;
     try {
-      const { data: { user } } = await (await import('@/integrations/supabase/client')).supabase.auth.getUser();
-      if (!user) return false;
-      
-      const success = await AbstractAccountService.updatePreferredCurrency(user.id, currency);
+      const success = await AbstractAccountService.updatePreferredCurrency(ownerId, currency, current);
+      if (!current()) return false;
       if (success) {
         await refreshAccount();
+        if (!current()) return false;
         toast.success(`Currency updated to ${currency}`);
       }
       return success;
-    } catch (error) {
-      console.error('Error updating currency:', error);
-      toast.error('Failed to update currency');
+    } catch {
+      if (current()) toast.error('Failed to update currency');
       return false;
     }
   };
-
   return {
     account,
-    balance: account?.balance || 0,
-    currency: account?.currency || 'USD',
+    balance: account?.balance ?? 0,
+    currency: account?.currency ?? 'USD',
     accountId: account?.accountId,
-    isLoading,
+    isLoading: loading || (!!ownerId && (query.isLoading || (!account && query.isFetching))),
+    error: ownerId ? query.error : null,
     refreshAccount,
-    updateCurrency
+    updateCurrency,
   };
 }

@@ -1,4 +1,3 @@
-import { getErrorMessage } from '@/utils/error-message';
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,11 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Send, Loader2 } from "lucide-react";
+import { ArrowLeft, Send } from "lucide-react";
 import { toast } from "sonner";
 import { SimplifiedRecipientFinder } from "@/components/transaction/SimplifiedRecipientFinder";
 import { FavoriteRecipient } from "@/types/favoriteRecipient";
-import { AbstractPaymentService } from "@/services/payment/AbstractPaymentService";
+
 import { useUserAccount } from "@/hooks/useUserAccount";
 
 const SendMoney = () => {
@@ -19,55 +18,10 @@ const SendMoney = () => {
   const [selectedRecipient, setSelectedRecipient] = useState<FavoriteRecipient | null>(null);
   const [amount, setAmount] = useState("");
   const [memo, setMemo] = useState("");
-  const [loading, setLoading] = useState(false);
 
-  const handleSend = async () => {
-    // Validation
-    if (!selectedRecipient) {
-      toast.error("Please select a recipient");
-      return;
-    }
 
-    if (!amount || parseFloat(amount) <= 0) {
-      toast.error("Please enter a valid amount");
-      return;
-    }
-
-    setLoading(true);
-    const toastId = toast.loading("Processing payment...");
-
-    try {
-      // Send payment using abstraction layer
-      const result = await AbstractPaymentService.sendPayment({
-        recipientId: selectedRecipient.id,
-        amount: parseFloat(amount),
-        currency: currency,
-        memo: memo,
-      });
-
-      toast.dismiss(toastId);
-
-      if (result.success) {
-        toast.success(
-          `Payment sent successfully! Confirmation: ${result.confirmationId}`,
-          { duration: 5000 }
-        );
-        
-        // Wait a moment then navigate
-        setTimeout(() => {
-          navigate('/dashboard');
-        }, 1500);
-      } else {
-        toast.error(result.error || "Payment failed. Please try again.");
-      }
-    } catch (error: unknown) {
-      console.error('Send error:', error);
-      toast.dismiss(toastId);
-      toast.error(getErrorMessage(error, "Failed to send payment"));
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Independent of the disabled control: this handler cannot start a transfer.
+  const handleSend = () => { toast.error('Sending is temporarily unavailable. Your details remain in this form.'); };
 
   return (
     <div className="min-h-screen modern-gradient p-4 sm:p-6 lg:p-8">
@@ -99,6 +53,7 @@ const SendMoney = () => {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
+              <p role="status" className="text-white/80">Sending is temporarily unavailable. You can keep your details here, but no transfer can be submitted.</p>
               {/* Recipient Selection */}
               <div className="space-y-2">
                 <Label className="text-white">Select Recipient</Label>
@@ -157,20 +112,10 @@ const SendMoney = () => {
               {/* Send Button */}
               <Button
                 onClick={handleSend}
-                disabled={loading || !selectedRecipient || !amount}
+                disabled
                 className="w-full bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600"
               >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Sending...
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-4 w-4 mr-2" />
-                    Send Payment
-                  </>
-                )}
+                <Send className="h-4 w-4 mr-2" /> Sending unavailable
               </Button>
             </CardContent>
           </Card>

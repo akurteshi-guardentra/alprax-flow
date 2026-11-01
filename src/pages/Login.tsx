@@ -1,3 +1,4 @@
+import { absoluteAppUrl } from '@/lib/app-base';
 
 import { useState } from "react";
 import { motion } from "framer-motion";
@@ -30,7 +31,7 @@ const Login = () => {
 
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(loginHook.email, {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: absoluteAppUrl('/reset-password'),
       });
 
       if (error) throw error;

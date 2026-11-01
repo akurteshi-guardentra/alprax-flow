@@ -1,3 +1,4 @@
+import { absoluteAppUrl } from '@/lib/app-base';
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +22,7 @@ export const ForgotPasswordForm = ({ onBackToLogin }: ForgotPasswordFormProps) =
 
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: absoluteAppUrl('/reset-password'),
       });
 
       if (error) {
@@ -99,7 +100,7 @@ export const ForgotPasswordForm = ({ onBackToLogin }: ForgotPasswordFormProps) =
           <div className="mx-auto bg-success/20 w-20 h-20 rounded-full flex items-center justify-center">
             <Check className="h-10 w-10 text-success" />
           </div>
-          
+
           <div className="space-y-2">
             <h2 className="text-2xl font-bold text-white">Check your email</h2>
             <p className="text-white/60 max-w-sm mx-auto">

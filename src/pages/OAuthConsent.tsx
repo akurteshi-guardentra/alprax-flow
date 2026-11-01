@@ -1,3 +1,4 @@
+import { appLocalPath, hostedAppPath } from '@/lib/app-base';
 import { useEffect, useRef, useState } from "react";
 import type { OAuthAuthorizationDetails } from '@supabase/supabase-js';
 import { useSearchParams } from "react-router-dom";
@@ -30,8 +31,8 @@ export default function OAuthConsent() {
         if (!active()) return;
         if (sessionError) throw sessionError;
         if (!sess.session) {
-          const next = window.location.pathname + window.location.search;
-          window.location.href = "/login?next=" + encodeURIComponent(next);
+          const next = appLocalPath(window.location.pathname + window.location.search);
+          window.location.href = hostedAppPath("/login?next=" + encodeURIComponent(next));
           return;
         }
         const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);

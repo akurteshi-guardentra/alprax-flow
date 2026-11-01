@@ -1,3 +1,4 @@
+import { absoluteAppUrl } from '@/lib/app-base';
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +32,7 @@ const Signup = () => {
         email,
         password,
         options: {
-          emailRedirectTo: new URL(getNextParam() ?? "/dashboard", window.location.origin).href,
+          emailRedirectTo: absoluteAppUrl(getNextParam() ?? "/dashboard"),
           data: {
             first_name: firstName,
             last_name: lastName,

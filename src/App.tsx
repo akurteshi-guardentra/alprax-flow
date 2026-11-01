@@ -1,3 +1,4 @@
+import { appBasePath } from '@/lib/app-base';
 import ResetPassword from './pages/ResetPassword';
 
 import React, { useEffect } from "react";
@@ -99,7 +100,7 @@ const AppContent = () => {
             <TooltipProvider>
               <Toaster />
               <ConnectionStatus />
-              <BrowserRouter>
+              <BrowserRouter basename={appBasePath().slice(0, -1) || "/"}>
                 <Routes>
                   <Route path="/" element={
                     <AuthGuard requireAuth={false}>

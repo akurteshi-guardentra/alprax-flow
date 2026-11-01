@@ -1,3 +1,4 @@
+import { createConfirmationRepository } from '../../supabase/functions/_shared/payment-confirmation-repository.ts';
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -27,6 +28,7 @@ async function rpc(name, args) {
     read_attempt: ['p_attempt','p_owner'],
     bind_provider_attempt: ['p_attempt','p_owner','p_provider','p_customer','p_amount','p_currency'],
     resolve_customer: ['p_owner'],
+    confirm_provider_payment: ['p_attempt','p_owner','p_provider','p_customer','p_amount','p_received','p_currency','p_status'],
   };
   const keys = signatures[name];
   assert.ok(keys, 'Only reviewed RPCs can execute');
@@ -184,4 +186,66 @@ test('verified provisioning persists context and resolver refuses another enviro
   assert.equal(await createPaymentIdentityAdapter(auth, rpc, context).resolveCustomer(request.ownerId), request.customerId);
   await assert.rejects(createPaymentIdentityAdapter(auth, rpc, { ...context, livemode: true }).resolveCustomer(request.ownerId), /mapping unavailable/);
   assert.equal((await db.query('select count(*)::int as n from payment_contract.customer_mappings')).rows[0].n, 1);
+});
+
+async function confirmationFixture() {
+  const { deps } = setup();
+  const attempt = await recoverPaymentAttempt(request, deps);
+  const row = (await db.query('select * from payment_contract.attempts')).rows[0];
+  return { ownerId: request.ownerId, attemptId: row.id, evidence: {
+    id: attempt.providerId, ownerId: request.ownerId, attemptId: row.id,
+    customerId: request.customerId, amountMinor: 1050, amountReceivedMinor: 1050,
+    currency: 'usd', status: 'succeeded',
+  } };
+}
+test('confirmation adapter recovers lost committed response with one pending funding row', async () => {
+  const { ownerId, attemptId, evidence } = await confirmationFixture();
+  let lost = false;
+  const repository = createConfirmationRepository(async (name,args) => {
+    const result = await rpc(name,args);
+    if (!lost) { lost=true; throw new Error('secret transport details'); }
+    return result;
+  });
+  await assert.rejects(repository.confirm(ownerId,attemptId,evidence), /^Error: Payment confirmation requires reconciliation$/);
+  const result = await repository.confirm(ownerId,attemptId,evidence);
+  assert.equal(result.state,'pending_settlement');
+  assert.deepEqual(await repository.confirm(ownerId,attemptId,evidence),result);
+  const rows = (await db.query('select id,state from payment_contract.funding')).rows;
+  assert.deepEqual(rows,[{id:result.fundingId,state:'pending_settlement'}]);
+});
+for (const patch of [{amountReceivedMinor:undefined},{amountReceivedMinor:1049},{amountMinor:NaN},
+  {status:'processing'},{currency:'eur'},{ownerId:'22222222-2222-4222-8222-222222222222'},
+  {attemptId:'22222222-2222-4222-8222-222222222222'}]) {
+  test('confirmation rejects invalid evidence '+JSON.stringify(patch), async () => {
+    const {ownerId,attemptId,evidence}=await confirmationFixture();let called=false;
+    const repository=createConfirmationRepository(async (...args)=>{called=true;return rpc(...args);});
+    await assert.rejects(repository.confirm(ownerId,attemptId,{...evidence,...patch}));
+    assert.equal(called,false);
+    assert.equal((await db.query('select count(*)::int as n from payment_contract.funding')).rows[0].n,0);
+  });
+}
+for (const patch of [{id:'pi_other'},{customerId:'cus_other'},{amountMinor:1049,amountReceivedMinor:1049}]) {
+  test('SQL rejects conflicting confirmation '+JSON.stringify(patch),async()=>{
+    const {ownerId,attemptId,evidence}=await confirmationFixture();
+    await assert.rejects(createConfirmationRepository(rpc).confirm(ownerId,attemptId,{...evidence,...patch}));
+    assert.equal((await db.query('select count(*)::int as n from payment_contract.funding')).rows[0].n,0);
+    assert.equal((await db.query('select state from payment_contract.attempts')).rows[0].state,'created');
+  });
+}
+for (const data of [null,{},'not-a-uuid']) {
+  test('confirmation sanitizes malformed RPC result '+JSON.stringify(data),async()=>{
+    const {ownerId,attemptId,evidence}=await confirmationFixture();
+    await assert.rejects(createConfirmationRepository(async()=>({data,error:null})).confirm(ownerId,attemptId,evidence),
+      /^Error: Payment confirmation requires reconciliation$/);
+  });
+}
+
+test('confirmation adapter observes atomic rollback after funding insert',async()=>{
+  const {ownerId,attemptId,evidence}=await confirmationFixture();
+  await db.exec("create function payment_contract.fail_confirmation_update() returns trigger language plpgsql as $$ begin raise exception 'Synthetic update failure'; end; $$; create trigger fail_confirmation before update on payment_contract.attempts for each row execute function payment_contract.fail_confirmation_update();");
+  try {
+    await assert.rejects(createConfirmationRepository(rpc).confirm(ownerId,attemptId,evidence),/^Error: Payment confirmation requires reconciliation$/);
+    assert.equal((await db.query('select count(*)::int as n from payment_contract.funding')).rows[0].n,0);
+    assert.equal((await db.query('select state from payment_contract.attempts')).rows[0].state,'created');
+  } finally { await db.exec('drop trigger fail_confirmation on payment_contract.attempts; drop function payment_contract.fail_confirmation_update();'); }
 });

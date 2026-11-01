@@ -1,12 +1,12 @@
 // Script to deploy to GitHub Pages with more control
-const { execSync } = require('child_process');
-const ghpages = require('gh-pages');
-const fs = require('fs');
-const path = require('path');
+import { execSync } from 'node:child_process';
+import ghpages from 'gh-pages';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // Configuration
 const distFolder = 'dist';
-const repoUrl = 'https://github.com/atdheekurteshi/alprax-flow.git';
+const repoUrl = 'https://github.com/akurteshi-guardentra/alprax-flow.git';
 const branch = 'gh-pages';
 
 // Ensure the dist folder exists
@@ -50,7 +50,7 @@ ghpages.publish(
       process.exit(1);
     } else {
       console.log('Deployment successful! Your site should be live shortly at:');
-      console.log('https://atdheekurteshi.github.io/alprax-flow/');
+      console.log('https://akurteshi-guardentra.github.io/alprax-flow/');
     }
   }
 );

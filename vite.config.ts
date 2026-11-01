@@ -6,21 +6,9 @@ import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/supabase/vite";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
-  const isProduction = mode === 'production';
-
-  // Determine base path based on deployment environment
-  let base = '/';
-
-  if (isProduction) {
-    // Check if we're on GitHub Actions (GitHub Pages deployment)
-    if (process.env.GITHUB_ACTIONS === 'true' || process.env.CI === 'true') {
-      base = '/alprax-flow/';
-    }
-    // For Lovable hosting and other platforms, use root path
-    else {
-      base = '/';
-    }
-  }
+  // Select repository Pages hosting explicitly; ordinary CI/root hosting stays at '/'.
+  const base = mode === 'production' && process.env.VITE_GITHUB_PAGES === 'true'
+    ? '/alprax-flow/' : '/';
 
   return {
     base,

@@ -3,6 +3,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
+import type { CapabilityNavigator, NetworkInformation } from '@/types/browser-capabilities';
 
 interface MobileInfo {
   isMobile: boolean;
@@ -75,21 +76,33 @@ function getSafeAreaInsets() {
   return insets;
 }
 
+function getConnection(): NetworkInformation | undefined {
+  if (typeof navigator === 'undefined') return undefined;
+  try {
+    const connection = (navigator as CapabilityNavigator).connection;
+    return connection && typeof connection === 'object' ? connection : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function getConnectionType(): 'slow' | 'fast' | 'unknown' {
   if (typeof navigator === 'undefined' || !('connection' in navigator)) {
     return 'unknown';
   }
 
-  const connection = (navigator as any).connection;
+  const connection = getConnection();
   if (!connection) return 'unknown';
 
   // Check effective connection type
-  const effectiveType = connection.effectiveType;
+  let effectiveType: string | undefined;
+  let downlink: number | undefined;
+  try { ({ effectiveType, downlink } = connection); } catch { return 'unknown'; }
   if (effectiveType === 'slow-2g' || effectiveType === '2g') return 'slow';
   if (effectiveType === '3g' || effectiveType === '4g') return 'fast';
 
   // Fallback to downlink speed
-  const downlink = connection.downlink;
+  if (typeof downlink !== 'number' || !Number.isFinite(downlink) || downlink < 0) return 'unknown';
   if (downlink < 1.5) return 'slow';
   if (downlink >= 1.5) return 'fast';
 
@@ -207,27 +220,36 @@ export function useMobileInfo(): MobileInfo {
   }, []);
 
   useEffect(() => {
-    // Update on resize and orientation change
-    window.addEventListener('resize', updateMobileInfo);
-    window.addEventListener('orientationchange', updateMobileInfo);
-    
-    // Update on network change
-    if ('connection' in navigator) {
-      (navigator as any).connection?.addEventListener('change', updateMobileInfo);
-    }
+    let active = true;
+    const updateIfActive = () => { if (active) updateMobileInfo(); };
+    window.addEventListener('resize', updateIfActive);
+    window.addEventListener('orientationchange', updateIfActive);
+    document.addEventListener('visibilitychange', updateIfActive);
 
-    // Update on visibility change (for safe area insets that might change)
-    document.addEventListener('visibilitychange', updateMobileInfo);
-
-    return () => {
-      window.removeEventListener('resize', updateMobileInfo);
-      window.removeEventListener('orientationchange', updateMobileInfo);
-      
-      if ('connection' in navigator) {
-        (navigator as any).connection?.removeEventListener('change', updateMobileInfo);
+    const connection = getConnection();
+    let subscribed = false;
+    const updateConnection = () => { if (subscribed) updateIfActive(); };
+    let detach = () => {};
+    try {
+      const add = connection?.addEventListener;
+      const remove = connection?.removeEventListener;
+      if (connection && typeof add === 'function' && typeof remove === 'function') {
+        detach = () => {
+          subscribed = false;
+          try { remove.call(connection, 'change', updateConnection); } catch { /* Optional API may be unavailable. */ }
+        };
+        subscribed = true;
+        add.call(connection, 'change', updateConnection);
       }
-      
-      document.removeEventListener('visibilitychange', updateMobileInfo);
+    } catch {
+      detach();
+    }
+    return () => {
+      active = false;
+      window.removeEventListener('resize', updateIfActive);
+      window.removeEventListener('orientationchange', updateIfActive);
+      document.removeEventListener('visibilitychange', updateIfActive);
+      detach();
     };
   }, [updateMobileInfo]);
 

@@ -113,6 +113,8 @@ export default defineConfig({
       'src/tests/debugExportBoundary.test.tsx',
       'src/tests/authTransition.test.ts',
       'src/tests/authSdkPublicationBoundary.test.ts',
+      'src/tests/cameraLifecycle.test.tsx',
+      'src/tests/scannerLoopLifecycle.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

@@ -1,6 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { CheckCircle2, TrendingUp, Server, Database, Zap, Shield } from 'lucide-react';
+import { CheckCircle2, TrendingUp, Server, Database, Zap, Shield, type LucideIcon } from 'lucide-react';
 
 interface ScalabilityMetric {
   category: string;
@@ -8,7 +8,7 @@ interface ScalabilityMetric {
   current: string;
   capacity: string;
   status: 'verified' | 'optimized' | 'ready';
-  icon: any;
+  icon: LucideIcon;
 }
 
 export const ScalabilityVerification = () => {

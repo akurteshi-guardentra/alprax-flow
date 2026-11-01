@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { CheckCircle, XCircle, AlertTriangle, Server, Database, Wifi, Shield, Zap } from 'lucide-react'
+import { CheckCircle, XCircle, AlertTriangle, Server, Database, Wifi, Shield, Zap, type LucideIcon } from 'lucide-react'
 import { ModernCard, ModernCardContent, ModernCardHeader, ModernCardTitle } from '@/components/ui/modern-card'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
@@ -9,7 +9,7 @@ interface HealthCheckItem {
   name: string
   status: 'healthy' | 'warning' | 'error' | 'checking'
   message: string
-  icon: React.ComponentType<any>
+  icon: LucideIcon
   lastChecked?: Date
   responseTime?: number
 }
@@ -151,7 +151,7 @@ export function ProductionHealthCheck() {
     setLastUpdate(new Date())
   }
 
-  const getStatusIcon = (status: HealthCheckItem['status'], IconComponent: React.ComponentType<any>) => {
+  const getStatusIcon = (status: HealthCheckItem['status'], IconComponent: LucideIcon) => {
     const iconProps = { className: "w-5 h-5" }
     
     switch (status) {

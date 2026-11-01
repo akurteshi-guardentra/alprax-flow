@@ -78,7 +78,7 @@ export class PerformanceMonitor {
         logger.info('Largest Contentful Paint', {
           value: lastEntry.startTime,
           metadata: {
-            elementTag: (lastEntry as any).element?.tagName
+            elementTag: (lastEntry as LargestContentfulPaint).element?.tagName
           }
         })
       })
@@ -96,7 +96,7 @@ export class PerformanceMonitor {
     if (typeof window !== 'undefined' && 'PerformanceObserver' in window) {
       const observer = new PerformanceObserver((list) => {
         list.getEntries().forEach((entry) => {
-          const fidEntry = entry as any
+          const fidEntry = entry as PerformanceEventTiming
           logger.info('First Input Delay', {
             value: fidEntry.processingStart - entry.startTime,
             metadata: {

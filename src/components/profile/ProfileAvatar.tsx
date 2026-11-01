@@ -1,9 +1,9 @@
-import { getErrorMessage } from '@/utils/error-message';
+import { useAuth } from "@/contexts/AuthContext";
 
 import { User, Camera, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Profile } from "@/types/profile";
-import { useState, useRef } from "react";
+import { useState, useRef, useMemo, useLayoutEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
@@ -17,7 +17,21 @@ interface ProfileAvatarProps {
 
 export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
   const [uploading, setUploading] = useState(false);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(profile?.avatar_url || null);
+  const { user, loading: authLoading } = useAuth();
+  const ownerId = !authLoading ? user?.id : undefined;
+  const profileId = profile?.id;
+  const scope = useMemo(() => ({ ownerId, profileId }), [ownerId, profileId]);
+  const committed = useRef<typeof scope | null>(null);
+  const pending = useRef<object | null>(null);
+  const [uploaded, setUploaded] = useState<{ scope: typeof scope; url: string | null } | null>(null);
+  const ownsProfile = !!ownerId && ownerId === profileId;
+  const current = () => ownsProfile && committed.current === scope;
+  useLayoutEffect(() => {
+    committed.current = scope;
+    pending.current = null;
+    setUploading(false);
+    return () => { committed.current = null; pending.current = null; };
+  }, [scope]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { shouldAnimate, getTransition } = useOptimizedAnimations();
   const { isDataSaverEnabled, isLowEndDevice } = useDataSaverMode();
@@ -47,79 +61,69 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
     return url;
   };
 
-  const uploadAvatar = async (file: File) => {
-    if (!file) throw new Error("No file selected");
-
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error("User not authenticated");
-
-    // Generate file path
-    const fileExt = file.name.split('.').pop();
-    const filename = `${user.id}/${Date.now()}.${fileExt}`;
-    const filePath = `avatars/${filename}`;
-
-    // Upload image
-    const { error: uploadError } = await supabase.storage
-      .from('profile')
-      .upload(filePath, file);
-
-    if (uploadError) throw uploadError;
-
-    // Get public URL
-    const { data: urlData } = await supabase.storage
-      .from('profile')
-      .getPublicUrl(filePath);
-
-    // Update profile
-    const { error: updateError } = await supabase
-      .from('profiles')
-      .update({ avatar_url: urlData.publicUrl })
-      .eq('id', user.id);
-
-    if (updateError) throw updateError;
-
-    return urlData.publicUrl;
-  };
-
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files || e.target.files.length === 0) return;
-    
-    const file = e.target.files[0];
-    
-    // Validate file size
-    const maxSizeMB = isDataSaverEnabled ? 1 : 2; // 1MB in data saver mode, 2MB otherwise
+    if (!current() || pending.current) return;
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const maxSizeMB = isDataSaverEnabled ? 1 : 2;
     if (file.size > maxSizeMB * 1024 * 1024) {
       toast.error(`Avatar image must be less than ${maxSizeMB}MB`);
       return;
     }
-
-    // Validate file type
-    if (!file.type.match('image/(jpeg|jpg|png|gif)')) {
+    const extensions: Record<string, string> = {
+      'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/gif': 'gif',
+    };
+    const extension = Object.prototype.hasOwnProperty.call(extensions, file.type) ? extensions[file.type] : undefined;
+    if (!extension) {
       toast.error("Only JPEG, PNG and GIF formats are supported");
       return;
     }
-    
+    const operation = {};
+    pending.current = operation;
+    setUploading(true);
     try {
-      setUploading(true);
-      const url = await uploadAvatar(file);
-      setAvatarUrl(url);
+      const { data: { user: verifiedUser }, error: authError } = await supabase.auth.getUser();
+      if (!current()) return;
+      if (authError || verifiedUser?.id !== ownerId) throw new Error('Avatar owner unavailable');
+      const filePath = `avatars/${ownerId}/${Date.now()}.${extension}`;
+      const { error: uploadError } = await supabase.storage.from('profile').upload(filePath, file);
+      if (!current()) return;
+      if (uploadError) throw new Error('Avatar upload unavailable');
+      const { data: urlData } = supabase.storage.from('profile').getPublicUrl(filePath);
+      if (!urlData.publicUrl) throw new Error('Avatar URL unavailable');
+      const { data: { user: updateUser }, error: updateAuthError } = await supabase.auth.getUser();
+      if (!current()) return;
+      if (updateAuthError || updateUser?.id !== ownerId) throw new Error('Avatar owner changed');
+      const { data, error } = await supabase.from('profiles')
+        .update({ avatar_url: urlData.publicUrl }).eq('id', ownerId).select('id').maybeSingle();
+      if (!current()) return;
+      if (error || data?.id !== ownerId) throw new Error('Avatar profile update unavailable');
+      setUploaded({ scope, url: urlData.publicUrl });
       toast.success("Avatar updated successfully!");
-    } catch (error: unknown) {
-      console.error('Error uploading avatar:', error);
-      toast.error(getErrorMessage(error, "Failed to upload avatar"));
+    } catch {
+      if (current()) {
+        console.error('Avatar update failed');
+        toast.error("Failed to upload avatar");
+      }
     } finally {
-      setUploading(false);
+      if (current() && pending.current === operation) {
+        pending.current = null;
+        setUploading(false);
+      }
     }
   };
 
   const triggerFileInput = () => {
-    if (fileInputRef.current) {
+    if (current() && !pending.current && fileInputRef.current) {
       fileInputRef.current.click();
     }
   };
 
   // Optimized display avatar or fallback
-  const optimizedAvatarUrl = getOptimizedAvatarUrl(avatarUrl || profile?.avatar_url);
+  const avatarUrl = uploaded?.scope === scope ? uploaded.url : profile?.avatar_url ?? null;
+  const optimizedAvatarUrl = getOptimizedAvatarUrl(ownsProfile ? avatarUrl : null);
+  if (!ownsProfile) return <p role="status">{authLoading ? "Loading avatar..." : "Avatar unavailable for this account."}</p>;
 
   return (
     <div className="flex justify-center mb-6">
@@ -138,7 +142,7 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
               alt="Profile" 
               className="w-full h-full object-cover"
               loading="lazy"
-              onError={() => setAvatarUrl(null)}
+              onError={() => { if (current()) setUploaded({ scope, url: null }); }}
             />
           ) : (
             <User className={`${isLowEndDevice ? 'h-10 w-10' : 'h-12 w-12'} text-white/60`} />
@@ -147,6 +151,7 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
         
         <input
           type="file"
+          aria-label="Upload avatar"
           ref={fileInputRef}
           className="hidden"
           accept="image/jpeg,image/png,image/gif"
@@ -155,6 +160,7 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
         
         <Button 
           size="icon"
+          aria-label="Choose avatar"
           className="absolute bottom-0 right-0 rounded-full bg-primary hover:bg-primary/90"
           onClick={triggerFileInput}
           disabled={uploading}

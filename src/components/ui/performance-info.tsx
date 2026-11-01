@@ -25,13 +25,15 @@ export function PerformanceInfo({ showAdvanced = false }: PerformanceInfoProps) 
     }
   }, [showAdvanced]);
 
-  const getFPSColor = (fps: number) => {
+  const getFPSColor = (fps: number | null) => {
+    if (fps === null) return 'text-white/70';
     if (fps >= 55) return 'text-green-400';
     if (fps >= 30) return 'text-yellow-400';
     return 'text-red-400';
   };
 
-  const getMemoryColor = (usage: number) => {
+  const getMemoryColor = (usage: number | null) => {
+    if (usage === null) return 'text-white/70';
     if (usage < 0.7) return 'text-green-400';
     if (usage < 0.9) return 'text-yellow-400';
     return 'text-red-400';
@@ -77,22 +79,20 @@ export function PerformanceInfo({ showAdvanced = false }: PerformanceInfoProps) 
         <div className="grid grid-cols-2 gap-2 text-xs">
           <div className="flex items-center justify-between">
             <span className="text-white/70">FPS:</span>
-            <span className={getFPSColor(metrics.fps)}>{metrics.fps}</span>
+            <span className={getFPSColor(metrics.fps)}>{metrics.fps ?? 'Unavailable'}</span>
           </div>
           
           <div className="flex items-center justify-between">
             <span className="text-white/70">Render:</span>
-            <span className="text-white">{metrics.renderTime.toFixed(1)}ms</span>
+            <span className="text-white">{metrics.renderTime === null ? 'Unavailable' : `${metrics.renderTime.toFixed(1)}ms`}</span>
           </div>
           
-          {metrics.memoryUsage > 0 && (
             <div className="flex items-center justify-between col-span-2">
               <span className="text-white/70">Memory:</span>
               <span className={getMemoryColor(metrics.memoryUsage)}>
-                {(metrics.memoryUsage * 100).toFixed(1)}%
+                {metrics.memoryUsage === null ? 'Unavailable' : `${(metrics.memoryUsage * 100).toFixed(1)}%`}
               </span>
             </div>
-          )}
         </div>
 
         {/* Performance Status */}
@@ -103,9 +103,9 @@ export function PerformanceInfo({ showAdvanced = false }: PerformanceInfoProps) 
               Low Performance
             </Badge>
           ) : (
-            <Badge variant="default" className="text-xs bg-green-600">
+            <Badge variant="default" className="text-xs">
               <Zap className="w-3 h-3 mr-1" />
-              Good Performance
+              {metrics.fps === null && metrics.renderTime === null ? 'Performance unavailable' : 'No low-performance signal observed'}
             </Badge>
           )}
         </div>

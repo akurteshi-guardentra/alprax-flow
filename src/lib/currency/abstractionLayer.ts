@@ -5,76 +5,52 @@
 
 import { supabase } from '@/integrations/supabase/client';
 
-// Default exchange rates (fallback if API fails)
-const DEFAULT_RATES = {
-  USD: 0.12, // 1 XLM = $0.12
-  EUR: 0.11,
-  GBP: 0.09,
-};
-
 export type SupportedCurrency = 'USD' | 'EUR' | 'GBP';
 
-/**
- * Get current XLM exchange rates
- * Updates every 5 minutes via cache
- */
+/** Get current XLM exchange rates. Invalid or unavailable rates reject conversion. */
 export async function getExchangeRates(): Promise<Record<SupportedCurrency, number>> {
   try {
-    // Try to fetch from external API
     const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=stellar&vs_currencies=usd,eur,gbp');
-    const data = await response.json();
-    
-    if (data?.stellar) {
-      return {
-        USD: data.stellar.usd,
-        EUR: data.stellar.eur,
-        GBP: data.stellar.gbp,
-      };
-    }
-  } catch (error) {
-    console.warn('Failed to fetch exchange rates, using defaults:', error);
+    if (response.ok !== true) throw new Error('Invalid response');
+    const data: unknown = await response.json();
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid response');
+    const stellar: unknown = (data as Record<string, unknown>).stellar;
+    if (!stellar || typeof stellar !== 'object' || Array.isArray(stellar)) throw new Error('Invalid response');
+    const { usd, eur, gbp } = stellar as Record<string, unknown>;
+    if (typeof usd !== 'number' || !Number.isFinite(usd) || usd <= 0
+      || typeof eur !== 'number' || !Number.isFinite(eur) || eur <= 0
+      || typeof gbp !== 'number' || !Number.isFinite(gbp) || gbp <= 0) throw new Error('Invalid response');
+    return { USD: usd, EUR: eur, GBP: gbp };
+  } catch {
+    throw new Error('Exchange rates unavailable. Please try again.');
   }
-  
-  return DEFAULT_RATES;
 }
 
-/**
- * Convert fiat amount to XLM (internal use only)
- * @param fiatAmount - Amount in fiat currency
- * @param currency - Fiat currency code
- * @returns XLM amount (hidden from user)
- */
+/** Convert a fiat amount to XLM at seven decimal places. */
 export async function convertFiatToXLM(
   fiatAmount: number,
   currency: SupportedCurrency = 'USD'
 ): Promise<number> {
+  if (!Number.isFinite(fiatAmount) || fiatAmount < 0
+    || !['USD', 'EUR', 'GBP'].includes(currency)) throw new Error('Invalid currency conversion input');
+  if (fiatAmount === 0) return 0;
   const rates = await getExchangeRates();
-  const xlmRate = rates[currency];
-  
-  // Calculate XLM amount (7 decimal places for precision)
-  const xlmAmount = Number((fiatAmount / xlmRate).toFixed(7));
-  
-  console.log(`[INTERNAL] Converting ${fiatAmount} ${currency} → ${xlmAmount} XLM @ rate ${xlmRate}`);
-  
+  const xlmAmount = Number((fiatAmount / rates[currency]).toFixed(7));
+  if (!Number.isFinite(xlmAmount) || xlmAmount <= 0) throw new Error('Currency conversion amount unavailable');
   return xlmAmount;
 }
 
-/**
- * Convert XLM to fiat amount (for display only)
- * @param xlmAmount - XLM amount (from blockchain)
- * @param currency - Target fiat currency
- * @returns Fiat amount for user display
- */
+/** Convert an XLM amount to fiat for display at two decimal places. */
 export async function convertXLMToFiat(
   xlmAmount: number,
   currency: SupportedCurrency = 'USD'
 ): Promise<number> {
+  if (!Number.isFinite(xlmAmount) || xlmAmount < 0
+    || !['USD', 'EUR', 'GBP'].includes(currency)) throw new Error('Invalid currency conversion input');
+  if (xlmAmount === 0) return 0;
   const rates = await getExchangeRates();
-  const xlmRate = rates[currency];
-  
-  // Calculate fiat amount (2 decimal places for display)
-  const fiatAmount = Number((xlmAmount * xlmRate).toFixed(2));
-  
+  const fiatAmount = Number((xlmAmount * rates[currency]).toFixed(2));
+  if (!Number.isFinite(fiatAmount) || fiatAmount < 0) throw new Error('Currency conversion amount unavailable');
   return fiatAmount;
 }
 

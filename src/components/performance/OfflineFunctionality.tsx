@@ -21,7 +21,7 @@ interface OfflineTask {
   id: string;
   type: 'transaction' | 'profile_update' | 'favorite_add' | 'data_sync';
   description: string;
-  data: any;
+  data: unknown;
   timestamp: Date;
   status: 'pending' | 'syncing' | 'completed' | 'failed';
   retryCount: number;

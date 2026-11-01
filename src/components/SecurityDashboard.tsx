@@ -1,11 +1,11 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Shield, Lock, Cpu, Check, AlertTriangle, BarChart } from "lucide-react";
+import { Shield, Lock, Cpu, Check, AlertTriangle } from "lucide-react";
 import { motion } from "framer-motion";
 import { useTransferImpact } from "@/hooks/useTransferImpact";
 
 export function SecurityDashboard() {
-  const { stats, isLoading } = useTransferImpact();
+  const { message } = useTransferImpact();
   
   // Security stats - in a real app these would come from an API
   const securityStats = {
@@ -83,37 +83,10 @@ export function SecurityDashboard() {
             </div>
           </div>
 
-          {!isLoading && (
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="p-3 bg-gradient-to-r from-green-900/30 to-green-700/30 rounded-lg border border-green-700/30"
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <BarChart className="h-4 w-4 text-green-400" />
-                <h4 className="text-sm font-medium text-white">Transaction Impact Summary</h4>
-              </div>
-              
-              <div className="grid grid-cols-2 gap-3 text-xs text-white/70">
-                <div className="flex items-center justify-between bg-white/5 p-2 rounded">
-                  <span>Fees Saved</span>
-                  <span className="text-green-400">${stats.totalFeeSaved.toFixed(2)}</span>
-                </div>
-                <div className="flex items-center justify-between bg-white/5 p-2 rounded">
-                  <span>Time Saved</span>
-                  <span className="text-green-400">{stats.totalTimeSaved} minutes</span>
-                </div>
-                <div className="flex items-center justify-between bg-white/5 p-2 rounded">
-                  <span>Carbon Footprint</span>
-                  <span className="text-green-400">-{stats.totalCarbonSaved.toFixed(2)} kg</span>
-                </div>
-                <div className="flex items-center justify-between bg-white/5 p-2 rounded">
-                  <span>AI Optimization</span>
-                  <span className="text-green-400">Active</span>
-                </div>
-              </div>
-            </motion.div>
-          )}
+          <div className="p-3 rounded-lg bg-white/5">
+            <h4 className="text-sm font-medium text-white">Transaction Impact Summary</h4>
+            <p className="mt-2 text-sm text-white/70">{message}</p>
+          </div>
         </div>
       </CardContent>
     </Card>

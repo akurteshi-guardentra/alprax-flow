@@ -5,12 +5,14 @@ const appBase = appScope.pathname.endsWith('/') ? appScope.pathname : `${appScop
 
 function scopedUrl(value) {
   if (typeof value !== 'string' || !value || value !== value.trim()
+      || /[\x00-\x1f\x7f]/.test(value)
       || value.startsWith('//') || value.includes('\\')) return null
   try {
     const url = new URL(value, appScope)
     const decoded = decodeURIComponent(url.pathname)
     if (!['https:', 'http:'].includes(url.protocol) || url.origin !== appScope.origin
         || url.username || url.password || !url.pathname.startsWith(appBase)
+        || /[\x00-\x1f\x7f]/.test(decoded)
         || decoded.includes('\\') || /%2f|%5c/i.test(url.pathname)
         || decoded.split('/').some(segment => segment === '..' || segment === '.')) return null
     return url.href

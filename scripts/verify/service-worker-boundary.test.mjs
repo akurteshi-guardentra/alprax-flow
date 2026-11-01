@@ -63,3 +63,16 @@ test('ignores malformed pushes and dismissal without opening a window', async ()
   await w.dispatch('notificationclick', { action: 'dismiss', notification: w.notification('dashboard') });
   assert.deepEqual(w.calls.opened,[]);
 });
+
+for (const control of ['\u0000', '\t', '\n', '\r', '\u001f', '\u007f']) {
+  for (const encoded of [false, true]) test(`rejects ${encoded ? 'encoded' : 'raw'} ASCII control ${control.charCodeAt(0)}`, async () => {
+    const w = worker();
+    const target = '/alprax-flow/path' + (encoded ? encodeURIComponent(control) : control) + 'name';
+    await w.dispatch('notificationclick', { action: 'view', notification: w.notification(target) });
+    assert.deepEqual(w.calls.opened, []);
+    await w.dispatch('push', { data: { json: () => ({ title: 'Fixture', url: target }) } });
+    assert.equal(w.calls.notifications[0][1].data, null);
+    await w.dispatch('message', { data: { type: 'SKIP_WAITING' }, source: { url: 'https://fixture.invalid' + target } });
+    assert.equal(w.calls.skip, 0);
+  });
+}

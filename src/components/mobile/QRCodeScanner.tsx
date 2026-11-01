@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import jsQR from 'jsqr';
 
+type TorchConstraintSet = MediaTrackConstraintSet & { torch: boolean };
+
 interface QRCodeScannerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -68,7 +70,7 @@ export function QRCodeScanner({ isOpen, onClose, onScan, className }: QRCodeScan
 
       if ('torch' in capabilities) {
         await track.applyConstraints({
-          advanced: [{ torch: !isFlashlightOn } as any]
+          advanced: [{ torch: !isFlashlightOn } as TorchConstraintSet]
         });
         setIsFlashlightOn(!isFlashlightOn);
         patterns.tick();

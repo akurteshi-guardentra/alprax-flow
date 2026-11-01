@@ -4,6 +4,8 @@ import { Camera, X, Flashlight, FlashlightOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 
+type TorchConstraintSet = MediaTrackConstraintSet & { torch: boolean };
+
 interface QRScannerProps {
   onScan: (data: string) => void;
   onClose: () => void;
@@ -60,7 +62,7 @@ export function QRScanner({ onScan, onClose, isOpen }: QRScannerProps) {
       if (capabilities.torch) {
         try {
           await track.applyConstraints({
-            advanced: [{ torch: !flashEnabled } as any]
+            advanced: [{ torch: !flashEnabled } as TorchConstraintSet]
           });
           setFlashEnabled(!flashEnabled);
         } catch (error) {

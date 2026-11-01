@@ -76,6 +76,7 @@ export default defineConfig({
       'src/tests/deploymentHealthBoundary.test.ts',
       'src/tests/transferImpactBoundary.test.tsx',
       'src/tests/securityClaimsBoundary.test.tsx',
+      'src/tests/legacySendUnavailableUI.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

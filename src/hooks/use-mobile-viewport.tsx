@@ -98,8 +98,8 @@ export function useMobileViewport(): ViewportInfo {
     // Set CSS custom properties for safe areas
     const setCSSProperties = () => {
       const root = document.documentElement
-      if (typeof window !== 'undefined' && 'CSS' in window && 'supports' in (window as any).CSS) {
-        if ((window.CSS as any).supports('padding-top: env(safe-area-inset-top)')) {
+      if (typeof window !== 'undefined' && 'CSS' in window && 'supports' in window.CSS) {
+        if (window.CSS.supports('padding-top: env(safe-area-inset-top)')) {
           root.style.setProperty('--safe-area-inset-top', 'env(safe-area-inset-top)')
           root.style.setProperty('--safe-area-inset-bottom', 'env(safe-area-inset-bottom)')
           root.style.setProperty('--safe-area-inset-left', 'env(safe-area-inset-left)')

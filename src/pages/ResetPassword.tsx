@@ -1,38 +1,39 @@
-import { useEffect } from "react";
-import { LoginContainer } from "@/components/auth/LoginContainer";
-import { ResetPasswordForm } from "@/components/auth/ResetPasswordForm";
-import { useNavigate, useLocation } from "react-router-dom";
-import { toast } from "sonner";
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { LoginContainer } from '@/components/auth/LoginContainer';
+import { ResetPasswordForm } from '@/components/auth/ResetPasswordForm';
+import { passwordRecovery } from '@/integrations/supabase/client';
+import type { RecoveryLease } from '@/lib/auth/password-recovery';
 
-const ResetPassword = () => {
+export default function ResetPassword() {
   const navigate = useNavigate();
-  const location = useLocation();
-
-  useEffect(() => {
-    // Check if the URL has the necessary hash fragment that Supabase adds
-    // for password reset URLs
-    const hash = location.hash;
-    if (!hash || !hash.includes('type=recovery')) {
-      toast.error("Invalid or expired password reset link");
-      // Redirect to login after a short delay
-      const timer = setTimeout(() => {
-        navigate('/login');
-      }, 2000);
-      return () => clearTimeout(timer);
-    }
-  }, [location.hash, navigate]);
-
-  const handleBackNavigation = () => {
-    navigate("/login");
-  };
-
+  const state = useSyncExternalStore(passwordRecovery.subscribe, passwordRecovery.getSnapshot);
+  const [lease, setLease] = useState<{ generation: number; value: RecoveryLease } | null>(null);
+  useLayoutEffect(() => {
+    const value = passwordRecovery.acquire();
+    setLease({ generation: state.generation, value });
+    return () => value.release();
+  }, [state.generation]);
+  const active = lease?.generation === state.generation ? lease.value : null;
   return (
-    <LoginContainer 
-      onBack={handleBackNavigation}
-    >
-      <ResetPasswordForm />
+    <LoginContainer onBack={() => navigate('/login')}>
+      {(state.status === 'ready' || state.status === 'updating') && active ? (
+        <ResetPasswordForm key={state.generation} onSubmitPassword={password => active.submit(password)} />
+      ) : state.status === 'checking' || state.status === 'captured' ? (
+        <p role="status">Checking your password reset link...</p>
+      ) : state.status === 'success' ? (
+        <div role="status">
+          <h2>Password updated</h2>
+          <p>Your password has been updated.</p>
+          <button type="button" onClick={() => navigate('/dashboard')}>Continue</button>
+        </div>
+      ) : (
+        <div role="status">
+          <h2>Password reset link required</h2>
+          <p>Open a fresh password reset link from your email. A normal signed-in session cannot open this form.</p>
+          <button type="button" onClick={() => navigate('/login')}>Back to sign in</button>
+        </div>
+      )}
     </LoginContainer>
   );
-};
-
-export default ResetPassword;
+}

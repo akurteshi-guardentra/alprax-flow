@@ -1,14 +1,16 @@
-import { useState } from "react";
+import { useState, useRef, useLayoutEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { KeyRound, Eye, EyeOff, Check, AlertTriangle } from "lucide-react";
 import { motion } from "framer-motion";
-import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
-import { useNavigate } from "react-router-dom";
 
-export const ResetPasswordForm = () => {
-  const navigate = useNavigate();
+import { toast } from "sonner";
+
+
+export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (password: string) => Promise<boolean> }) => {
+  const mounted = useRef(false);
+  const submitting = useRef(false);
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -29,7 +31,7 @@ export const ResetPasswordForm = () => {
         color: "bg-destructive",
       };
     }
-    
+
     let score = 0;
     if (password.length >= 8) score += 1;
     if (/[A-Z]/.test(password)) score += 1;
@@ -75,7 +77,8 @@ export const ResetPasswordForm = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+    if (!mounted.current || submitting.current) return;
+
     if (password !== confirmPassword) {
       toast.error("Passwords don't match");
       return;
@@ -86,31 +89,23 @@ export const ResetPasswordForm = () => {
       return;
     }
 
+    submitting.current = true;
     setIsLoading(true);
-
     try {
-      const { error } = await supabase.auth.updateUser({
-        password: password,
-      });
-
-      if (error) throw error;
-
-      setIsSuccess(true);
-      toast.success("Password reset successful!");
-      
-      // Redirect to login after 2 seconds
-      setTimeout(() => {
-        navigate("/login");
-      }, 2000);
-      
-    } catch (error) {
-      console.error("Password reset error:", error);
-      toast.error("Failed to reset your password");
+      const success = await onSubmitPassword?.(password) ?? false;
+      if (!mounted.current) return;
+      if (success) {
+        setPassword(''); setConfirmPassword(''); setIsSuccess(true);
+      } else {
+        toast.error('Unable to reset your password. Open a fresh reset link and try again.');
+      }
+    } catch {
+      if (mounted.current) toast.error('Unable to reset your password. Open a fresh reset link and try again.');
     } finally {
-      setIsLoading(false);
+      submitting.current = false;
+      if (mounted.current) setIsLoading(false);
     }
   };
-
   return (
     <div className="space-y-6">
       {!isSuccess ? (
@@ -149,13 +144,13 @@ export const ResetPasswordForm = () => {
                     )}
                   </button>
                 </div>
-                
+
                 {/* Password strength indicator */}
                 {password && (
                   <div className="mt-2 space-y-1">
                     <div className="flex gap-1 h-1">
                       {[1, 2, 3, 4].map((segment) => (
-                        <div 
+                        <div
                           key={segment}
                           className={`h-full flex-1 rounded-full ${
                             segment <= passwordStrength.score
@@ -186,7 +181,7 @@ export const ResetPasswordForm = () => {
                     required
                   />
                 </div>
-                
+
                 {/* Password match indicator */}
                 {confirmPassword && (
                   <div className="mt-2 flex items-center gap-1">
@@ -209,7 +204,7 @@ export const ResetPasswordForm = () => {
             <Button
               type="submit"
               className="w-full bg-primary hover:bg-primary-light text-white h-12 text-base font-medium transition-all"
-              disabled={isLoading}
+              disabled={isLoading || !onSubmitPassword}
             >
               {isLoading ? "Resetting..." : "Reset password"}
             </Button>
@@ -224,12 +219,12 @@ export const ResetPasswordForm = () => {
           <div className="mx-auto bg-success/20 w-20 h-20 rounded-full flex items-center justify-center">
             <Check className="h-10 w-10 text-success" />
           </div>
-          
+
           <div className="space-y-2">
             <h2 className="text-2xl font-bold text-white">Password reset successful!</h2>
             <p className="text-white/60 max-w-sm mx-auto">
-              Your password has been changed successfully. 
-              You will be redirected to the login page.
+              Your password has been changed successfully.
+              You can return to the sign-in page when ready.
             </p>
           </div>
         </motion.div>

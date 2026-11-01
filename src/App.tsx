@@ -1,3 +1,4 @@
+import ResetPassword from './pages/ResetPassword';
 
 import React, { useEffect } from "react";
 import { Toaster } from "@/components/ui/sonner";
@@ -115,6 +116,7 @@ const AppContent = () => {
                       <Splash />
                     </AuthGuard>
                   } />
+                  <Route path="/reset-password" element={<ResetPassword />} />
                   <Route path="/login" element={
                     <AuthGuard requireAuth={false}>
                       <Login />

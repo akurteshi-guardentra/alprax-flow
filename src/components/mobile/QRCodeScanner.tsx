@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, RotateCcw, Flashlight, FlashlightOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -33,6 +33,14 @@ export function QRCodeScanner({ isOpen, onClose, onScan, className }: QRCodeScan
   } = useCamera();
   
   const { patterns } = useAdvancedHaptics();
+  const visible = useRef(false);
+  const scanRun = useRef<{ cancel: () => void } | null>(null);
+  const callbacks = useRef({ onScan, onClose, patterns, stopCamera });
+  useLayoutEffect(() => { callbacks.current = { onScan, onClose, patterns, stopCamera }; });
+  useLayoutEffect(() => {
+    visible.current = isOpen && isActive && isSupported;
+    return () => { visible.current = false; scanRun.current?.cancel(); };
+  }, [isOpen, isActive, isSupported]);
 
   useEffect(() => {
     if (isOpen && isSupported) {
@@ -84,48 +92,73 @@ export function QRCodeScanner({ isOpen, onClose, onScan, className }: QRCodeScan
   };
 
   const handleClose = () => {
+    scanRun.current?.cancel();
     stopCamera();
     setIsFlashlightOn(false);
     onClose();
   };
 
-  const detectQRCode = () => {
-    if (!videoRef.current || !canvasRef.current || !isActive) return;
-
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    const context = canvas.getContext('2d');
-
-    if (!context || video.readyState !== video.HAVE_ENOUGH_DATA) return;
-
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-    const code = jsQR(imageData.data, imageData.width, imageData.height);
-
-    if (code) {
-      patterns.success();
-      onScan(code.data);
-      handleClose();
-      return;
-    }
-
-    // Continue scanning
-    requestAnimationFrame(detectQRCode);
-  };
-
   useEffect(() => {
-    if (isActive && videoRef.current) {
-      // Start QR detection when camera becomes active
-      const timer = setTimeout(() => {
-        detectQRCode();
-      }, 1000); // Give camera time to start
-
-      return () => clearTimeout(timer);
-    }
-  }, [isActive]);
+    if (!isOpen || !isActive || !isSupported) return;
+    let active = true;
+    let frame: number | undefined;
+    const run = {
+      cancel: () => {
+        active = false;
+        if (timer !== undefined) clearTimeout(timer);
+        if (frame !== undefined) cancelAnimationFrame(frame);
+      },
+    };
+    scanRun.current = run;
+    const current = () => active && scanRun.current === run;
+    const schedule = () => { if (current()) frame = requestAnimationFrame(scan); };
+    const scan = () => {
+      frame = undefined;
+      if (!current()) return;
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      if (!video || !canvas || video.readyState !== video.HAVE_ENOUGH_DATA || !video.videoWidth || !video.videoHeight) {
+        schedule();
+        return;
+      }
+      try {
+        const context = canvas.getContext('2d');
+        if (!context) { run.cancel(); return; }
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(pixels.data, pixels.width, pixels.height);
+        if (!current()) return;
+        if (code) {
+          run.cancel();
+          try {
+            callbacks.current.patterns.success();
+            callbacks.current.onScan(code.data);
+          } finally {
+            if (visible.current && scanRun.current === run) {
+              callbacks.current.stopCamera();
+              setIsFlashlightOn(false);
+              callbacks.current.onClose();
+            }
+          }
+          return;
+        }
+        schedule();
+      } catch {
+        if (current()) {
+          run.cancel();
+          callbacks.current.stopCamera();
+          toast.error('QR scanning unavailable');
+        }
+      }
+    };
+    const timer = setTimeout(scan, 1000);
+    return () => {
+      run.cancel();
+      if (scanRun.current === run) scanRun.current = null;
+    };
+  }, [isOpen, isActive, isSupported, videoRef]);
 
   if (!isSupported) {
     return (
@@ -182,6 +215,7 @@ export function QRCodeScanner({ isOpen, onClose, onScan, className }: QRCodeScan
                 variant="ghost"
                 size="sm"
                 onClick={handleClose}
+                aria-label="Close scanner"
                 className="text-white hover:bg-white/20"
               >
                 <X className="w-5 h-5" />

@@ -2,7 +2,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
-import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/supabase/vite";
+import { mcpPlugin } from "./scripts/lib/mcp-vite-plugin";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {

@@ -1,9 +1,7 @@
 import { absoluteAppUrl } from '@/lib/app-base';
 
-import { useState } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { UnifiedLayout } from "@/components/layout/UnifiedLayout";
@@ -14,14 +12,7 @@ import { useLogin } from "@/hooks/useLogin";
 
 const Login = () => {
   const navigate = useNavigate();
-  const { refreshSession } = useAuth();
   const loginHook = useLogin();
-
-  const handleLoginSuccess = async () => {
-    await refreshSession();
-    const { consumeNextOr } = await import('@/lib/next-redirect');
-    navigate(consumeNextOr('/dashboard'));
-  };
 
   const handleForgotPassword = async () => {
     if (!loginHook.email) {
@@ -105,12 +96,7 @@ const Login = () => {
             password={loginHook.password}
             setPassword={loginHook.setPassword}
             isLoading={loginHook.isLoading}
-            onSubmit={async (e) => {
-              await loginHook.handleLogin(e);
-              if (!loginHook.showTwoFactor && !loginHook.showNumberAuth) {
-                handleLoginSuccess();
-              }
-            }}
+            onSubmit={loginHook.handleLogin}
             onFingerprint={loginHook.handleFingerprint}
             onNumberAuth={loginHook.handleNumberAuth}
             onForgotPassword={handleForgotPassword}

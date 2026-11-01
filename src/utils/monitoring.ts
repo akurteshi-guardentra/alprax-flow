@@ -1,5 +1,13 @@
 import { logger } from './logger'
 
+interface PerformanceSummary {
+  current: number
+  average: number
+  min: number
+  max: number
+  count: number
+}
+
 export class Monitor {
   private errorCounts: Map<string, number> = new Map()
   private performanceMetrics: Map<string, number[]> = new Map()
@@ -44,7 +52,7 @@ export class Monitor {
     })
   }
 
-  logError(error: Error, context?: Record<string, any>) {
+  logError(error: Error, context?: Record<string, unknown>) {
     const errorKey = `${error.name}:${error.message}`
     const count = this.errorCounts.get(errorKey) || 0
     this.errorCounts.set(errorKey, count + 1)
@@ -85,7 +93,7 @@ export class Monitor {
   }
 
   getPerformanceReport() {
-    const report: Record<string, any> = {}
+    const report: Record<string, PerformanceSummary> = {}
     
     for (const [metric, values] of this.performanceMetrics.entries()) {
       report[metric] = {

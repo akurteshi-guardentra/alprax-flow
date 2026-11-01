@@ -1,10 +1,15 @@
+interface DatedTransaction {
+  created_at?: string | number | Date | null;
+  timestamp?: string | number | Date | null;
+}
+
 // Helper function to group transactions by date
-export function groupTransactionsByDate(transactions: any[]) {
+export function groupTransactionsByDate<T extends DatedTransaction>(transactions: readonly T[] | null | undefined): Array<{ title: string; data: T[] }> {
   if (!transactions || transactions.length === 0) {
     return [];
   }
 
-  const groups: { [key: string]: any[] } = {};
+  const groups: Record<string, T[]> = {};
   
   transactions.forEach(transaction => {
     const date = new Date(transaction.created_at || transaction.timestamp);

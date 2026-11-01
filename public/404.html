@@ -1,27 +1,38 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Redirecting...</title>
-  <script>
-    // Single Page Apps for GitHub Pages
-    // MIT License
-    // https://github.com/rafgraph/spa-github-pages
-    // This script handles routing for Single Page Applications hosted on GitHub Pages
-    (function(l) {
-      if (l.search[1] === '/' ) {
-        var decoded = l.search.slice(1).split('&').map(function(s) { 
-          return s.replace(/~and~/g, '&')
-        }).join('?');
-        window.history.replaceState(null, null,
-            l.pathname.slice(0, -1) + decoded + l.hash
-        );
+  <title>Page unavailable</title>
+  <script id="alprax-pages-redirect">
+    // GitHub Pages has no SPA rewrite. Keep fragments out of the transport query.
+    (function () {
+      var base = '/alprax-flow/';
+      var location = window.location;
+      function forbidden(value) {
+        return Array.from(value).some(function (character) {
+          var code = character.charCodeAt(0);
+          return character === '\\' || code <= 31 || code === 127;
+        });
       }
-    }(window.location))
+      function inBase(pathname) {
+        return pathname.indexOf(base) === 0 && pathname.slice(base.length - 1).indexOf('//') !== 0;
+      }
+      try {
+        var path = location.pathname + location.search;
+        if (location.pathname === base || forbidden(path) || path.indexOf('#') !== -1) return;
+        var target = new URL(path, location.origin);
+        var decoded = decodeURIComponent(target.pathname);
+        decodeURIComponent(target.search);
+        if (target.origin !== location.origin || !inBase(target.pathname) || forbidden(decoded)
+          || !inBase(decoded) || !inBase(new URL(decoded, location.origin).pathname)) return;
+        location.replace(base + '?__alprax_path=' + encodeURIComponent(path) + location.hash);
+      } catch {
+        // Invalid/outside paths remain an unavailable page; do not redirect elsewhere.
+      }
+    }());
   </script>
-  <meta http-equiv="refresh" content="0;URL='/alprax-flow/'">
 </head>
 <body>
-  Redirecting to main application...
+  <p>This page is unavailable. If the application does not open, return to <a href="/alprax-flow/">Alprax</a>.</p>
 </body>
 </html>

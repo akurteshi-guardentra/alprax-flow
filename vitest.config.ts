@@ -121,6 +121,8 @@ export default defineConfig({
       'src/tests/autoPayRulesIsolation.test.tsx',
       'src/tests/autoPayChatUnavailable.test.tsx',
       'src/tests/modernPaymentsTemplateUnavailable.test.tsx',
+      'src/tests/fiatDisplayBoundary.test.tsx',
+      'src/tests/savedRecipientFinderBoundary.test.tsx',
       'src/tests/performanceMetricsBoundary.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',

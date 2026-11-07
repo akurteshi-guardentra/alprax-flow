@@ -1,3 +1,4 @@
+import { useFiatQuote } from './useFiatQuote';
 
 import { useState, useEffect, useMemo } from "react";
 import { useTransactions, Transaction } from "@/hooks/useTransactions";
@@ -54,32 +55,10 @@ export function useTransactionSubmission() {
   const [isExecuting, setIsExecuting] = useState(false);
 
   // Fiat currency conversion logic
-  const DEFAULT_FIAT = "EUR";
-  const [fiatRate, setFiatRate] = useState(0.0);
+  const { fiatRate, defaultFiat } = useFiatQuote();
   const [fiatAmount, setFiatAmount] = useState("");
 
   const [conversionSource, setConversionSource] = useState<'fiat' | 'xlm'>('xlm');
-
-  // Zero remains the existing unavailable-rate sentinel for display consumers.
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    const fetchRate = async () => {
-      try {
-        const response = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=stellar&vs_currencies=eur,usd", { signal: controller.signal });
-        if (!active || !response.ok) return;
-        const data: unknown = await response.json();
-        if (!active) return;
-        const stellar = data && typeof data === 'object' && !Array.isArray(data) && 'stellar' in data ? data.stellar : null;
-        const rate = stellar && typeof stellar === 'object' && !Array.isArray(stellar) && 'eur' in stellar ? stellar.eur : null;
-        if (typeof rate === 'number' && Number.isFinite(rate) && rate > 0) setFiatRate(rate);
-      } catch {
-        if (active) setFiatRate(0);
-      }
-    };
-    void fetchRate();
-    return () => { active = false; controller.abort(); };
-  }, []);
 
   // Update form state handlers
   const setAmount = (amount: string) => {
@@ -372,7 +351,7 @@ export function useTransactionSubmission() {
     fiatAmount,
     setFiatAmount: setFiatAmountAndUpdate,
     fiatRate,
-    defaultFiat: DEFAULT_FIAT,
+    defaultFiat,
     setAmount,
     setDescription,
     setSelectedRecipient,

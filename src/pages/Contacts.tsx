@@ -1,111 +1,53 @@
-import { getErrorMessage } from '@/utils/error-message';
-
-import React, { useState, useEffect } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Plus, Send, Edit, Trash2, User } from 'lucide-react';
+import { ArrowLeft, Send, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ModernCard, ModernCardContent, ModernCardHeader, ModernCardTitle } from '@/components/ui/modern-card';
 import { useNavigate } from 'react-router-dom';
-import { FavoriteRecipient } from '@/types/favoriteRecipient';
-import { supabase } from '@/integrations/supabase/client';
-import { toast } from 'sonner';
-import { hapticFeedback } from '@/lib/haptics';
+import { useAuth } from '@/contexts/AuthContext';
+import { useFavoriteRecipients } from '@/hooks/useFavoriteRecipients';
+import type { FavoriteRecipient } from '@/types/favoriteRecipient';
 import { useWebMCP } from 'use-webmcp-tool';
 import { runWebMCPTool } from '@/lib/webmcp-telemetry';
 import { COPY } from '@/lib/constants/copy';
 
-const SAMPLE_RECIPIENTS = [
-  {
-    recipient_name: 'Alice Johnson',
-    stellar_address: 'GDQNY3PBOJOKYZSRMK2S7LHHGWZIUISD4QORETLMXEWXBI7KFZZMKTL3',
-    country: 'US',
-    currency: 'USD',
-    relationship: 'Friend',
-  },
-  {
-    recipient_name: 'Bob Smith',
-    stellar_address: 'GCKFBEIYTKP5RDBQMUAOXBJUYJ6NNYJ4OQXQZM7SZLCUQHGWL2MRZQKE',
-    country: 'GB',
-    currency: 'GBP',
-    relationship: 'Family',
-  },
-];
-
 const Contacts = () => {
   const navigate = useNavigate();
-  const [contacts, setContacts] = useState<FavoriteRecipient[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSeeding, setIsSeeding] = useState(false);
-  const [contactsAvailable, setContactsAvailable] = useState(false);
-
+  const { user, loading } = useAuth();
+  const { recipients, isLoading: recipientsLoading, recipientsError, refetchRecipients } = useFavoriteRecipients();
+  const ownerId = !loading ? user?.id ?? null : null;
+  const scope = useMemo(() => ({ ownerId }), [ownerId]);
+  const isLoading = loading || (!!ownerId && recipientsLoading);
+  const contactsAvailable = !!ownerId && !isLoading && !recipientsError && recipients !== undefined;
+  const contacts = contactsAvailable ? recipients.filter(contact => contact.user_id === ownerId) : [];
+  const committed = useRef<{ scope: typeof scope; contacts: FavoriteRecipient[]; available: boolean; loading: boolean } | null>(null);
+  useLayoutEffect(() => {
+    committed.current = { scope, contacts, available: contactsAvailable, loading: isLoading };
+    return () => { committed.current = null; };
+  });
   useWebMCP({
     name: 'read_visible_contacts',
     description: 'Read the saved recipients currently shown on the Contacts page; does not send money or change the page.',
     annotations: { readOnlyHint: true, untrustedContentHint: true },
     execute: () => runWebMCPTool('read_visible_contacts', () => {
-      if (isLoading) return COPY.AGENT.CONTACTS_LOADING;
-      if (!contactsAvailable) throw new Error(COPY.AGENT.CONTACTS_UNAVAILABLE);
-      return contacts.length === 0 ? COPY.AGENT.CONTACTS_EMPTY : contacts.map(contact =>
-        `${contact.id}: ${contact.recipient_name} — ${contact.relationship || 'Contact'}, ${contact.country}, ${contact.currency}`
+      const current = committed.current;
+      if (current?.scope !== scope) throw new Error(COPY.AGENT.CONTACTS_UNAVAILABLE);
+      if (current.loading) return COPY.AGENT.CONTACTS_LOADING;
+      if (!current.available) throw new Error(COPY.AGENT.CONTACTS_UNAVAILABLE);
+      return current.contacts.length === 0 ? COPY.AGENT.CONTACTS_EMPTY : current.contacts.map(contact =>
+        contact.id + ': ' + contact.recipient_name + ' — ' + (contact.relationship || 'Contact') + ', ' + contact.country + ', ' + contact.currency
       ).join('\n');
     }),
   });
-
-  const addSampleRecipients = async () => {
-    try {
-      setIsSeeding(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        toast.error('Please log in first');
-        return;
-      }
-      const rows = SAMPLE_RECIPIENTS.map((r) => ({ ...r, user_id: user.id }));
-      const { data, error } = await supabase
-        .from('favorite_recipients')
-        .insert(rows)
-        .select();
-      if (error) throw error;
-      setContacts((prev) => [...prev, ...(data || [])].sort((a, b) => a.recipient_name.localeCompare(b.recipient_name)));
-      toast.success(`Added ${data?.length ?? 0} sample recipients`);
-    } catch (err: unknown) {
-      console.error('Seed error', err);
-      toast.error(getErrorMessage(err, 'Failed to add sample recipients'));
-    } finally {
-      setIsSeeding(false);
-    }
+  const handleSendMoney = (id: string) => {
+    const current = committed.current;
+    if (current?.scope !== scope || !current.available) return;
+    const contact = current.contacts.find(candidate => candidate.id === id && candidate.user_id === ownerId);
+    if (contact) navigate('/payments', { state: { selectedContact: contact } });
   };
-
-  useEffect(() => {
-    loadContacts();
-  }, []);
-
-  const loadContacts = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      const { data, error } = await supabase
-        .from('favorite_recipients')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('recipient_name');
-
-      if (error) throw error;
-      setContacts(data || []);
-      setContactsAvailable(true);
-    } catch (error) {
-      console.error('Error loading contacts:', error);
-      toast.error('Failed to load contacts');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSendMoney = (contact: FavoriteRecipient) => {
-    hapticFeedback('light');
-    navigate('/payments', { 
-      state: { selectedContact: contact } 
-    });
+  const retry = async () => {
+    if (!ownerId || committed.current?.scope !== scope) return;
+    try { await refetchRecipients(); } catch { /* The hook owns the visible error state. */ }
   };
 
   const getInitials = (name: string) => {
@@ -137,6 +79,7 @@ const Contacts = () => {
             <Button
               variant="ghost"
               size="icon"
+              aria-label="Back"
               onClick={() => navigate(-1)}
               className="text-white hover:bg-white/10"
             >
@@ -144,26 +87,10 @@ const Contacts = () => {
             </Button>
             <div>
               <h1 className="text-2xl font-bold text-white">Contacts</h1>
-              <p className="text-white/70">Manage your favorite recipients</p>
+              <p className="text-white/70">View your saved recipients</p>
             </div>
           </div>
-          <div className="flex gap-2">
-            <Button
-              onClick={addSampleRecipients}
-              disabled={isSeeding}
-              variant="outline"
-              className="border-white/20 text-white hover:bg-white/10"
-            >
-              {isSeeding ? 'Adding…' : 'Add samples'}
-            </Button>
-            <Button
-              onClick={() => navigate('/add-contact')}
-              className="bg-blue-600 hover:bg-blue-700 text-white"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Add Contact
-            </Button>
-          </div>
+          <p className="text-sm text-white/70">Adding, editing and deleting contacts here are currently unavailable.</p>
         </motion.div>
 
         {/* Contacts List */}
@@ -184,28 +111,13 @@ const Contacts = () => {
                 <div className="text-center py-8 text-white/60">
                   Loading contacts...
                 </div>
+              ) : !contactsAvailable ? (
+                <div role="alert"><p>Contacts are unavailable.</p>{ownerId && <Button onClick={() => { void retry(); }}>Retry</Button>}</div>
               ) : contacts.length === 0 ? (
                 <div className="text-center py-8">
                   <User className="w-12 h-12 text-white/40 mx-auto mb-4" />
                   <h3 className="text-lg font-medium text-white mb-2">No contacts yet</h3>
-                  <p className="text-white/60 mb-4">Add your first contact to get started</p>
-                  <div className="flex flex-col sm:flex-row gap-2 justify-center">
-                    <Button
-                      onClick={() => navigate('/add-contact')}
-                      className="bg-blue-600 hover:bg-blue-700 text-white"
-                    >
-                      <Plus className="w-4 h-4 mr-2" />
-                      Add Contact
-                    </Button>
-                    <Button
-                      onClick={addSampleRecipients}
-                      disabled={isSeeding}
-                      variant="outline"
-                      className="border-white/20 text-white hover:bg-white/10"
-                    >
-                      {isSeeding ? 'Adding…' : 'Add 2 sample recipients'}
-                    </Button>
-                  </div>
+                  <p className="text-white/60">Your saved recipients will appear here.</p>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -239,26 +151,13 @@ const Contacts = () => {
                         <div className="flex items-center gap-2">
                           <Button
                             size="sm"
-                            onClick={() => handleSendMoney(contact)}
+                            onClick={() => handleSendMoney(contact.id)}
                             className="bg-blue-600 hover:bg-blue-700 text-white"
                           >
                             <Send className="w-4 h-4 mr-1" />
                             Send
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-white/70 hover:text-white hover:bg-white/10"
-                          >
-                            <Edit className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-red-400 hover:text-red-300 hover:bg-red-500/10"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
+
                         </div>
                       </div>
                     </motion.div>

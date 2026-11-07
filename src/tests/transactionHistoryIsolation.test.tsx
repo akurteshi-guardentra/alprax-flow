@@ -6,7 +6,8 @@ const m = vi.hoisted(() => ({ auth: { user: { id: 'A' } as { id: string } | null
   getUser: vi.fn(), from: vi.fn(), account: vi.fn(), history: vi.fn(), filters: [] as Array<{ table: string; key: string; value: string }> }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => m.auth }));
 vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => ({ publicKey: m.accountKey }) }));
-vi.mock('@/hooks/useTransactionSubmission', () => ({ useTransactionSubmission: () => ({ fiatRate: 1.2, defaultFiat: 'USD' }) }));
+vi.mock('@/hooks/useFiatQuote', () => ({ useFiatQuote: () => ({ fiatRate: 1.2, defaultFiat: 'USD' }) }));
+vi.mock('@/hooks/useTransactionSubmission', () => { throw new Error('History must not load submission'); });
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: m.getUser }, from: m.from } }));
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
 import { getEnhancedTransactionHistory } from '@/services/stellar/history';

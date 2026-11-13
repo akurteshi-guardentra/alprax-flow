@@ -1,0 +1,74 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require('typescript');
+function load(file, imports) {
+  const source = fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
+  const exports = {};
+  const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  vm.runInNewContext(output, { exports, require(name) { assert.ok(Object.hasOwn(imports, name), name); return imports[name]; } }, { timeout: 1000 });
+  return exports;
+}
+const helper = load('src/services/stellar/result-code-error.ts', {});
+let telemetryFailure = false;
+const { EnhancedStellarTransaction } = load('src/services/stellar/enhanced-transaction.ts', {
+  'stellar-sdk': {}, '@/utils/error-tracking': { captureError() { if (telemetryFailure) throw Error('Reporting failed'); } }, '@/config/environment': {}, './result-code-error': helper,
+});
+const envelope = codes => ({ response: { data: { extras: { result_codes: codes } } } });
+for (const [codes, expected] of [
+  [{ transaction: 'tx_bad_seq', operations: ['op_underfunded'] }, 'SEQUENCE_ERROR'],
+  [{ operations: ['op_underfunded', 'op_no_destination'] }, 'INSUFFICIENT_BALANCE'],
+  [{ operations: ['op_no_destination'] }, 'DESTINATION_NOT_FOUND'],
+]) {
+  test(`actual submission catch maps ${expected}`, async () => {
+    const client = Object.create(EnhancedStellarTransaction.prototype);
+    let calls = 0;
+    client.server = { async submitTransaction() { calls++; throw envelope(codes); } };
+    await assert.rejects(client.submitWithRetry({}, 0), error => error.message === expected);
+    assert.equal(calls, 1);
+  });
+}
+const accessor = Object.defineProperty({}, 'response', { get() { throw Error('Must not invoke getter'); } });
+for (const error of [null, undefined, 42, 'failure', {}, accessor, envelope({ operations: 'op_underfunded' }), envelope({ operations: { includes() { throw Error('Must not invoke includes'); } } }), new Proxy({}, { getOwnPropertyDescriptor() { throw Error('inspection'); } })]) {
+  test('unrecognized or malformed rejection retains identity', async () => {
+    const client = Object.create(EnhancedStellarTransaction.prototype);
+    client.server = { async submitTransaction() { throw error; } };
+    let rejected = false;
+    try { await client.submitWithRetry({}, 0); } catch (actual) { rejected = true; assert.equal(actual, error); }
+    assert.equal(rejected, true);
+  });
+}
+test('successful submission passes through unchanged', async () => {
+  const client = Object.create(EnhancedStellarTransaction.prototype), result = { hash: 'synthetic' }, input = {};
+  client.server = { async submitTransaction(value) { assert.equal(value, input); return result; } };
+  assert.equal(await client.submitWithRetry(input, 0), result);
+});
+
+for (const error of [null, undefined, 42, { message: 42 }, Object.defineProperty({}, 'message', { get() { throw Error('getter invoked'); } }), new Proxy({}, { getOwnPropertyDescriptor() { throw Error('inspection denied'); } })]) {
+  test('outer execution returns failure for malformed rejection without retry', async () => {
+    const client = Object.create(EnhancedStellarTransaction.prototype);
+    let calls = 0;
+    client.maxRetries = 3;
+    client.server = { async loadAccount() { calls++; throw error; } };
+    const result = await client.executeTransaction({}, { source: 'synthetic', destination: 'synthetic', amount: '1' });
+    assert.equal(result.success, false);
+    assert.equal(result.error, 'An unknown error occurred');
+    assert.equal(result.retryCount, 1);
+    assert.equal(calls, 1);
+  });
+}
+
+test('telemetry failure cannot replace the transaction failure result', async () => {
+  const client = Object.create(EnhancedStellarTransaction.prototype);
+  client.maxRetries = 3;
+  client.server = { async loadAccount() { throw Error('支付失败'); } };
+  telemetryFailure = true;
+  try {
+    const result = await client.executeTransaction({}, { source: 'synthetic', destination: 'synthetic', amount: '1' });
+    assert.equal(result.success, false);
+    assert.equal(result.error, '支付失败');
+    assert.equal(result.retryCount, 1);
+  } finally { telemetryFailure = false; }
+});

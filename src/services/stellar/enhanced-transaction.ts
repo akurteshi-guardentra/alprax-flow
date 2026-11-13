@@ -1,6 +1,7 @@
 import { Asset, Horizon, Keypair, Networks, Operation, TransactionBuilder, Memo } from 'stellar-sdk';
 import { captureError } from '@/utils/error-tracking';
 import { ENV } from '@/config/environment';
+import { resultCodeError, safeErrorField } from './result-code-error';
 
 export interface TransactionOptions {
   source: string;
@@ -86,7 +87,8 @@ export class EnhancedStellarTransaction {
         retryCount++;
         
         // Log error for monitoring
-        captureError(error as Error, {
+        try {
+          captureError(new Error(safeErrorField(error, 'message') || 'Stellar transaction failed'), {
           component: 'EnhancedStellarTransaction',
           action: 'executeTransaction',
           metadata: {
@@ -96,13 +98,16 @@ export class EnhancedStellarTransaction {
             destination: options.destination,
             amount: options.amount
           }
-        }, 'high');
+          }, 'high');
+        } catch {
+          // Reporting must not replace the transaction failure result.
+        }
 
         // Check if error is retryable
-        if (!this.isRetryableError(error as Error) || retryCount > maxRetries) {
+        if (!this.isRetryableError(error) || retryCount > maxRetries) {
           return {
             success: false,
-            error: this.parseErrorMessage(error as Error),
+            error: this.parseErrorMessage(error),
             retryCount,
             executionTime: Date.now() - startTime
           };
@@ -122,35 +127,20 @@ export class EnhancedStellarTransaction {
     };
   }
 
-  private async submitWithRetry(transaction: any, retryCount: number): Promise<any> {
+  private async submitWithRetry(
+    transaction: Parameters<Horizon.Server['submitTransaction']>[0],
+    retryCount: number
+  ): ReturnType<Horizon.Server['submitTransaction']> {
     try {
       return await this.server.submitTransaction(transaction);
-    } catch (error: any) {
-      // Handle specific Stellar errors
-      if (error.response?.data?.extras?.result_codes) {
-        const resultCodes = error.response.data.extras.result_codes;
-        
-        // Handle sequence number errors (common in concurrent transactions)
-        if (resultCodes.transaction === 'tx_bad_seq') {
-          throw new Error('SEQUENCE_ERROR');
-        }
-        
-        // Handle insufficient balance
-        if (resultCodes.operations?.includes('op_underfunded')) {
-          throw new Error('INSUFFICIENT_BALANCE');
-        }
-        
-        // Handle destination account not found
-        if (resultCodes.operations?.includes('op_no_destination')) {
-          throw new Error('DESTINATION_NOT_FOUND');
-        }
-      }
-      
+    } catch (error: unknown) {
+      const mapped = resultCodeError(error);
+      if (mapped) throw new Error(mapped);
       throw error;
     }
   }
 
-  private isRetryableError(error: Error): boolean {
+  private isRetryableError(error: unknown): boolean {
     const retryableErrors = [
       'SEQUENCE_ERROR',
       'timeout',
@@ -161,25 +151,26 @@ export class EnhancedStellarTransaction {
     ];
 
     return retryableErrors.some(retryableError => 
-      error.message?.includes(retryableError) || 
-      error.name?.includes(retryableError)
+      safeErrorField(error, 'message')?.includes(retryableError) ||
+      safeErrorField(error, 'name')?.includes(retryableError)
     );
   }
 
-  private parseErrorMessage(error: Error): string {
-    if (error.message === 'INSUFFICIENT_BALANCE') {
+  private parseErrorMessage(error: unknown): string {
+    const message = safeErrorField(error, 'message');
+    if (message === 'INSUFFICIENT_BALANCE') {
       return 'Insufficient balance to complete the transaction';
     }
     
-    if (error.message === 'DESTINATION_NOT_FOUND') {
+    if (message === 'DESTINATION_NOT_FOUND') {
       return 'Destination account does not exist';
     }
     
-    if (error.message === 'SEQUENCE_ERROR') {
+    if (message === 'SEQUENCE_ERROR') {
       return 'Transaction sequence error, please retry';
     }
     
-    return error.message || 'An unknown error occurred';
+    return message || 'An unknown error occurred';
   }
 
   private sleep(ms: number): Promise<void> {

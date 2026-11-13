@@ -33,6 +33,26 @@ export class EnhancedStellarTransaction {
     this.networkPassphrase = networkPassphrase;
   }
 
+  /** Read-only observation; unresolved results never authorize another send. */
+  async reconcileTransaction(hash: string): Promise<{
+    status: 'confirmed' | 'failed' | 'unresolved';
+    hash: string;
+    ledger?: number;
+  }> {
+    if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) {
+      throw new Error('Invalid transaction hash');
+    }
+    try {
+      const result = await this.server.transactions().transaction(hash).call();
+      if (result.hash !== hash || !Number.isSafeInteger(result.ledger_attr) || result.ledger_attr <= 0
+        || typeof result.successful !== 'boolean') return { status: 'unresolved', hash };
+      return { status: result.successful ? 'confirmed' : 'failed', hash, ledger: result.ledger_attr };
+    } catch {
+      // Includes 404, timeouts and malformed responses. None prove non-execution.
+      return { status: 'unresolved', hash };
+    }
+  }
+
   async executeTransaction(
     sourceKeypair: Keypair,
     options: TransactionOptions

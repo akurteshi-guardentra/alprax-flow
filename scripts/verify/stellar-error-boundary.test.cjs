@@ -164,3 +164,33 @@ test('caller mutation cannot replace source or payment details after account loa
   assert.equal(payment.destination, 'original'); assert.equal(payment.amount, '1');
   assert.equal(payment.asset.getCode(), 'USD'); assert.notEqual(payment.asset, asset);
 });
+
+for (const successful of [true, false]) {
+  test(`reconciliation checks hash and ledger for successful=${successful}`, async () => {
+    const client = new EnhancedStellarTransaction(), hash = 'ab'.repeat(32);
+    client.server = { transactions() { return { transaction(value) { assert.equal(value, hash); return { async call() { return { hash, ledger_attr: 12, successful }; } }; } }; } };
+    const result = await client.reconcileTransaction(hash);
+    assert.equal(result.status, successful ? 'confirmed' : 'failed');
+    assert.equal(result.hash, hash); assert.equal(result.ledger, 12);
+  });
+}
+for (const response of [null, {}, { hash: 'cd'.repeat(32), ledger_attr: 12, successful: true }, { hash: 'ab'.repeat(32), ledger_attr: 0, successful: true }, { hash: 'ab'.repeat(32), ledger_attr: 12, successful: 'true' }, { hash: 'ab'.repeat(32), ledger: 12, successful: true }]) {
+  test('malformed or mismatched reconciliation evidence stays unresolved', async () => {
+    const client = new EnhancedStellarTransaction();
+    client.server = { transactions: () => ({ transaction: () => ({ call: async () => response }) }) };
+    assert.equal((await client.reconcileTransaction('ab'.repeat(32))).status, 'unresolved');
+  });
+}
+for (const error of [{ response: { status: 404 } }, Error('timeout')]) {
+  test('missing record or network failure never authorizes a resend', async () => {
+    const client = new EnhancedStellarTransaction();
+    client.server = { transactions: () => ({ transaction: () => ({ call: async () => { throw error; } }) }) };
+    assert.equal((await client.reconcileTransaction('ab'.repeat(32))).status, 'unresolved');
+  });
+}
+test('invalid reconciliation hash is rejected without requesting Horizon', async () => {
+  const client = new EnhancedStellarTransaction();
+  let calls = 0; client.server = { transactions() { calls++; throw Error('Forbidden'); } };
+  await assert.rejects(client.reconcileTransaction('../accounts'), /Invalid transaction hash/);
+  assert.equal(calls, 0);
+});

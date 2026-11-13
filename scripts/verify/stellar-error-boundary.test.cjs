@@ -194,3 +194,31 @@ test('invalid reconciliation hash is rejected without requesting Horizon', async
   await assert.rejects(client.reconcileTransaction('../accounts'), /Invalid transaction hash/);
   assert.equal(calls, 0);
 });
+
+test('installed Horizon SDK transforms raw ledger responses through an offline transport', async () => {
+  const { Horizon } = require('stellar-sdk');
+  const originalAdapter = Horizon.AxiosClient.defaults.adapter;
+  const hash = 'ab'.repeat(32);
+  let requests = 0;
+  try {
+    for (const successful of [true, false]) {
+      Horizon.AxiosClient.defaults.adapter = async config => {
+        requests++;
+        assert.equal(config.method, 'get');
+        const url = new URL(config.url);
+        assert.equal(url.origin, 'https://horizon-testnet.stellar.org');
+        assert.equal(url.pathname, `/transactions/${hash}`);
+        return { status: 200, statusText: 'OK', headers: {}, config, data: {
+          hash, ledger: 42, successful,
+          _links: { ledger: { href: 'https://horizon-testnet.stellar.org/ledgers/42' } },
+        } };
+      };
+      const client = new EnhancedStellarTransaction();
+      client.server = new Horizon.Server('https://horizon-testnet.stellar.org');
+      const result = await client.reconcileTransaction(hash);
+      assert.equal(result.status, successful ? 'confirmed' : 'failed');
+      assert.equal(result.ledger, 42);
+    }
+    assert.equal(requests, 2);
+  } finally { Horizon.AxiosClient.defaults.adapter = originalAdapter; }
+});

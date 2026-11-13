@@ -48,6 +48,7 @@ import TestDashboard from "./pages/TestDashboard";
 import MultiUserTesting from "./pages/MultiUserTesting";
 import AutoPay from "./pages/AutoPay";
 import NotFound from "./pages/NotFound";
+import Wallet from "./pages/Wallet";
 import OAuthConsent from "./pages/OAuthConsent";
 
 const queryClient = new QueryClient({
@@ -133,6 +134,8 @@ const AppContent = () => {
                       <Dashboard />
                     </AuthGuard>
                   } />
+                  <Route path="/wallet" element={<AuthGuard requireAuth={true}><Wallet /></AuthGuard>} />
+                  <Route path="/cards" element={<AuthGuard requireAuth={true}><Wallet /></AuthGuard>} />
                   <Route path="/profile" element={
                     <AuthGuard requireAuth={true}>
                       <Profile />

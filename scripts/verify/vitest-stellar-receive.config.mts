@@ -4,5 +4,5 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   plugins: [react()],
   resolve: { alias: { '@': fileURLToPath(new URL('../../src', import.meta.url)) } },
-  test: { environment: 'jsdom', include: ['src/tests/stellarReceiveBoundary.test.tsx'] },
+  test: { environment: 'jsdom', include: ['src/tests/stellarReceiveBoundary.test.tsx', 'src/tests/stellarWalletBoundary.test.tsx'] },
 });

@@ -16,6 +16,7 @@ export interface TransactionOptions {
 export interface TransactionResult {
   success: boolean;
   hash?: string;
+  reconciliationRequired?: boolean;
   error?: string;
   retryCount: number;
   executionTime: number;
@@ -39,6 +40,7 @@ export class EnhancedStellarTransaction {
     const startTime = Date.now();
     let retryCount = 0;
     const maxRetries = options.maxRetries ?? this.maxRetries;
+    let submittedHash: string | undefined;
 
     while (retryCount <= maxRetries) {
       try {
@@ -67,7 +69,9 @@ export class EnhancedStellarTransaction {
         const builtTransaction = transaction.build();
         builtTransaction.sign(sourceKeypair);
 
-        // Submit with retry logic
+        // Retain identity before crossing the network boundary. Never rebuild
+        // after submission: a lost response does not prove non-execution.
+        submittedHash = builtTransaction.hash().toString('hex');
         const result = await this.submitWithRetry(builtTransaction, retryCount);
         
         return {
@@ -97,7 +101,18 @@ export class EnhancedStellarTransaction {
           // Reporting must not replace the transaction failure result.
         }
 
-        // Check if error is retryable
+        if (submittedHash !== undefined) {
+          return {
+            success: false,
+            hash: submittedHash,
+            reconciliationRequired: true,
+            error: 'Transaction confirmation is required. Do not send again until its status is checked.',
+            retryCount,
+            executionTime: Date.now() - startTime,
+          };
+        }
+
+        // Only failures before submission can enter the preparation retry loop.
         if (!this.isRetryableError(error) || retryCount > maxRetries) {
           return {
             success: false,

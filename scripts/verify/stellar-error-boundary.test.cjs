@@ -92,3 +92,31 @@ test('telemetry failure cannot replace the transaction failure result', async ()
     assert.equal(result.retryCount, 1);
   } finally { telemetryFailure = false; }
 });
+
+for (const rejection of [Error('timeout'), Error('ECONNRESET'), null, envelope({ transaction: 'tx_bad_seq' })]) {
+  test('submission failure preserves hash and never rebuilds or resubmits', async () => {
+    let builds = 0, submissions = 0, loads = 0, signs = 0;
+    const signed = { sign() { signs++; }, hash() { return Buffer.from('ab'.repeat(32), 'hex'); } };
+    const sdk = {
+      TransactionBuilder: class {
+        addOperation() { return this; }
+        build() { builds++; return signed; }
+      },
+      Operation: { payment: value => value }, Asset: { native: () => 'native' },
+    };
+    const { EnhancedStellarTransaction: Client } = load('src/services/stellar/enhanced-transaction.ts', {
+      'stellar-sdk': sdk, '@/utils/error-tracking': { captureError() {} },
+      '@/lib/stellar/config': networkConfig, './result-code-error': helper,
+    });
+    const client = new Client();
+    client.server = {
+      async loadAccount() { loads++; return {}; }, async fetchBaseFee() { return 100; },
+      async submitTransaction() { submissions++; throw rejection; },
+    };
+    const result = await client.executeTransaction({}, { source: 'source', destination: 'destination', amount: '1', maxRetries: 3 });
+    assert.equal(result.success, false);
+    assert.equal(result.reconciliationRequired, true);
+    assert.equal(result.hash, 'ab'.repeat(32));
+    assert.equal(loads, 1); assert.equal(builds, 1); assert.equal(signs, 1); assert.equal(submissions, 1);
+  });
+}

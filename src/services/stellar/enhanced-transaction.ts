@@ -38,6 +38,21 @@ export class EnhancedStellarTransaction {
     options: TransactionOptions
   ): Promise<TransactionResult> {
     const startTime = Date.now();
+    // Snapshot caller-owned fields before awaiting network activity.
+    options = { ...options };
+    try {
+      if (options.asset) options.asset = new Asset(options.asset.getCode(), options.asset.getIssuer());
+      if (!sourceKeypair.canSign() || sourceKeypair.publicKey() !== options.source) {
+        throw new Error('Invalid source signer');
+      }
+    } catch {
+      return {
+        success: false,
+        error: 'A signing key matching the source account is required',
+        retryCount: 0,
+        executionTime: Date.now() - startTime,
+      };
+    }
     let retryCount = 0;
     const maxRetries = options.maxRetries ?? this.maxRetries;
     let submittedHash: string | undefined;

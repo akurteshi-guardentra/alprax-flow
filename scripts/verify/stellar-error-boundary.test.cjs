@@ -12,6 +12,7 @@ function load(file, imports) {
   return exports;
 }
 const helper = load('src/services/stellar/result-code-error.ts', {});
+const signer = source => ({ canSign: () => true, publicKey: () => source });
 const networkConfig = load('src/lib/stellar/config.ts', {
   'stellar-sdk': {
     Horizon: { Server: class { constructor(url) { this.url = url; } } },
@@ -72,7 +73,7 @@ for (const error of [null, undefined, 42, { message: 42 }, Object.defineProperty
     let calls = 0;
     client.maxRetries = 3;
     client.server = { async loadAccount() { calls++; throw error; } };
-    const result = await client.executeTransaction({}, { source: 'synthetic', destination: 'synthetic', amount: '1' });
+    const result = await client.executeTransaction(signer('synthetic'), { source: 'synthetic', destination: 'synthetic', amount: '1' });
     assert.equal(result.success, false);
     assert.equal(result.error, 'An unknown error occurred');
     assert.equal(result.retryCount, 1);
@@ -86,7 +87,7 @@ test('telemetry failure cannot replace the transaction failure result', async ()
   client.server = { async loadAccount() { throw Error('支付失败'); } };
   telemetryFailure = true;
   try {
-    const result = await client.executeTransaction({}, { source: 'synthetic', destination: 'synthetic', amount: '1' });
+    const result = await client.executeTransaction(signer('synthetic'), { source: 'synthetic', destination: 'synthetic', amount: '1' });
     assert.equal(result.success, false);
     assert.equal(result.error, '支付失败');
     assert.equal(result.retryCount, 1);
@@ -113,10 +114,53 @@ for (const rejection of [Error('timeout'), Error('ECONNRESET'), null, envelope({
       async loadAccount() { loads++; return {}; }, async fetchBaseFee() { return 100; },
       async submitTransaction() { submissions++; throw rejection; },
     };
-    const result = await client.executeTransaction({}, { source: 'source', destination: 'destination', amount: '1', maxRetries: 3 });
+    const result = await client.executeTransaction(signer('source'), { source: 'source', destination: 'destination', amount: '1', maxRetries: 3 });
     assert.equal(result.success, false);
     assert.equal(result.reconciliationRequired, true);
     assert.equal(result.hash, 'ab'.repeat(32));
     assert.equal(loads, 1); assert.equal(builds, 1); assert.equal(signs, 1); assert.equal(submissions, 1);
   });
 }
+
+test('installed SDK public-only and wrong-source keys are rejected before network access', async () => {
+  const { Keypair } = require('stellar-sdk');
+  const a = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 1));
+  const b = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 2));
+  for (const key of [Keypair.fromPublicKey(a.publicKey()), b, null, {}]) {
+    const client = new EnhancedStellarTransaction();
+    let requests = 0;
+    client.server = { async loadAccount() { requests++; throw Error('Network forbidden'); } };
+    const result = await client.executeTransaction(key, { source: a.publicKey(), destination: b.publicKey(), amount: '1' });
+    assert.equal(result.success, false);
+    assert.equal(result.retryCount, 0);
+    assert.equal(requests, 0);
+  }
+});
+
+test('caller mutation cannot replace source or payment details after account load starts', async () => {
+  const { Asset, Keypair } = require('stellar-sdk');
+  const asset = new Asset('USD', Keypair.fromRawEd25519Seed(Buffer.alloc(32, 3)).publicKey());
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  let payment;
+  const sdk = {
+    TransactionBuilder: class {
+      addOperation(value) { payment = value; return this; }
+      build() { return { sign() {}, hash() { return Buffer.from('cd'.repeat(32), 'hex'); } }; }
+    },
+    Operation: { payment: value => value }, Asset,
+  };
+  const { EnhancedStellarTransaction: Client } = load('src/services/stellar/enhanced-transaction.ts', {
+    'stellar-sdk': sdk, '@/utils/error-tracking': { captureError() {} }, '@/lib/stellar/config': networkConfig, './result-code-error': helper,
+  });
+  const client = new Client();
+  client.server = { async loadAccount(source) { assert.equal(source, 'source'); await waiting; return {}; }, async fetchBaseFee() { return 100; }, async submitTransaction() { return { hash: 'cd'.repeat(32) }; } };
+  const options = { source: 'source', destination: 'original', amount: '1', asset };
+  const pending = client.executeTransaction(signer('source'), options);
+  options.source = 'other'; options.destination = 'attacker'; options.amount = '999';
+  asset.code = 'OTHER';
+  release();
+  assert.equal((await pending).success, true);
+  assert.equal(payment.destination, 'original'); assert.equal(payment.amount, '1');
+  assert.equal(payment.asset.getCode(), 'USD'); assert.notEqual(payment.asset, asset);
+});

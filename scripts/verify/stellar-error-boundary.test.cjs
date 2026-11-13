@@ -12,9 +12,29 @@ function load(file, imports) {
   return exports;
 }
 const helper = load('src/services/stellar/result-code-error.ts', {});
+const networkConfig = load('src/lib/stellar/config.ts', {
+  'stellar-sdk': {
+    Horizon: { Server: class { constructor(url) { this.url = url; } } },
+    Networks: { TESTNET: 'Test SDF Network ; September 2015', PUBLIC: 'forbidden-public-network' },
+  },
+});
 let telemetryFailure = false;
 const { EnhancedStellarTransaction } = load('src/services/stellar/enhanced-transaction.ts', {
-  'stellar-sdk': {}, '@/utils/error-tracking': { captureError() { if (telemetryFailure) throw Error('Reporting failed'); } }, '@/config/environment': {}, './result-code-error': helper,
+  'stellar-sdk': {}, '@/utils/error-tracking': { captureError() { if (telemetryFailure) throw Error('Reporting failed'); } }, '@/lib/stellar/config': networkConfig, './result-code-error': helper,
+});
+test('enhanced sender uses the shared testnet server and passphrase', () => {
+  const client = new EnhancedStellarTransaction();
+  assert.equal(client.server, networkConfig.server);
+  assert.equal(client.server.url, 'https://horizon-testnet.stellar.org');
+  assert.equal(client.networkPassphrase, 'Test SDF Network ; September 2015');
+});
+test('legacy service configuration forwards the same testnet boundary', () => {
+  const service = load('src/services/stellar/config.ts', { '@/lib/stellar/config': networkConfig });
+  assert.equal(service.server, networkConfig.server);
+  assert.equal(service.network, networkConfig.networkPassphrase);
+  assert.equal(service.getBaseFee, networkConfig.getBaseFee);
+  assert.equal(service.config.isTestnet, true);
+  assert.equal(service.config.horizonUrl, 'https://horizon-testnet.stellar.org');
 });
 const envelope = codes => ({ response: { data: { extras: { result_codes: codes } } } });
 for (const [codes, expected] of [

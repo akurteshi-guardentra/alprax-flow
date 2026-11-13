@@ -3,7 +3,8 @@ import { Horizon, Networks } from 'stellar-sdk';
 
 // Protocol 23 ready configuration
 // Testnet URL remains the same, but SDK v14+ handles Protocol 23 compatibility
-export const server = new Horizon.Server('https://horizon-testnet.stellar.org');
+export const horizonUrl = 'https://horizon-testnet.stellar.org';
+export const server = new Horizon.Server(horizonUrl);
 export const networkPassphrase = Networks.TESTNET;
 
 // Dynamic fee fetching for Protocol 23 compatibility

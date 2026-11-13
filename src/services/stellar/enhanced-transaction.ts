@@ -1,6 +1,6 @@
-import { Asset, Horizon, Keypair, Networks, Operation, TransactionBuilder, Memo } from 'stellar-sdk';
+import { Asset, Horizon, Keypair, Operation, TransactionBuilder, Memo } from 'stellar-sdk';
 import { captureError } from '@/utils/error-tracking';
-import { ENV } from '@/config/environment';
+import { server, networkPassphrase } from '@/lib/stellar/config';
 import { resultCodeError, safeErrorField } from './result-code-error';
 
 export interface TransactionOptions {
@@ -28,14 +28,8 @@ export class EnhancedStellarTransaction {
   private retryDelay: number = 1000; // 1 second base delay
 
   constructor() {
-    this.server = new Horizon.Server(
-      ENV.isDevelopment 
-        ? 'https://horizon-testnet.stellar.org'
-        : 'https://horizon.stellar.org'
-    );
-    this.networkPassphrase = ENV.isDevelopment 
-      ? Networks.TESTNET 
-      : Networks.PUBLIC;
+    this.server = server;
+    this.networkPassphrase = networkPassphrase;
   }
 
   async executeTransaction(

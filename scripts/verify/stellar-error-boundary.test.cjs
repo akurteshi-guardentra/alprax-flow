@@ -154,7 +154,7 @@ test('caller mutation cannot replace source or payment details after account loa
     'stellar-sdk': sdk, '@/utils/error-tracking': { captureError() {} }, '@/lib/stellar/config': networkConfig, './result-code-error': helper,
   });
   const client = new Client();
-  client.server = { async loadAccount(source) { assert.equal(source, 'source'); await waiting; return {}; }, async fetchBaseFee() { return 100; }, async submitTransaction() { return { hash: 'cd'.repeat(32) }; } };
+  client.server = { async loadAccount(source) { assert.equal(source, 'source'); await waiting; return {}; }, async fetchBaseFee() { return 100; }, async submitTransaction() { return { hash: 'cd'.repeat(32), ledger: 42, successful: true }; } };
   const options = { source: 'source', destination: 'original', amount: '1', asset };
   const pending = client.executeTransaction(signer('source'), options);
   options.source = 'other'; options.destination = 'attacker'; options.amount = '999';
@@ -222,3 +222,36 @@ test('installed Horizon SDK transforms raw ledger responses through an offline t
     assert.equal(requests, 2);
   } finally { Horizon.AxiosClient.defaults.adapter = originalAdapter; }
 });
+
+for (const response of [null, {},
+  { hash: 'ef'.repeat(32), ledger: 42, successful: true },
+  { hash: 'ab'.repeat(32), ledger: 0, successful: true },
+  { hash: 'ab'.repeat(32), ledger: 1.5, successful: true },
+  { hash: 'ab'.repeat(32), ledger: 42, successful: false },
+  { hash: 'ab'.repeat(32), ledger: 42, successful: 'true' },
+  { hash: 'ab'.repeat(32), ledger: 42, successful: true },
+]) {
+  test('submission success requires matching hash, positive ledger and explicit success', async () => {
+    let submissions = 0, builds = 0;
+    const sdk = {
+      TransactionBuilder: class {
+        addOperation() { return this; }
+        build() { builds++; return { sign() {}, hash() { return Buffer.from('ab'.repeat(32), 'hex'); } }; }
+      },
+      Operation: { payment: value => value }, Asset: { native: () => 'native' },
+    };
+    const { EnhancedStellarTransaction: Client } = load('src/services/stellar/enhanced-transaction.ts', {
+      'stellar-sdk': sdk, '@/utils/error-tracking': { captureError() {} },
+      '@/lib/stellar/config': networkConfig, './result-code-error': helper,
+    });
+    const client = new Client();
+    client.server = { loadAccount: async () => ({}), fetchBaseFee: async () => 100,
+      submitTransaction: async () => { submissions++; return response; } };
+    const result = await client.executeTransaction(signer('source'), { source: 'source', destination: 'destination', amount: '1' });
+    const expected = response?.hash === 'ab'.repeat(32) && response?.ledger === 42 && response?.successful === true;
+    assert.equal(result.success, expected);
+    assert.equal(result.hash, 'ab'.repeat(32));
+    assert.equal(result.reconciliationRequired, expected ? undefined : true);
+    assert.equal(builds, 1); assert.equal(submissions, 1);
+  });
+}

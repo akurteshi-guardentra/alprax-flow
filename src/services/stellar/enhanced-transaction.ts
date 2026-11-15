@@ -108,6 +108,11 @@ export class EnhancedStellarTransaction {
         // after submission: a lost response does not prove non-execution.
         submittedHash = builtTransaction.hash().toString('hex');
         const result = await this.submitWithRetry(builtTransaction, retryCount);
+        // A resolved HTTP request alone does not prove our payment succeeded.
+        if (result.hash !== submittedHash || !Number.isSafeInteger(result.ledger) || result.ledger <= 0
+          || result.successful !== true) {
+          throw new Error('Unverified transaction submission response');
+        }
         
         return {
           success: true,

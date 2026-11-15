@@ -60,6 +60,22 @@ export class EnhancedStellarTransaction {
     const startTime = Date.now();
     // Snapshot caller-owned fields before awaiting network activity.
     options = { ...options };
+    // Keep the payment amount exact; never accept coercion or rounding.
+    const amount = options.amount;
+    const maxRetries = options.maxRetries ?? this.maxRetries;
+    const validAmount = typeof amount === 'string' && amount.length <= 20
+      && /^(0|[1-9]\d*)(\.\d{1,7})?$/.test(amount);
+    const [whole, fraction = ''] = validAmount ? amount.split('.') : ['0'];
+    const stroops = BigInt(whole) * 10000000n + BigInt(fraction.padEnd(7, '0'));
+    if (!validAmount || stroops <= 0n || stroops > 9223372036854775807n
+      || !Number.isInteger(maxRetries) || maxRetries < 0 || maxRetries > 3) {
+      return {
+        success: false,
+        error: 'A positive Stellar amount with at most 7 decimals and 0 to 3 retries is required',
+        retryCount: 0,
+        executionTime: Date.now() - startTime,
+      };
+    }
     try {
       if (options.asset) options.asset = new Asset(options.asset.getCode(), options.asset.getIssuer());
       if (!sourceKeypair.canSign() || sourceKeypair.publicKey() !== options.source) {
@@ -74,7 +90,6 @@ export class EnhancedStellarTransaction {
       };
     }
     let retryCount = 0;
-    const maxRetries = options.maxRetries ?? this.maxRetries;
     let submittedHash: string | undefined;
 
     while (retryCount <= maxRetries) {

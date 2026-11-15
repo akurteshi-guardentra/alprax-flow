@@ -255,3 +255,25 @@ for (const response of [null, {},
     assert.equal(builds, 1); assert.equal(submissions, 1);
   });
 }
+
+test('invalid payment amounts and unbounded retries fail before network access', async () => {
+  const amounts = [undefined, null, 1, '', '0', '0.0000000', '-1', 'NaN', 'Infinity', '1e2', ' 1', '1 ', '1abc', '01', '.1', '1.', '0.00000001', '922337203685.4775808', '9'.repeat(200)];
+  for (const options of [...amounts.map(amount => ({ amount })), ...[Infinity, NaN, -1, 4, 1.5, '3'].map(maxRetries => ({ amount: '1', maxRetries }))]) {
+    const client = new EnhancedStellarTransaction();
+    let requests = 0;
+    client.server = { async loadAccount() { requests++; throw Error('Network forbidden'); } };
+    const result = await client.executeTransaction(signer('source'), { source: 'source', destination: 'destination', ...options });
+    assert.equal(result.success, false); assert.equal(result.retryCount, 0); assert.equal(requests, 0);
+  }
+});
+test('exact minimum and maximum amounts and bounded retries reach preparation unchanged', async () => {
+  for (const amount of ['0.0000001', '1', '1.0000000', '922337203685.4775807']) {
+    for (const maxRetries of [0, 3]) {
+      const client = new EnhancedStellarTransaction();
+      let requests = 0;
+      client.server = { async loadAccount() { requests++; throw Error('Stop at offline preparation'); } };
+      const result = await client.executeTransaction(signer('source'), { source: 'source', destination: 'destination', amount, maxRetries });
+      assert.equal(requests, 1); assert.equal(result.error, 'Stop at offline preparation');
+    }
+  }
+});

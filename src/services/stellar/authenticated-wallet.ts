@@ -1,0 +1,74 @@
+import { Keypair, StrKey } from 'stellar-sdk';
+import { supabase } from '@/integrations/supabase/client';
+import { decryptStellarSecret } from '@/lib/security/encryption';
+import { captureWalletSession } from './wallet-session';
+import { createStellarAttemptJournal } from './attempt-journal';
+import { EnhancedStellarTransaction } from './enhanced-transaction';
+
+type Request = { ownerId: string; source: string; destination: string; amount: string; memo?: string };
+type Dependencies = {
+  client: typeof supabase;
+  decrypt: typeof decryptStellarSecret;
+  storage: Storage;
+  locks: LockManager;
+  /** UI generation check: invalidates on selected-wallet change or unmount. */
+  assertSelectedAccount: () => void;
+};
+
+/** Testnet composition only. The UI must keep its own generation guard when
+ * publishing results. Existing unresolved attempts are observed, never resent.
+ */
+export async function sendAuthenticatedTestnetPayment(input: Request, deps: Dependencies) {
+  const request = { ...input };
+  if (!StrKey.isValidEd25519PublicKey(request.source)
+    || !StrKey.isValidEd25519PublicKey(request.destination)) throw new Error('Invalid wallet address');
+  const scope = await captureWalletSession(deps.client.auth, request.ownerId);
+  const assertCurrentOwner = () => { scope.assertCurrentOwner(); deps.assertSelectedAccount(); };
+  const assertOwner = async () => { await scope.assertOwner(); assertCurrentOwner(); };
+  try {
+    await assertOwner();
+    const { data: wallet, error } = await deps.client.from('stellar_accounts')
+      .select('user_id, public_key, encrypted_secret').eq('user_id', request.ownerId)
+      .eq('public_key', request.source).single();
+    await assertOwner();
+    if (error || !wallet || wallet.user_id !== request.ownerId || wallet.public_key !== request.source) {
+      throw new Error('Owned wallet unavailable');
+    }
+    const journal = createStellarAttemptJournal(request.ownerId, request.source, {
+      storage: deps.storage, locks: deps.locks, assertOwner, assertCurrentOwner,
+    });
+    const sender = new EnhancedStellarTransaction(journal.reserve);
+    const existing = await journal.read();
+    assertCurrentOwner();
+    if (existing) {
+      const confirmation = await sender.reconcileTransaction(existing.hash);
+      assertCurrentOwner();
+      return { kind: 'recovery' as const, attempt: existing, confirmation };
+    }
+    if (typeof wallet.encrypted_secret !== 'string' || !wallet.encrypted_secret) throw new Error('Wallet signing unavailable');
+    let secret = await deps.decrypt(wallet.encrypted_secret, request.ownerId);
+    let signer: Keypair;
+    try {
+      assertCurrentOwner();
+      signer = Keypair.fromSecret(secret);
+      if (signer.publicKey() !== request.source) throw new Error('Wallet signing unavailable');
+    } finally { secret = ''; } // Drop reference; JavaScript cannot guarantee memory erasure.
+    const result = await sender.executeTransaction(signer, {
+      source: request.source, destination: request.destination, amount: request.amount, memo: request.memo,
+    });
+    assertCurrentOwner();
+    // A competing caller may have reserved a different hash. Recover the saved identity.
+    if (result.reconciliationRequired && !result.hash) {
+      const attempt = await journal.read();
+      assertCurrentOwner();
+      return { kind: 'recovery-required' as const, attempt };
+    }
+    return { kind: 'submission' as const, result };
+  } finally { scope.close(); }
+}
+
+/** Explicit browser dependencies; no work or key retrieval happens on import. */
+export const browserWalletDependencies = (assertSelectedAccount: () => void): Dependencies => ({
+  client: supabase, decrypt: decryptStellarSecret, storage: window.localStorage,
+  locks: navigator.locks, assertSelectedAccount,
+});

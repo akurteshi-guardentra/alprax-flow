@@ -359,3 +359,39 @@ test('wallet session rejects identity mismatch, expiry and logout during verific
   await assert.rejects(captureWalletSession(auth,'owner'),/verification failed/);assert.equal(closed,1);
  }
 });
+
+test('authenticated wallet composition binds owner/source and recovers before decryption',async()=>{
+ const sdk=require('stellar-sdk');const key=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,7));const destination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,8)).publicKey();
+ for(const mode of ['send','existing','wrong-owner','wrong-key','switch']){
+  let decrypted=0,sent=0,closed=0;const store=new Map(),filters=[];
+  const scope={assertOwner:async()=>{},assertCurrentOwner(){if(mode==='switch'&&decrypted)throw Error('Account changed');},close(){closed++;}};
+  const {sendAuthenticatedTestnetPayment}=load('src/services/stellar/authenticated-wallet.ts',{
+   'stellar-sdk':sdk,'@/integrations/supabase/client':{supabase:{}},'@/lib/security/encryption':{decryptStellarSecret(){}},
+   './wallet-session':{captureWalletSession:async(auth,owner)=>{assert.equal(owner,'owner');return scope;}},
+   './attempt-journal':{createStellarAttemptJournal},
+   './enhanced-transaction':{EnhancedStellarTransaction:class{constructor(checkpoint){this.checkpoint=checkpoint;}async reconcileTransaction(hash){return{hash,status:'unresolved'};}async executeTransaction(signer,options){assert.equal(signer.publicKey(),key.publicKey());const check=await this.checkpoint({hash:'ab'.repeat(32),source:options.source,destination:options.destination,amount:options.amount,network:'Test SDF Network ; September 2015'});check();sent++;return{success:true,hash:'ab'.repeat(32)};}}},
+  });
+  const builder={select(){return this;},eq(k,v){filters.push([k,v]);return this;},async single(){return{error:null,data:{user_id:mode==='wrong-owner'?'other':'owner',public_key:key.publicKey(),encrypted_secret:'synthetic-ciphertext'}};}};
+  const storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},locks={request:async(k,o,fn)=>fn()};
+  if(mode==='existing')await createStellarAttemptJournal('owner',key.publicKey(),{storage,locks,assertOwner:async()=>{},assertCurrentOwner:()=>{}}).reserve({hash:'aa'.repeat(32),source:key.publicKey(),destination,amount:'1',network:'Test SDF Network ; September 2015'});
+  const deps={client:{auth:{},from(name){assert.equal(name,'stellar_accounts');return builder;}},storage,locks,assertSelectedAccount(){},decrypt:async(cipher,owner)=>{decrypted++;assert.equal(owner,'owner');return mode==='wrong-key'?sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,9)).secret():key.secret();}};
+  const pending=sendAuthenticatedTestnetPayment({ownerId:'owner',source:key.publicKey(),destination,amount:'1'},deps);
+  if(['wrong-owner','wrong-key','switch'].includes(mode)){await assert.rejects(pending);assert.equal(sent,0);}else{const result=await pending;assert.equal(result.kind,mode==='existing'?'recovery':'submission');assert.equal(sent,mode==='existing'?0:1);}
+  if(mode==='existing'||mode==='wrong-owner')assert.equal(decrypted,0);
+  assert.deepEqual(filters,[['user_id','owner'],['public_key',key.publicKey()]]);assert.equal(closed,1);
+ }
+});
+
+test('full wallet session/journal/sender composition signs with installed SDK offline',async()=>{
+ const sdk=require('stellar-sdk'),key=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,10)),destination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,11)).publicKey();
+ let stored=null,submits=0,closed=0;
+ const session={user:{id:'owner'},access_token:'synthetic',refresh_token:'synthetic-refresh',expires_at:Math.floor(Date.now()/1000)+300};
+ const auth={onAuthStateChange:()=>({data:{subscription:{unsubscribe(){closed++;}}}}),getSession:async()=>({data:{session},error:null}),getUser:async()=>({data:{user:{id:'owner'}},error:null})};
+ const server={loadAccount:async source=>new sdk.Account(source,'100'),fetchBaseFee:async()=>100,submitTransaction:async tx=>{submits++;assert.ok(stored);assert.equal(tx.source,key.publicKey());assert.equal(tx.operations[0].destination,destination);assert.equal(tx.operations[0].amount,'1.0000001');assert.equal(tx.signatures.length,1);assert.ok(key.verify(tx.hash(),tx.signatures[0].signature()));return{hash:tx.hash().toString('hex'),ledger:42,successful:true};}};
+ const config={server,networkPassphrase:sdk.Networks.TESTNET};
+ const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':config,'./result-code-error':helper});
+ const {sendAuthenticatedTestnetPayment}=load('src/services/stellar/authenticated-wallet.ts',{'stellar-sdk':sdk,'@/integrations/supabase/client':{supabase:{}},'@/lib/security/encryption':{decryptStellarSecret(){}},'./wallet-session':{captureWalletSession},'./attempt-journal':{createStellarAttemptJournal},'./enhanced-transaction':{EnhancedStellarTransaction:Client}});
+ const query={select(){return this;},eq(){return this;},single:async()=>({data:{user_id:'owner',public_key:key.publicKey(),encrypted_secret:'synthetic'},error:null})};
+ const result=await sendAuthenticatedTestnetPayment({ownerId:'owner',source:key.publicKey(),destination,amount:'1.0000001'}, {client:{auth,from:()=>query},decrypt:async()=>key.secret(),storage:{getItem:()=>stored,setItem:(k,v)=>{stored=v;}},locks:{request:async(k,o,fn)=>fn()},assertSelectedAccount(){}});
+ assert.equal(result.kind,'submission');assert.equal(result.result.success,true);assert.equal(submits,1);assert.equal(closed,1);assert.equal(JSON.parse(stored).hash,result.result.hash);
+});

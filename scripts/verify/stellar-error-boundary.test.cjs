@@ -338,3 +338,24 @@ test('existing attempt A prevents candidate B without returning B as recovery id
  const result=await client.executeTransaction(signer(source),{source,destination,amount:'1'});
  assert.equal(result.reconciliationRequired,true);assert.equal(result.hash,undefined);assert.equal((await journal.read()).hash,'aa'.repeat(32));assert.equal(signs,0);assert.equal(submits,0);
 });
+
+const {captureWalletSession}=load('src/services/stellar/wallet-session.ts',{});
+test('wallet session verifies identity and invalidates synchronously on logout/refresh/close',async()=>{
+ for(const mode of ['logout','refresh','close']){
+  let event,closed=0,verifiedToken;
+  const session={user:{id:'owner'},access_token:'synthetic-token',refresh_token:'synthetic-refresh',expires_at:Math.floor(Date.now()/1000)+300};
+  const auth={onAuthStateChange:cb=>{event=cb;return{data:{subscription:{unsubscribe(){closed++;}}}};},getSession:async()=>({data:{session},error:null}),getUser:async token=>{verifiedToken=token;return{data:{user:{id:'owner'}},error:null};}};
+  const scope=await captureWalletSession(auth,'owner');assert.equal(verifiedToken,'synthetic-token');scope.assertCurrentOwner();await scope.assertOwner();
+  if(mode==='close')scope.close();else event(mode==='logout'?'SIGNED_OUT':'TOKEN_REFRESHED',mode==='logout'?null:{...session,access_token:'new-token'});
+  assert.throws(scope.assertCurrentOwner,/changed/);await assert.rejects(scope.assertOwner(),/changed/);
+  if(mode!=='close')scope.close();assert.equal(closed,1);
+ }
+});
+test('wallet session rejects identity mismatch, expiry and logout during verification',async()=>{
+ for(const mode of ['identity','expiry','race']){
+  let event,closed=0;
+  const session={user:{id:'owner'},access_token:'synthetic-token',refresh_token:'synthetic-refresh',expires_at:mode==='expiry'?1:Math.floor(Date.now()/1000)+300};
+  const auth={onAuthStateChange:cb=>{event=cb;return{data:{subscription:{unsubscribe(){closed++;}}}};},getSession:async()=>({data:{session},error:null}),getUser:async()=>{if(mode==='race')event('SIGNED_OUT',null);return{data:{user:{id:mode==='identity'?'other':'owner'}},error:null};}};
+  await assert.rejects(captureWalletSession(auth,'owner'),/verification failed/);assert.equal(closed,1);
+ }
+});

@@ -15,6 +15,34 @@ type Dependencies = {
   assertSelectedAccount: () => void;
 };
 
+/** Read-only recovery: never retrieves ciphertext, decrypts, signs or submits. */
+export async function readAuthenticatedTestnetRecovery(
+  ownerId: string, source: string, deps: Omit<Dependencies, 'decrypt'>,
+) {
+  if (!StrKey.isValidEd25519PublicKey(source)) throw new Error('Invalid wallet address');
+  const scope = await captureWalletSession(deps.client.auth, ownerId);
+  const assertCurrentOwner = () => { scope.assertCurrentOwner(); deps.assertSelectedAccount(); };
+  const assertOwner = async () => { await scope.assertOwner(); assertCurrentOwner(); };
+  try {
+    await assertOwner();
+    const { data: wallet, error } = await deps.client.from('stellar_accounts')
+      .select('user_id, public_key').eq('user_id', ownerId).eq('public_key', source).single();
+    await assertOwner();
+    if (error || !wallet || wallet.user_id !== ownerId || wallet.public_key !== source) {
+      throw new Error('Owned wallet unavailable');
+    }
+    const journal = createStellarAttemptJournal(ownerId, source, {
+      storage: deps.storage, locks: deps.locks, assertOwner, assertCurrentOwner,
+    });
+    const attempt = await journal.read();
+    assertCurrentOwner();
+    if (!attempt) return null;
+    const confirmation = await new EnhancedStellarTransaction().reconcileTransaction(attempt.hash);
+    assertCurrentOwner();
+    return { attempt, confirmation };
+  } finally { scope.close(); }
+}
+
 /** Testnet composition only. The UI must keep its own generation guard when
  * publishing results. Existing unresolved attempts are observed, never resent.
  */

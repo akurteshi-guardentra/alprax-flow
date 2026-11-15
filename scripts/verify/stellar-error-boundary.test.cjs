@@ -395,3 +395,20 @@ test('full wallet session/journal/sender composition signs with installed SDK of
  const result=await sendAuthenticatedTestnetPayment({ownerId:'owner',source:key.publicKey(),destination,amount:'1.0000001'}, {client:{auth,from:()=>query},decrypt:async()=>key.secret(),storage:{getItem:()=>stored,setItem:(k,v)=>{stored=v;}},locks:{request:async(k,o,fn)=>fn()},assertSelectedAccount(){}});
  assert.equal(result.kind,'submission');assert.equal(result.result.success,true);assert.equal(submits,1);assert.equal(closed,1);assert.equal(JSON.parse(stored).hash,result.result.hash);
 });
+
+test('read-only recovery uses saved hash and public columns, rejects stale results',async()=>{
+ const sdk=require('stellar-sdk'),source=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,12)).publicKey();
+ for(const mode of ['empty','pending','switch','wrong-owner']){
+  let closed=0,reads=0,stale=false;const filters=[];
+  const {readAuthenticatedTestnetRecovery}=load('src/services/stellar/authenticated-wallet.ts',{
+   'stellar-sdk':sdk,'@/integrations/supabase/client':{supabase:{}},'@/lib/security/encryption':{decryptStellarSecret(){assert.fail('No decrypt');}},
+   './wallet-session':{captureWalletSession:async()=>({assertOwner:async()=>{},assertCurrentOwner(){if(stale)throw Error('Changed');},close(){closed++;}})},
+   './attempt-journal':{createStellarAttemptJournal:()=>({read:async()=>mode==='empty'?null:{hash:'aa'.repeat(32),source}})},
+   './enhanced-transaction':{EnhancedStellarTransaction:class{async reconcileTransaction(hash){reads++;assert.equal(hash,'aa'.repeat(32));if(mode==='switch')stale=true;return{hash,status:'unresolved'};}executeTransaction(){assert.fail('No submission');}}},
+  });
+  const query={select(columns){assert.equal(columns,'user_id, public_key');return this;},eq(k,v){filters.push([k,v]);return this;},single:async()=>({error:null,data:{user_id:mode==='wrong-owner'?'other':'owner',public_key:source}})};
+  const pending=readAuthenticatedTestnetRecovery('owner',source,{client:{auth:{},from:()=>query},storage:{},locks:{},assertSelectedAccount(){}});
+  if(mode==='switch'||mode==='wrong-owner')await assert.rejects(pending);else{const result=await pending;assert.equal(result===null,mode==='empty');}
+  assert.equal(reads,mode==='empty'||mode==='wrong-owner'?0:1);assert.equal(closed,1);assert.deepEqual(filters,[['user_id','owner'],['public_key',source]]);
+ }
+});

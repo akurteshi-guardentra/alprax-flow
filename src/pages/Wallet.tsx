@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { StrKey } from 'stellar-sdk';
 import { useStellarAccount } from '@/hooks/useStellarAccount';
+import { StellarRecoveryStatus } from '@/components/transaction/StellarRecoveryStatus';
 
 export default function Wallet() {
   const { publicKey, accountData, isLoading, balanceUnavailable, refreshBalance } = useStellarAccount();
@@ -33,6 +34,7 @@ export default function Wallet() {
               <button type="button" disabled className="min-h-11 rounded-lg bg-slate-800 px-5 text-slate-400">Send unavailable</button>
               <p className="mt-2 text-sm text-slate-300">Sending is being validated. No transfer can be submitted here yet.</p>
             </section>
+            <StellarRecoveryStatus source={publicKey} />
           </>
         )}
       </div>

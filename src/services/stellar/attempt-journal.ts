@@ -1,0 +1,60 @@
+/** Browser-local recovery aid. Not server authorization or cross-device exclusion. */
+export interface StellarAttempt {
+  hash: string;
+  source: string;
+  destination: string;
+  amount: string;
+  network: string;
+}
+
+type JournalDependencies = {
+  storage: Pick<Storage, 'getItem' | 'setItem'>;
+  locks: Pick<LockManager, 'request'>;
+  /** Must reject a changed/logout session; authenticated ownership is caller-bound. */
+  assertOwner: () => Promise<void>;
+  assertCurrentOwner: () => void;
+};
+
+/** One unresolved attempt per owner/source. No expiry or automatic clearing:
+ * missing ledger evidence must never authorize a replacement payment.
+ */
+export function createStellarAttemptJournal(ownerId: string, source: string, deps: JournalDependencies) {
+  if (!ownerId || !/^G[A-Z2-7]{55}$/.test(source)) throw new Error('Invalid attempt scope');
+  const key = `alprax:stellar:testnet:attempt:${encodeURIComponent(ownerId)}:${source}`;
+  const parse = (raw: string): StellarAttempt => {
+    const record = JSON.parse(raw);
+    if (record?.version !== 1 || record.ownerId !== ownerId || record.source !== source
+      || typeof record.hash !== 'string' || !/^[a-f0-9]{64}$/.test(record.hash)
+      || typeof record.destination !== 'string' || !/^G[A-Z2-7]{55}$/.test(record.destination)
+      || typeof record.amount !== 'string' || !/^(0|[1-9]\d*)(\.\d{1,7})?$/.test(record.amount)
+      || record.network !== 'Test SDF Network ; September 2015') throw new Error('Attempt recovery unavailable');
+    return { hash: record.hash, source, destination: record.destination, amount: record.amount, network: record.network };
+  };
+  return {
+    async read(): Promise<StellarAttempt | null> {
+      await deps.assertOwner();
+      const raw = deps.storage.getItem(key);
+      const attempt = raw === null ? null : parse(raw);
+      await deps.assertOwner();
+      return attempt;
+    },
+    async reserve(attempt: StellarAttempt): Promise<() => void> {
+      // Snapshot all allowlisted fields before the first await; no keys or XDR.
+      const record = { version: 1, ownerId, hash: attempt.hash, source: attempt.source,
+        destination: attempt.destination, amount: attempt.amount, network: attempt.network };
+      const raw = JSON.stringify(record);
+      parse(raw);
+      await deps.assertOwner();
+      if (!deps.locks?.request) throw new Error('Safe payment coordination unavailable');
+      await deps.locks.request(key, { mode: 'exclusive' }, async () => {
+        await deps.assertOwner();
+        // Even the same hash cannot be resubmitted by another caller.
+        if (deps.storage.getItem(key) !== null) throw new Error('Existing payment requires reconciliation');
+        deps.storage.setItem(key, raw);
+        if (deps.storage.getItem(key) !== raw) throw new Error('Attempt persistence unavailable');
+        await deps.assertOwner();
+      });
+      return deps.assertCurrentOwner;
+    },
+  };
+}

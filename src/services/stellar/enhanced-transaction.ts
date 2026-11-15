@@ -2,6 +2,7 @@ import { Asset, Horizon, Keypair, Operation, TransactionBuilder, Memo } from 'st
 import { captureError } from '@/utils/error-tracking';
 import { server, networkPassphrase } from '@/lib/stellar/config';
 import { resultCodeError, safeErrorField } from './result-code-error';
+import type { StellarAttempt } from './attempt-journal';
 
 export interface TransactionOptions {
   source: string;
@@ -28,7 +29,7 @@ export class EnhancedStellarTransaction {
   private maxRetries: number = 3;
   private retryDelay: number = 1000; // 1 second base delay
 
-  constructor() {
+  constructor(private checkpoint?: (attempt: StellarAttempt) => Promise<() => void>) {
     this.server = server;
     this.networkPassphrase = networkPassphrase;
   }
@@ -90,7 +91,9 @@ export class EnhancedStellarTransaction {
       };
     }
     let retryCount = 0;
+    if (!this.checkpoint) return { success: false, error: 'Payment recovery is unavailable', retryCount: 0, executionTime: Date.now() - startTime };
     let submittedHash: string | undefined;
+    let checkpointStarted = false;
 
     while (retryCount <= maxRetries) {
       try {
@@ -117,11 +120,17 @@ export class EnhancedStellarTransaction {
 
         // Build and sign
         const builtTransaction = transaction.build();
-        builtTransaction.sign(sourceKeypair);
 
         // Retain identity before crossing the network boundary. Never rebuild
         // after submission: a lost response does not prove non-execution.
-        submittedHash = builtTransaction.hash().toString('hex');
+        const candidateHash = builtTransaction.hash().toString('hex');
+        checkpointStarted = true;
+        const assertCurrentOwner = await this.checkpoint({ hash: candidateHash, source: options.source, destination: options.destination,
+          amount: options.amount, network: this.networkPassphrase });
+        submittedHash = candidateHash;
+        assertCurrentOwner();
+        builtTransaction.sign(sourceKeypair);
+        assertCurrentOwner();
         const result = await this.submitWithRetry(builtTransaction, retryCount);
         // A resolved HTTP request alone does not prove our payment succeeded.
         if (result.hash !== submittedHash || !Number.isSafeInteger(result.ledger) || result.ledger <= 0
@@ -156,7 +165,7 @@ export class EnhancedStellarTransaction {
           // Reporting must not replace the transaction failure result.
         }
 
-        if (submittedHash !== undefined) {
+        if (checkpointStarted) {
           return {
             success: false,
             hash: submittedHash,

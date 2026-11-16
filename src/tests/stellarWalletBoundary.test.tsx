@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 const mocks = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
 vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => mocks.state }));
 vi.mock('@/components/transaction/StellarRecoveryStatus', () => ({ StellarRecoveryStatus: () => null }));
+vi.mock('@/components/transaction/StellarPaymentReview', () => ({ StellarPaymentReview: () => null }));
 vi.mock('stellar-sdk', () => ({ StrKey: { isValidEd25519PublicKey: (key: string) => key === 'address-a' } }));
 import Wallet from '@/pages/Wallet';
 afterEach(cleanup);

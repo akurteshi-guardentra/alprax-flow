@@ -33,3 +33,35 @@ it.each(['edit', 'owner'])('discards quote after %s changes', async mode => {
   await act(async () => { finish({ maxFeeStroops: '100', maxFeeXlm: '0.0000100' }); });
   expect(screen.queryByLabelText('Payment summary')).toBeNull();
 });
+
+it('clears a completed review when only the selected wallet changes', async () => {
+  mocks.quote.mockResolvedValue({ maxFeeStroops: '100', maxFeeXlm: '0.0000100' });
+  const view = render(<StellarPaymentReview source="source" />); fill();
+  await act(async () => { fireEvent.click(screen.getByRole('button')); });
+  expect(screen.getByLabelText('Payment summary')).toBeTruthy();
+  view.rerender(<StellarPaymentReview source="other" />);
+  expect(screen.queryByLabelText('Payment summary')).toBeNull();
+  expect((screen.getByLabelText('Recipient address') as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText('Amount in test XLM') as HTMLInputElement).value).toBe('');
+  view.rerender(<StellarPaymentReview source="source" />);
+  expect(screen.queryByLabelText('Payment summary')).toBeNull();
+});
+
+it.each(['resolve', 'reject'])('old quote %s cannot replace a newer review', async outcome => {
+  let resolveOld!: (value: unknown) => void;
+  let rejectOld!: (reason: Error) => void;
+  mocks.quote.mockReturnValueOnce(new Promise((resolve, reject) => { resolveOld = resolve; rejectOld = reject; }))
+    .mockResolvedValueOnce({ maxFeeStroops: '200', maxFeeXlm: '0.0000200' });
+  render(<StellarPaymentReview source="source" />); fill('1');
+  fireEvent.click(screen.getByRole('button'));
+  fill('2');
+  await act(async () => { fireEvent.click(screen.getByRole('button')); });
+  expect(mocks.quote).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('Maximum total: 2.0000200 XLM')).toBeTruthy();
+  await act(async () => {
+    if (outcome === 'resolve') resolveOld({ maxFeeStroops: '100', maxFeeXlm: '0.0000100' });
+    else rejectOld(new Error('private transport details'));
+  });
+  expect(screen.getByText('Maximum total: 2.0000200 XLM')).toBeTruthy();
+  expect(screen.queryByRole('status')).toBeNull();
+});

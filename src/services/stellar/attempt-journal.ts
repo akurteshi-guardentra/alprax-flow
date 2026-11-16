@@ -26,8 +26,11 @@ export function createStellarAttemptJournal(ownerId: string, source: string, dep
     if (record?.version !== 1 || record.ownerId !== ownerId || record.source !== source
       || typeof record.hash !== 'string' || !/^[a-f0-9]{64}$/.test(record.hash)
       || typeof record.destination !== 'string' || !/^G[A-Z2-7]{55}$/.test(record.destination)
-      || typeof record.amount !== 'string' || !/^(0|[1-9]\d*)(\.\d{1,7})?$/.test(record.amount)
+      || typeof record.amount !== 'string' || record.amount.length > 20 || !/^(0|[1-9]\d*)(\.\d{1,7})?$/.test(record.amount)
       || record.network !== 'Test SDF Network ; September 2015') throw new Error('Attempt recovery unavailable');
+    const [whole, fraction = ''] = record.amount.split('.');
+    const stroops = BigInt(whole) * 10000000n + BigInt(fraction.padEnd(7, '0'));
+    if (stroops <= 0n || stroops > 9223372036854775807n) throw new Error('Attempt recovery unavailable');
     return { hash: record.hash, source, destination: record.destination, amount: record.amount, network: record.network };
   };
   return {

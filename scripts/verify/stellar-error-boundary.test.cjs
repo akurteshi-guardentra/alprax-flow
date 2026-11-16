@@ -442,3 +442,21 @@ test('single-operation fee quote formats XLM exactly and rejects invalid values'
   client.server={fetchBaseFee:async()=>fee};await assert.rejects(client.getFeeQuote(),/unavailable/);
  }
 });
+
+test('recovery journal rejects invalid amounts on read and reserve without writes',async()=>{
+ const source='G'+'A'.repeat(55);
+ const base={version:1,ownerId:'owner',hash:'ab'.repeat(32),source,destination:'G'+'B'.repeat(55),network:'Test SDF Network ; September 2015'};
+ for(const amount of ['0','0.0000000','-1','1e2','01','1.00000001','922337203685.4775808','9'.repeat(200)]) {
+  let writes=0;
+  const journal=createStellarAttemptJournal('owner',source,{storage:{getItem:()=>JSON.stringify({...base,amount}),setItem(){writes++;}},locks:{request:async(k,o,fn)=>fn()},assertOwner:async()=>{},assertCurrentOwner:()=>{}});
+  await assert.rejects(journal.read(),/recovery unavailable/);
+  await assert.rejects(journal.reserve({...base,amount}),/recovery unavailable/);
+  assert.equal(writes,0);
+ }
+ for(const amount of ['0.0000001','922337203685.4775807']) {
+  let raw=null;
+  const journal=createStellarAttemptJournal('owner',source,{storage:{getItem:()=>raw,setItem(k,v){raw=v;}},locks:{request:async(k,o,fn)=>fn()},assertOwner:async()=>{},assertCurrentOwner:()=>{}});
+  await journal.reserve({...base,amount});
+  assert.equal((await journal.read()).amount,amount);
+ }
+});

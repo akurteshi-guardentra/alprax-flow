@@ -460,3 +460,31 @@ test('recovery journal rejects invalid amounts on read and reserve without write
   assert.equal((await journal.read()).amount,amount);
  }
 });
+
+const {createReviewedPayment}=load('src/services/stellar/reviewed-payment.ts',{});
+test('review handoff snapshots only displayed request fields and consumes before await',async()=>{
+ const input={ownerId:'owner',source:'source',destination:'recipient',amount:'1',maxFeeStroops:'100',memo:'reviewed',secret:'excluded'};
+ let calls=0,received,guard;let finish;
+ const assertCurrent=()=>{};
+ const review=createReviewedPayment(input,assertCurrent,async(request,assertion)=>{calls++;received=request;guard=assertion;return new Promise(r=>{finish=r;});});
+ input.destination='changed';input.amount='999';input.maxFeeStroops='999';input.memo='changed';
+ assert.equal(Object.isFrozen(review.request),true);
+ assert.equal(review.request.destination,'recipient');assert.equal(review.request.amount,'1');
+ assert.equal(review.request.maxFeeStroops,'100');assert.equal(review.request.memo,'reviewed');
+ assert.equal('secret' in review.request,false);
+ const first=review.confirm();await assert.rejects(review.confirm(),/already used/);
+ assert.equal(calls,1);assert.equal(received,review.request);assert.equal(guard,assertCurrent);
+ finish('result');assert.equal(await first,'result');
+});
+test('invalidated review cannot reach submit and cannot be reused',async()=>{
+ let calls=0;
+ const review=createReviewedPayment({ownerId:'owner',source:'source',destination:'recipient',amount:'1',maxFeeStroops:'100'},()=>{throw Error('Review changed');},async()=>{calls++;});
+ await assert.rejects(review.confirm(),/Review changed/);
+ await assert.rejects(review.confirm(),/already used/);assert.equal(calls,0);
+});
+test('ambiguous submit rejection never reuses review',async()=>{
+ let calls=0;
+ const review=createReviewedPayment({ownerId:'owner',source:'source',destination:'recipient',amount:'1',maxFeeStroops:'100'},()=>{},async()=>{calls++;throw Error('Timeout');});
+ await assert.rejects(review.confirm(),/Timeout/);
+ await assert.rejects(review.confirm(),/already used/);assert.equal(calls,1);
+});

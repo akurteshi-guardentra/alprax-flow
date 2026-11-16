@@ -2,17 +2,21 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StrKey } from 'stellar-sdk';
 import { useAuth } from '@/contexts/AuthContext';
 import { EnhancedStellarTransaction } from '@/services/stellar/enhanced-transaction';
+import { createReviewedPayment } from '@/services/stellar/reviewed-payment';
 
-/** Review-only until end-to-end send acceptance. No signing dependency. */
-export function StellarPaymentReview({ source }: { source: string }) {
+type SubmitPayment = Parameters<typeof createReviewedPayment<unknown>>[2];
+/** Production Wallet supplies no adapter until end-to-end acceptance. */
+export function StellarPaymentReview({ source, submitPayment }: { source: string; submitPayment?: SubmitPayment }) {
   const { user, loading } = useAuth();
   const owner = loading ? null : user?.id;
-  const scope = useMemo(() => ({ owner, source }), [owner, source]);
+  const scope = useMemo(() => ({ owner, source, submitPayment }), [owner, source, submitPayment]);
   const active = useRef<typeof scope | null>(null);
   const generation = useRef(0);
   const inFlight = useRef<number | null>(null);
   const [draft, setDraft] = useState({ scope, destination: '', amount: '' });
-  const [review, setReview] = useState<{ scope: typeof scope; destination: string; amount: string; fee: string; total: string } | null>(null);
+  const [review, setReview] = useState<{ scope: typeof scope; handoff: ReturnType<typeof createReviewedPayment<unknown>>; version: number; fee: string; total: string } | null>(null);
+  const [usedReview, setUsedReview] = useState<typeof review>(null);
+  const consumedReview = useRef<typeof review>(null);
   const [notice, setNotice] = useState<{ scope: typeof scope; text: string } | null>(null);
   useLayoutEffect(() => { generation.current++; active.current = scope; return () => { active.current = null; }; }, [scope]);
   const visible = draft.scope === scope ? draft : { scope, destination: '', amount: '' };
@@ -34,12 +38,29 @@ export function StellarPaymentReview({ source }: { source: string }) {
       const fee = await new EnhancedStellarTransaction().getFeeQuote();
       if (active.current !== scope || generation.current !== version) return;
       const total = stroops + BigInt(fee.maxFeeStroops);
-      setReview({ scope, destination: visible.destination, amount: visible.amount, fee: fee.maxFeeXlm,
+      const assertCurrentReview = () => {
+        if (active.current !== scope || generation.current !== version) throw new Error('Payment review changed');
+      };
+      const handoff = createReviewedPayment({ ownerId: owner, source, destination: visible.destination,
+        amount: visible.amount, maxFeeStroops: fee.maxFeeStroops }, assertCurrentReview,
+      submitPayment ?? (async () => { throw new Error('Submission unavailable'); }));
+      setReview({ scope, handoff, version, fee: fee.maxFeeXlm,
         total: `${total / 10000000n}.${String(total % 10000000n).padStart(7, '0')}` });
       setNotice(null);
     } catch {
       if (active.current === scope && generation.current === version) setNotice({ scope, text: 'Check the recipient and amount, or try again if the fee is unavailable.' });
     } finally { if (inFlight.current === version) inFlight.current = null; }
+  };
+  const confirm = async () => {
+    if (!submitPayment || !review || review.scope !== scope || consumedReview.current === review) return;
+    const selected = review;
+    consumedReview.current = selected;
+    setUsedReview(selected);
+    setNotice({ scope, text: 'Processing test payment. Do not retry.' });
+    try { await selected.handoff.confirm(); } catch { /* Recovery determines outcome, not this UI callback. */ }
+    if (active.current === scope && generation.current === selected.version) {
+      setNotice({ scope, text: 'Check payment status before starting another payment.' });
+    }
   };
   if (!owner) return null;
   return <section aria-label="Review test payment" className="space-y-3 rounded-2xl border border-slate-700 p-4">
@@ -49,9 +70,10 @@ export function StellarPaymentReview({ source }: { source: string }) {
     <button type="button" disabled={notice?.scope === scope && notice.text === 'Checking testnet fee…'} onClick={() => void prepare()} className="min-h-11 rounded border px-4">Review fee and total</button>
     {notice?.scope === scope && <p role="status">{notice.text}</p>}
     {review?.scope === scope && <div aria-label="Payment summary" className="space-y-2 break-all">
-      <p>Recipient: {review.destination}</p><p>Amount: {review.amount} XLM</p>
+      <p>Recipient: {review.handoff.request.destination}</p><p>Amount: {review.handoff.request.amount} XLM</p>
       <p>Maximum network fee: {review.fee} XLM</p><p>Maximum total: {review.total} XLM</p>
-      <p>Stellar testnet only. This preview does not send a payment.</p>
+      {submitPayment ? <button type="button" disabled={usedReview === review} onClick={() => void confirm()} className="min-h-11 rounded border px-4">Confirm test payment</button>
+        : <p>Stellar testnet only. This preview does not send a payment.</p>}
     </div>}
   </section>;
 }

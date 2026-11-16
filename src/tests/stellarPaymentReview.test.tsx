@@ -65,3 +65,36 @@ it.each(['resolve', 'reject'])('old quote %s cannot replace a newer review', asy
   expect(screen.getByText('Maximum total: 2.0000200 XLM')).toBeTruthy();
   expect(screen.queryByRole('status')).toBeNull();
 });
+
+it('confirms exactly the displayed review once and directs ambiguous results to recovery', async () => {
+  mocks.quote.mockResolvedValue({ maxFeeStroops: '100', maxFeeXlm: '0.0000100' });
+  const submit = vi.fn().mockRejectedValue(new Error('private timeout'));
+  render(<StellarPaymentReview source="source" submitPayment={submit} />); fill('2');
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Review fee and total' })); });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm test payment' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm test payment' }));
+  });
+  expect(submit).toHaveBeenCalledTimes(1);
+  expect(submit.mock.calls[0][0]).toMatchObject({ ownerId: 'a', source: 'source', destination: 'recipient', amount: '2', maxFeeStroops: '100' });
+  expect(Object.isFrozen(submit.mock.calls[0][0])).toBe(true);
+  expect(screen.getByRole('status').textContent).toContain('Check payment status');
+  expect(screen.queryByText('private timeout')).toBeNull();
+});
+
+it.each(['edit', 'wallet', 'unmount'])('invalidates the adapter guard on %s and suppresses late results', async mode => {
+  mocks.quote.mockResolvedValue({ maxFeeStroops: '100', maxFeeXlm: '0.0000100' });
+  let finish!: () => void;
+  const submit = vi.fn().mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+  const view = render(<StellarPaymentReview source="source" submitPayment={submit} />); fill('1');
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Review fee and total' })); });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm test payment' }));
+  const guard = submit.mock.calls[0][1];
+  expect(() => guard()).not.toThrow();
+  if (mode === 'edit') fill('3');
+  else if (mode === 'wallet') view.rerender(<StellarPaymentReview source="other" submitPayment={submit} />);
+  else view.unmount();
+  expect(() => guard()).toThrow('Payment review changed');
+  await act(async () => { finish(); });
+  expect(screen.queryByText('Check payment status before starting another payment.')).toBeNull();
+});

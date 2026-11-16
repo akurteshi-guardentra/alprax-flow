@@ -5,7 +5,7 @@ import { captureWalletSession } from './wallet-session';
 import { createStellarAttemptJournal } from './attempt-journal';
 import { EnhancedStellarTransaction } from './enhanced-transaction';
 
-type Request = { ownerId: string; source: string; destination: string; amount: string; memo?: string };
+type Request = { ownerId: string; source: string; destination: string; amount: string; maxFeeStroops: string; memo?: string };
 type Dependencies = {
   client: typeof supabase;
   decrypt: typeof decryptStellarSecret;
@@ -83,6 +83,7 @@ export async function sendAuthenticatedTestnetPayment(input: Request, deps: Depe
     } finally { secret = ''; } // Drop reference; JavaScript cannot guarantee memory erasure.
     const result = await sender.executeTransaction(signer, {
       source: request.source, destination: request.destination, amount: request.amount, memo: request.memo,
+      maxFeeStroops: request.maxFeeStroops,
     });
     assertCurrentOwner();
     // A competing caller may have reserved a different hash. Recover the saved identity.

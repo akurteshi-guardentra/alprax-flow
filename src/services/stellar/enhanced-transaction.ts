@@ -8,6 +8,8 @@ export interface TransactionOptions {
   source: string;
   destination: string;
   amount: string;
+  /** Explicitly approved maximum fee for this single-operation transaction. */
+  maxFeeStroops: string;
   memo?: string;
   asset?: Asset;
   timeout?: number;
@@ -32,6 +34,14 @@ export class EnhancedStellarTransaction {
   constructor(private checkpoint?: (attempt: StellarAttempt) => Promise<() => void>) {
     this.server = server;
     this.networkPassphrase = networkPassphrase;
+  }
+
+  /** Quote for this sender's single operation; submission rechecks the ceiling. */
+  async getFeeQuote(): Promise<{ maxFeeStroops: string; maxFeeXlm: string }> {
+    const fee = await this.server.fetchBaseFee();
+    if (!Number.isSafeInteger(fee) || fee <= 0 || fee > 4294967295) throw new Error('Transaction fee unavailable');
+    const stroops = BigInt(fee);
+    return { maxFeeStroops: String(fee), maxFeeXlm: `${stroops / 10000000n}.${String(stroops % 10000000n).padStart(7, '0')}` };
   }
 
   /** Read-only observation; unresolved results never authorize another send. */
@@ -64,6 +74,11 @@ export class EnhancedStellarTransaction {
     // Keep the payment amount exact; never accept coercion or rounding.
     const amount = options.amount;
     const maxRetries = options.maxRetries ?? this.maxRetries;
+    const feeLimit = options.maxFeeStroops;
+    if (typeof feeLimit !== 'string' || !/^[1-9]\d{0,9}$/.test(feeLimit)
+      || BigInt(feeLimit) > 4294967295n) {
+      return { success: false, error: 'An approved transaction fee limit is required', retryCount: 0, executionTime: Date.now() - startTime };
+    }
     const validAmount = typeof amount === 'string' && amount.length <= 20
       && /^(0|[1-9]\d*)(\.\d{1,7})?$/.test(amount);
     const [whole, fraction = ''] = validAmount ? amount.split('.') : ['0'];
@@ -102,6 +117,9 @@ export class EnhancedStellarTransaction {
         
         // Build transaction
         const baseFee = await this.server.fetchBaseFee();
+        if (!Number.isSafeInteger(baseFee) || baseFee <= 0 || BigInt(baseFee) > BigInt(feeLimit)) {
+          throw new Error('Transaction fee changed or is unavailable. Review the fee before sending.');
+        }
         const transaction = new TransactionBuilder(sourceAccount, {
           fee: baseFee.toString(),
           networkPassphrase: this.networkPassphrase,

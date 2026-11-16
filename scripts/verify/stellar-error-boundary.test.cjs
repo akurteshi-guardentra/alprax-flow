@@ -73,7 +73,7 @@ for (const error of [null, undefined, 42, { message: 42 }, Object.defineProperty
     let calls = 0;
     client.maxRetries = 3; client.checkpoint = async () => () => {};
     client.server = { async loadAccount() { calls++; throw error; } };
-    const result = await client.executeTransaction(signer('synthetic'), { source: 'synthetic', destination: 'synthetic', amount: '1' });
+    const result = await client.executeTransaction(signer('synthetic'), { source: 'synthetic', destination: 'synthetic', maxFeeStroops: '100', amount: '1' });
     assert.equal(result.success, false);
     assert.equal(result.error, 'An unknown error occurred');
     assert.equal(result.retryCount, 1);
@@ -87,7 +87,7 @@ test('telemetry failure cannot replace the transaction failure result', async ()
   client.server = { async loadAccount() { throw Error('支付失败'); } };
   telemetryFailure = true;
   try {
-    const result = await client.executeTransaction(signer('synthetic'), { source: 'synthetic', destination: 'synthetic', amount: '1' });
+    const result = await client.executeTransaction(signer('synthetic'), { source: 'synthetic', destination: 'synthetic', maxFeeStroops: '100', amount: '1' });
     assert.equal(result.success, false);
     assert.equal(result.error, '支付失败');
     assert.equal(result.retryCount, 1);
@@ -114,7 +114,7 @@ for (const rejection of [Error('timeout'), Error('ECONNRESET'), null, envelope({
       async loadAccount() { loads++; return {}; }, async fetchBaseFee() { return 100; },
       async submitTransaction() { submissions++; throw rejection; },
     };
-    const result = await client.executeTransaction(signer('source'), { source: 'source', destination: 'destination', amount: '1', maxRetries: 3 });
+    const result = await client.executeTransaction(signer('source'), { source: 'source', destination: 'destination', maxFeeStroops: '100', amount: '1', maxRetries: 3 });
     assert.equal(result.success, false);
     assert.equal(result.reconciliationRequired, true);
     assert.equal(result.hash, 'ab'.repeat(32));
@@ -130,7 +130,7 @@ test('installed SDK public-only and wrong-source keys are rejected before networ
     const client = new EnhancedStellarTransaction(async () => () => {});
     let requests = 0;
     client.server = { async loadAccount() { requests++; throw Error('Network forbidden'); } };
-    const result = await client.executeTransaction(key, { source: a.publicKey(), destination: b.publicKey(), amount: '1' });
+    const result = await client.executeTransaction(key, { source: a.publicKey(), destination: b.publicKey(), maxFeeStroops: '100', amount: '1' });
     assert.equal(result.success, false);
     assert.equal(result.retryCount, 0);
     assert.equal(requests, 0);
@@ -155,7 +155,7 @@ test('caller mutation cannot replace source or payment details after account loa
   });
   const client = new Client(async () => () => {});
   client.server = { async loadAccount(source) { assert.equal(source, 'source'); await waiting; return {}; }, async fetchBaseFee() { return 100; }, async submitTransaction() { return { hash: 'cd'.repeat(32), ledger: 42, successful: true }; } };
-  const options = { source: 'source', destination: 'original', amount: '1', asset };
+  const options = { source: 'source', destination: 'original', maxFeeStroops: '100', amount: '1', asset };
   const pending = client.executeTransaction(signer('source'), options);
   options.source = 'other'; options.destination = 'attacker'; options.amount = '999';
   asset.code = 'OTHER';
@@ -247,7 +247,7 @@ for (const response of [null, {},
     const client = new Client(async () => () => {});
     client.server = { loadAccount: async () => ({}), fetchBaseFee: async () => 100,
       submitTransaction: async () => { submissions++; return response; } };
-    const result = await client.executeTransaction(signer('source'), { source: 'source', destination: 'destination', amount: '1' });
+    const result = await client.executeTransaction(signer('source'), { source: 'source', destination: 'destination', maxFeeStroops: '100', amount: '1' });
     const expected = response?.hash === 'ab'.repeat(32) && response?.ledger === 42 && response?.successful === true;
     assert.equal(result.success, expected);
     assert.equal(result.hash, 'ab'.repeat(32));
@@ -258,7 +258,7 @@ for (const response of [null, {},
 
 test('invalid payment amounts and unbounded retries fail before network access', async () => {
   const amounts = [undefined, null, 1, '', '0', '0.0000000', '-1', 'NaN', 'Infinity', '1e2', ' 1', '1 ', '1abc', '01', '.1', '1.', '0.00000001', '922337203685.4775808', '9'.repeat(200)];
-  for (const options of [...amounts.map(amount => ({ amount })), ...[Infinity, NaN, -1, 4, 1.5, '3'].map(maxRetries => ({ amount: '1', maxRetries }))]) {
+  for (const options of [...amounts.map(amount => ({ amount, maxFeeStroops: '100' })), ...[Infinity, NaN, -1, 4, 1.5, '3'].map(maxRetries => ({ maxFeeStroops: '100', amount: '1', maxRetries }))]) {
     const client = new EnhancedStellarTransaction(async () => () => {});
     let requests = 0;
     client.server = { async loadAccount() { requests++; throw Error('Network forbidden'); } };
@@ -272,7 +272,7 @@ test('exact minimum and maximum amounts and bounded retries reach preparation un
       const client = new EnhancedStellarTransaction(async () => () => {});
       let requests = 0;
       client.server = { async loadAccount() { requests++; throw Error('Stop at offline preparation'); } };
-      const result = await client.executeTransaction(signer('source'), { source: 'source', destination: 'destination', amount, maxRetries });
+      const result = await client.executeTransaction(signer('source'), { source: 'source', destination: 'destination', amount, maxFeeStroops: '100', maxRetries });
       assert.equal(requests, 1); assert.equal(result.error, 'Stop at offline preparation');
     }
   }
@@ -281,7 +281,7 @@ test('exact minimum and maximum amounts and bounded retries reach preparation un
 test('missing recovery checkpoint denies execution before network access', async () => {
  const client=new EnhancedStellarTransaction();let calls=0;
  client.server={loadAccount:async()=>{calls++;throw Error('Forbidden');}};
- const result=await client.executeTransaction(signer('source'),{source:'source',destination:'destination',amount:'1'});
+ const result=await client.executeTransaction(signer('source'),{source:'source',destination:'destination',maxFeeStroops: '100', amount:'1'});
  assert.equal(result.success,false);assert.equal(result.error,'Payment recovery is unavailable');assert.equal(calls,0);
 });
 test('checkpoint must finish before signing or submission and failure keeps recovery hold',async()=>{
@@ -291,7 +291,7 @@ test('checkpoint must finish before signing or submission and failure keeps reco
  const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':networkConfig,'./result-code-error':helper});
  const client=new Client(async record=>{assert.equal(record.hash,'ab'.repeat(32));await wait;throw Error('Storage unavailable');});
  client.server={loadAccount:async()=>({}),fetchBaseFee:async()=>100,submitTransaction:async()=>{submitted++;}};
- const pending=client.executeTransaction(signer('source'),{source:'source',destination:'destination',amount:'1'});
+ const pending=client.executeTransaction(signer('source'),{source:'source',destination:'destination',maxFeeStroops: '100', amount:'1'});
  await new Promise(resolve=>setImmediate(resolve));assert.equal(signed,0);assert.equal(submitted,0);release();
  const result=await pending;assert.equal(result.reconciliationRequired,true);assert.equal(result.hash,undefined);assert.equal(signed,0);assert.equal(submitted,0);
 });
@@ -301,7 +301,7 @@ test('journal persists public identity across instances and excludes competing c
  const storage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
  const locks={request(key,options,fn){const next=tail.then(fn);tail=next.catch(()=>{});return next;}};
  const deps={storage,locks,assertCurrentOwner:()=>{},assertOwner:async()=>{}};
- const source='G'+'A'.repeat(55),record={hash:'ab'.repeat(32),source,destination:'G'+'B'.repeat(55),amount:'1',network:'Test SDF Network ; September 2015',secret:'must not persist'};
+ const source='G'+'A'.repeat(55),record={hash:'ab'.repeat(32),source,destination:'G'+'B'.repeat(55),maxFeeStroops: '100', amount:'1',network:'Test SDF Network ; September 2015',secret:'must not persist'};
  const a=createStellarAttemptJournal('owner',source,deps),b=createStellarAttemptJournal('owner',source,deps);
  const results=await Promise.allSettled([a.reserve(record),b.reserve(record)]);
  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
@@ -309,7 +309,7 @@ test('journal persists public identity across instances and excludes competing c
  await assert.rejects(b.reserve(record),/reconciliation/);
 });
 test('journal fails closed for storage corruption, unavailable locks and changed owner',async()=>{
- const source='G'+'A'.repeat(55),record={hash:'ab'.repeat(32),source,destination:'G'+'B'.repeat(55),amount:'1',network:'Test SDF Network ; September 2015'};
+ const source='G'+'A'.repeat(55),record={hash:'ab'.repeat(32),source,destination:'G'+'B'.repeat(55),maxFeeStroops: '100', amount:'1',network:'Test SDF Network ; September 2015'};
  const locks={request:async(k,o,fn)=>fn()};
  await assert.rejects(createStellarAttemptJournal('owner',source,{locks,storage:{getItem:()=>'{bad',setItem(){}},assertCurrentOwner:()=>{},assertOwner:async()=>{}}).read());
  await assert.rejects(createStellarAttemptJournal('owner',source,{locks:undefined,storage:{getItem:()=>null,setItem(){}},assertCurrentOwner:()=>{},assertOwner:async()=>{}}).reserve(record),/coordination/);
@@ -324,18 +324,18 @@ test('owner invalidation at checkpoint handoff prevents signing and submission',
  const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':networkConfig,'./result-code-error':helper});
  const client=new Client(async()=>()=>{throw Error('Owner changed');});
  client.server={loadAccount:async()=>({}),fetchBaseFee:async()=>100,submitTransaction:async()=>{submitted++;}};
- const result=await client.executeTransaction(signer('source'),{source:'source',destination:'destination',amount:'1'});
+ const result=await client.executeTransaction(signer('source'),{source:'source',destination:'destination',maxFeeStroops: '100', amount:'1'});
  assert.equal(result.reconciliationRequired,true);assert.equal(result.hash,'ab'.repeat(32));assert.equal(signed,0);assert.equal(submitted,0);
 });
 
 test('existing attempt A prevents candidate B without returning B as recovery identity',async()=>{
  const source='G'+'A'.repeat(55),destination='G'+'B'.repeat(55);let stored=null,signs=0,submits=0;
  const journal=createStellarAttemptJournal('owner',source,{storage:{getItem:()=>stored,setItem:(k,v)=>{stored=v;}},locks:{request:async(k,o,fn)=>fn()},assertOwner:async()=>{},assertCurrentOwner:()=>{}});
- await journal.reserve({hash:'aa'.repeat(32),source,destination,amount:'1',network:'Test SDF Network ; September 2015'});
+ await journal.reserve({hash:'aa'.repeat(32),source,destination,maxFeeStroops: '100', amount:'1',network:'Test SDF Network ; September 2015'});
  const sdk={TransactionBuilder:class{addOperation(){return this;}build(){return{hash:()=>Buffer.from('bb'.repeat(32),'hex'),sign(){signs++;}};}},Operation:{payment:v=>v},Asset:{native:()=> 'native'}};
  const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':networkConfig,'./result-code-error':helper});
  const client=new Client(journal.reserve);client.server={loadAccount:async()=>({}),fetchBaseFee:async()=>100,submitTransaction:async()=>{submits++;}};
- const result=await client.executeTransaction(signer(source),{source,destination,amount:'1'});
+ const result=await client.executeTransaction(signer(source),{source,destination,maxFeeStroops: '100', amount:'1'});
  assert.equal(result.reconciliationRequired,true);assert.equal(result.hash,undefined);assert.equal((await journal.read()).hash,'aa'.repeat(32));assert.equal(signs,0);assert.equal(submits,0);
 });
 
@@ -369,13 +369,13 @@ test('authenticated wallet composition binds owner/source and recovers before de
    'stellar-sdk':sdk,'@/integrations/supabase/client':{supabase:{}},'@/lib/security/encryption':{decryptStellarSecret(){}},
    './wallet-session':{captureWalletSession:async(auth,owner)=>{assert.equal(owner,'owner');return scope;}},
    './attempt-journal':{createStellarAttemptJournal},
-   './enhanced-transaction':{EnhancedStellarTransaction:class{constructor(checkpoint){this.checkpoint=checkpoint;}async reconcileTransaction(hash){return{hash,status:'unresolved'};}async executeTransaction(signer,options){assert.equal(signer.publicKey(),key.publicKey());const check=await this.checkpoint({hash:'ab'.repeat(32),source:options.source,destination:options.destination,amount:options.amount,network:'Test SDF Network ; September 2015'});check();sent++;return{success:true,hash:'ab'.repeat(32)};}}},
+   './enhanced-transaction':{EnhancedStellarTransaction:class{constructor(checkpoint){this.checkpoint=checkpoint;}async reconcileTransaction(hash){return{hash,status:'unresolved'};}async executeTransaction(signer,options){assert.equal(signer.publicKey(),key.publicKey());const check=await this.checkpoint({hash:'ab'.repeat(32),source:options.source,destination:options.destination,maxFeeStroops: '100', amount:options.amount,network:'Test SDF Network ; September 2015'});check();sent++;return{success:true,hash:'ab'.repeat(32)};}}},
   });
   const builder={select(){return this;},eq(k,v){filters.push([k,v]);return this;},async single(){return{error:null,data:{user_id:mode==='wrong-owner'?'other':'owner',public_key:key.publicKey(),encrypted_secret:'synthetic-ciphertext'}};}};
   const storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},locks={request:async(k,o,fn)=>fn()};
-  if(mode==='existing')await createStellarAttemptJournal('owner',key.publicKey(),{storage,locks,assertOwner:async()=>{},assertCurrentOwner:()=>{}}).reserve({hash:'aa'.repeat(32),source:key.publicKey(),destination,amount:'1',network:'Test SDF Network ; September 2015'});
+  if(mode==='existing')await createStellarAttemptJournal('owner',key.publicKey(),{storage,locks,assertOwner:async()=>{},assertCurrentOwner:()=>{}}).reserve({hash:'aa'.repeat(32),source:key.publicKey(),destination,maxFeeStroops: '100', amount:'1',network:'Test SDF Network ; September 2015'});
   const deps={client:{auth:{},from(name){assert.equal(name,'stellar_accounts');return builder;}},storage,locks,assertSelectedAccount(){},decrypt:async(cipher,owner)=>{decrypted++;assert.equal(owner,'owner');return mode==='wrong-key'?sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,9)).secret():key.secret();}};
-  const pending=sendAuthenticatedTestnetPayment({ownerId:'owner',source:key.publicKey(),destination,amount:'1'},deps);
+  const pending=sendAuthenticatedTestnetPayment({ownerId:'owner',source:key.publicKey(),destination,maxFeeStroops: '100', amount:'1'},deps);
   if(['wrong-owner','wrong-key','switch'].includes(mode)){await assert.rejects(pending);assert.equal(sent,0);}else{const result=await pending;assert.equal(result.kind,mode==='existing'?'recovery':'submission');assert.equal(sent,mode==='existing'?0:1);}
   if(mode==='existing'||mode==='wrong-owner')assert.equal(decrypted,0);
   assert.deepEqual(filters,[['user_id','owner'],['public_key',key.publicKey()]]);assert.equal(closed,1);
@@ -392,7 +392,7 @@ test('full wallet session/journal/sender composition signs with installed SDK of
  const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':config,'./result-code-error':helper});
  const {sendAuthenticatedTestnetPayment}=load('src/services/stellar/authenticated-wallet.ts',{'stellar-sdk':sdk,'@/integrations/supabase/client':{supabase:{}},'@/lib/security/encryption':{decryptStellarSecret(){}},'./wallet-session':{captureWalletSession},'./attempt-journal':{createStellarAttemptJournal},'./enhanced-transaction':{EnhancedStellarTransaction:Client}});
  const query={select(){return this;},eq(){return this;},single:async()=>({data:{user_id:'owner',public_key:key.publicKey(),encrypted_secret:'synthetic'},error:null})};
- const result=await sendAuthenticatedTestnetPayment({ownerId:'owner',source:key.publicKey(),destination,amount:'1.0000001'}, {client:{auth,from:()=>query},decrypt:async()=>key.secret(),storage:{getItem:()=>stored,setItem:(k,v)=>{stored=v;}},locks:{request:async(k,o,fn)=>fn()},assertSelectedAccount(){}});
+ const result=await sendAuthenticatedTestnetPayment({ownerId:'owner',source:key.publicKey(),destination,maxFeeStroops: '100', amount:'1.0000001'}, {client:{auth,from:()=>query},decrypt:async()=>key.secret(),storage:{getItem:()=>stored,setItem:(k,v)=>{stored=v;}},locks:{request:async(k,o,fn)=>fn()},assertSelectedAccount(){}});
  assert.equal(result.kind,'submission');assert.equal(result.result.success,true);assert.equal(submits,1);assert.equal(closed,1);assert.equal(JSON.parse(stored).hash,result.result.hash);
 });
 
@@ -410,5 +410,35 @@ test('read-only recovery uses saved hash and public columns, rejects stale resul
   const pending=readAuthenticatedTestnetRecovery('owner',source,{client:{auth:{},from:()=>query},storage:{},locks:{},assertSelectedAccount(){}});
   if(mode==='switch'||mode==='wrong-owner')await assert.rejects(pending);else{const result=await pending;assert.equal(result===null,mode==='empty');}
   assert.equal(reads,mode==='empty'||mode==='wrong-owner'?0:1);assert.equal(closed,1);assert.deepEqual(filters,[['user_id','owner'],['public_key',source]]);
+ }
+});
+
+test('missing or malformed fee approval rejects before account access',async()=>{
+ for(const maxFeeStroops of [undefined,null,100,'0','-1','1.5','1e2','0100','4294967296','9'.repeat(100)]){
+  const client=new EnhancedStellarTransaction(async()=>()=>{});let requests=0;
+  client.server={loadAccount:async()=>{requests++;throw Error('Forbidden');}};
+  const result=await client.executeTransaction(signer('source'),{source:'source',destination:'destination',amount:'1',maxFeeStroops});
+  assert.equal(result.success,false);assert.equal(requests,0);assert.equal(result.retryCount,0);
+ }
+});
+test('fee drift and malformed Horizon fees cannot checkpoint, sign or submit',async()=>{
+ const sdk=require('stellar-sdk'),key=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,13));
+ for(const fee of [101,NaN,Infinity,-1,0,1.5,'100',100]){
+  let checkpoints=0,submits=0;
+  const server={loadAccount:async()=>new sdk.Account(key.publicKey(),'10'),fetchBaseFee:async()=>fee,submitTransaction:async tx=>{submits++;assert.equal(tx.fee,'100');return{hash:tx.hash().toString('hex'),ledger:42,successful:true};}};
+  const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':{server,networkPassphrase:sdk.Networks.TESTNET},'./result-code-error':helper});
+  const client=new Client(async()=>{checkpoints++;return()=>{};});
+  const result=await client.executeTransaction(key,{source:key.publicKey(),destination:key.publicKey(),amount:'1',maxFeeStroops:'100'});
+  assert.equal(result.success,fee===100);assert.equal(checkpoints,fee===100?1:0);assert.equal(submits,fee===100?1:0);
+ }
+});
+
+test('single-operation fee quote formats XLM exactly and rejects invalid values',async()=>{
+ const client=new EnhancedStellarTransaction();
+ for(const [fee,xlm] of [[100,'0.0000100'],[1,'0.0000001'],[4294967295,'429.4967295']]){
+  client.server={fetchBaseFee:async()=>fee};const quote=await client.getFeeQuote();assert.equal(quote.maxFeeStroops,String(fee));assert.equal(quote.maxFeeXlm,xlm);
+ }
+ for(const fee of [0,-1,1.1,Infinity,NaN,'100',4294967296]){
+  client.server={fetchBaseFee:async()=>fee};await assert.rejects(client.getFeeQuote(),/unavailable/);
  }
 });

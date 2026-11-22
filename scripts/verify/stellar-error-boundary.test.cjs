@@ -523,3 +523,27 @@ test('ambiguous submit rejection never reuses review',async()=>{
  await assert.rejects(review.confirm(),/Timeout/);
  await assert.rejects(review.confirm(),/already used/);assert.equal(calls,1);
 });
+
+test('review guard reaches real authenticated sender across decrypt and checkpoint waits',async()=>{
+ const sdk=require('stellar-sdk'),key=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,20));
+ const destination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,21)).publicKey();
+ for(const phase of ['unchanged','decrypt','checkpoint']) {
+  let stale=false,stored=null,submits=0,closed=0,decrypts=0;
+  const assertReview=()=>{if(stale)throw Error('Review changed');};
+  const session={user:{id:'owner'},access_token:'synthetic',refresh_token:'synthetic-refresh',expires_at:Math.floor(Date.now()/1000)+300};
+  const auth={onAuthStateChange:()=>({data:{subscription:{unsubscribe(){closed++;}}}}),getSession:async()=>({data:{session},error:null}),getUser:async()=>({data:{user:{id:'owner'}},error:null})};
+  const server={loadAccount:async source=>new sdk.Account(source,'100'),fetchBaseFee:async()=>100,submitTransaction:async tx=>{submits++;assert.equal(tx.operations[0].destination,destination);assert.equal(tx.operations[0].amount,'1.0000001');assert.equal(tx.fee,'100');assert.ok(key.verify(tx.hash(),tx.signatures[0].signature()));return{hash:tx.hash().toString('hex'),ledger:42,successful:true};}};
+  const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':{server,networkPassphrase:sdk.Networks.TESTNET},'./result-code-error':helper});
+  const {sendAuthenticatedTestnetPayment}=load('src/services/stellar/authenticated-wallet.ts',{'stellar-sdk':sdk,'@/integrations/supabase/client':{supabase:{}},'@/lib/security/encryption':{decryptStellarSecret(){}},'./wallet-session':{captureWalletSession},'./attempt-journal':{createStellarAttemptJournal},'./enhanced-transaction':{EnhancedStellarTransaction:Client}});
+  const query={select(){return this;},eq(){return this;},single:async()=>({data:{user_id:'owner',public_key:key.publicKey(),encrypted_secret:'synthetic'},error:null})};
+  const input={ownerId:'owner',source:key.publicKey(),destination,amount:'1.0000001',maxFeeStroops:'100'};
+  const review=createReviewedPayment(input,assertReview,(request,guard)=>sendAuthenticatedTestnetPayment(request,{
+   client:{auth,from:()=>query},decrypt:async()=>{decrypts++;if(phase==='decrypt')stale=true;return key.secret();},
+   storage:{getItem:()=>stored,setItem(k,v){stored=v;}},locks:{request:async(k,o,fn)=>{await fn();if(phase==='checkpoint')stale=true;}},assertSelectedAccount:guard,
+  }));
+  input.destination=key.publicKey();input.amount='9';input.maxFeeStroops='999';
+  if(phase==='unchanged'){const result=await review.confirm();assert.equal(result.result.success,true);assert.equal(submits,1);assert.equal(JSON.parse(stored).destination,destination);}
+  else {await assert.rejects(review.confirm(),/Review changed/);assert.equal(submits,0);assert.equal(stored!==null,phase==='checkpoint');}
+  await assert.rejects(review.confirm(),/already used/);assert.equal(decrypts,1);assert.equal(closed,1);
+ }
+});

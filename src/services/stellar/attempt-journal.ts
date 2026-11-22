@@ -57,7 +57,12 @@ export function createStellarAttemptJournal(ownerId: string, source: string, dep
         if (deps.storage.getItem(key) !== raw) throw new Error('Attempt persistence unavailable');
         await deps.assertOwner();
       });
-      return deps.assertCurrentOwner;
+      return () => {
+        deps.assertCurrentOwner();
+        // Recheck at each signing/submission boundary, after asynchronous owner
+        // checks have finished. A removed or replaced reservation is not safe.
+        if (deps.storage.getItem(key) !== raw) throw new Error('Attempt persistence unavailable');
+      };
     },
   };
 }

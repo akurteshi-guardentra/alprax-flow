@@ -296,6 +296,41 @@ test('checkpoint must finish before signing or submission and failure keeps reco
  const result=await pending;assert.equal(result.reconciliationRequired,true);assert.equal(result.hash,undefined);assert.equal(signed,0);assert.equal(submitted,0);
 });
 const {createStellarAttemptJournal}=load('src/services/stellar/attempt-journal.ts',{});
+test('reserved attempt guard rejects removed, replaced or unreadable persistence',async()=>{
+ const source='G'+'A'.repeat(55),record={hash:'ab'.repeat(32),source,destination:'G'+'B'.repeat(55),amount:'1',network:'Test SDF Network ; September 2015'};
+ for(const mode of ['removed','replaced','unreadable','owner']) {
+  let raw=null,changed=false,ownerChecks=0;
+  const journal=createStellarAttemptJournal('owner',source,{
+   storage:{getItem(){if(changed&&mode==='unreadable')throw Error('Storage denied');return raw;},setItem(k,v){raw=v;}},
+   locks:{request:async(k,o,fn)=>fn()},assertOwner:async()=>{},
+   assertCurrentOwner(){ownerChecks++;if(changed&&mode==='owner')throw Error('Owner changed');},
+  });
+  const guard=await journal.reserve(record);guard();assert.equal(ownerChecks,1);
+  changed=true;
+  if(mode==='removed')raw=null;
+  if(mode==='replaced')raw=JSON.stringify({...JSON.parse(raw),hash:'cd'.repeat(32)});
+  assert.throws(guard,/persistence unavailable|Storage denied|Owner changed/);
+  assert.equal(ownerChecks,2);
+ }
+});
+test('reservation loss at signing boundaries prevents submission without retry',async()=>{
+ for(const phase of ['before-sign','after-sign']) {
+  const source='G'+'A'.repeat(55),destination='G'+'B'.repeat(55);
+  let raw=null,signs=0,submits=0,loads=0;
+  const journal=createStellarAttemptJournal('owner',source,{
+   storage:{getItem:()=>raw,setItem(k,v){raw=v;}},locks:{request:async(k,o,fn)=>fn()},
+   assertOwner:async()=>{},assertCurrentOwner:()=>{},
+  });
+  const sdk={TransactionBuilder:class{addOperation(){return this;}build(){return{hash:()=>Buffer.from('ab'.repeat(32),'hex'),sign(){signs++;if(phase==='after-sign')raw=null;}};}},Operation:{payment:v=>v},Asset:{native:()=> 'native'}};
+  const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':networkConfig,'./result-code-error':helper});
+  const client=new Client(async attempt=>{const guard=await journal.reserve(attempt);if(phase==='before-sign')raw=null;return guard;});
+  client.server={loadAccount:async()=>{loads++;return{};},fetchBaseFee:async()=>100,submitTransaction:async()=>{submits++;}};
+  const result=await client.executeTransaction(signer(source),{source,destination,amount:'1',maxFeeStroops:'100'});
+  assert.equal(result.success,false);assert.equal(result.reconciliationRequired,true);
+  assert.equal(result.hash,'ab'.repeat(32));assert.equal(submits,0);assert.equal(loads,1);
+  assert.equal(signs,phase==='after-sign'?1:0);
+ }
+});
 test('journal persists public identity across instances and excludes competing callers',async()=>{
  const store=new Map();let tail=Promise.resolve();
  const storage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};

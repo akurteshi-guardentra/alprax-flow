@@ -296,6 +296,32 @@ test('checkpoint must finish before signing or submission and failure keeps reco
  const result=await pending;assert.equal(result.reconciliationRequired,true);assert.equal(result.hash,undefined);assert.equal(signed,0);assert.equal(submitted,0);
 });
 const {createStellarAttemptJournal}=load('src/services/stellar/attempt-journal.ts',{});
+test('recovery reads reject concurrent changes across the final owner check',async()=>{
+ const source='G'+'A'.repeat(55);
+ const saved=JSON.stringify({version:1,ownerId:'owner',hash:'ab'.repeat(32),source,destination:'G'+'B'.repeat(55),amount:'1',network:'Test SDF Network ; September 2015'});
+ for(const mode of ['unchanged','empty','removed','replaced','appeared','unreadable','owner']) {
+  let raw=mode==='empty'||mode==='appeared'?null:saved,checks=0,changed=false,writes=0;
+  let release;const gate=new Promise(resolve=>{release=resolve;});
+  let entered;const checking=new Promise(resolve=>{entered=resolve;});
+  const journal=createStellarAttemptJournal('owner',source,{
+   storage:{getItem(){if(changed&&mode==='unreadable')throw Error('Storage denied');return raw;},setItem(){writes++;}},
+   locks:{request(){throw Error('Read must not acquire a write lock');}},
+   assertOwner:async()=>{if(++checks===2){entered();await gate;}},
+   assertCurrentOwner(){if(changed&&mode==='owner')throw Error('Owner changed');},
+  });
+  const pending=journal.read();
+  await checking;assert.equal(checks,2);
+  changed=true;
+  if(mode==='removed')raw=null;
+  if(mode==='replaced')raw=JSON.stringify({...JSON.parse(saved),hash:'cd'.repeat(32)});
+  if(mode==='appeared')raw=saved;
+  release();
+  if(mode==='unchanged')assert.equal((await pending).hash,'ab'.repeat(32));
+  else if(mode==='empty')assert.equal(await pending,null);
+  else await assert.rejects(pending,/recovery changed|Storage denied|Owner changed/);
+  assert.equal(writes,0);
+ }
+});
 test('reserved attempt guard rejects removed, replaced or unreadable persistence',async()=>{
  const source='G'+'A'.repeat(55),record={hash:'ab'.repeat(32),source,destination:'G'+'B'.repeat(55),amount:'1',network:'Test SDF Network ; September 2015'};
  for(const mode of ['removed','replaced','unreadable','owner']) {

@@ -39,6 +39,10 @@ export function createStellarAttemptJournal(ownerId: string, source: string, dep
       const raw = deps.storage.getItem(key);
       const attempt = raw === null ? null : parse(raw);
       await deps.assertOwner();
+      deps.assertCurrentOwner();
+      // Another tab may reserve or replace a record during the owner check.
+      // Never publish a stale identity (or a stale empty result).
+      if (deps.storage.getItem(key) !== raw) throw new Error('Attempt recovery changed');
       return attempt;
     },
     async reserve(attempt: StellarAttempt): Promise<() => void> {

@@ -486,6 +486,35 @@ test('full wallet session/journal/sender composition signs with installed SDK of
  assert.equal(result.kind,'submission');assert.equal(result.result.success,true);assert.equal(submits,1);assert.equal(closed,1);assert.equal(JSON.parse(stored).hash,result.result.hash);
 });
 
+test('both authenticated recovery paths reject saved payment changes during ledger lookup',async()=>{
+ const sdk=require('stellar-sdk'),source=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,24)).publicKey(),destination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,25)).publicKey();
+ for(const entry of ['read','send'])for(const mode of ['unchanged','removed','hash','destination','amount','network','corrupt','unreadable','owner']){
+  let raw=JSON.stringify({version:1,ownerId:'owner',hash:'ab'.repeat(32),source,destination,amount:'1',network:sdk.Networks.TESTNET}),closed=0,changed=false,writes=0,decrypts=0,submits=0;
+  let release,entered;const gate=new Promise(resolve=>{release=resolve;}),looking=new Promise(resolve=>{entered=resolve;});
+  const assertCurrentOwner=()=>{if(changed&&mode==='owner')throw Error('Owner changed');};
+  const wallet=load('src/services/stellar/authenticated-wallet.ts',{
+   'stellar-sdk':sdk,'@/integrations/supabase/client':{supabase:{}},'@/lib/security/encryption':{decryptStellarSecret(){decrypts++;assert.fail('No decrypt');}},
+   './wallet-session':{captureWalletSession:async()=>({assertOwner:async()=>assertCurrentOwner(),assertCurrentOwner,close(){closed++;}})},
+   './attempt-journal':{createStellarAttemptJournal},
+   './enhanced-transaction':{EnhancedStellarTransaction:class{async reconcileTransaction(hash,attempt){assert.equal(hash,attempt.hash);entered();await gate;return{hash,status:'confirmed',ledger:42};}executeTransaction(){submits++;assert.fail('No submit');}}},
+  });
+  const query={select(){return this;},eq(){return this;},single:async()=>({data:{user_id:'owner',public_key:source},error:null})};
+  const deps={client:{auth:{},from:()=>query},storage:{getItem(){if(changed&&mode==='unreadable')throw Error('Storage denied');return raw;},setItem(){writes++;}},locks:{},assertSelectedAccount(){},decrypt(){decrypts++;assert.fail('No decrypt');}};
+  const pending=entry==='read'?wallet.readAuthenticatedTestnetRecovery('owner',source,deps):wallet.sendAuthenticatedTestnetPayment({ownerId:'owner',source,destination,amount:'1',maxFeeStroops:'100'},deps);
+  await looking;changed=true;
+  if(mode==='removed')raw=null;
+  if(mode==='hash')raw=JSON.stringify({...JSON.parse(raw),hash:'cd'.repeat(32)});
+  if(mode==='destination')raw=JSON.stringify({...JSON.parse(raw),destination:source});
+  if(mode==='amount')raw=JSON.stringify({...JSON.parse(raw),amount:'2'});
+  if(mode==='network')raw=JSON.stringify({...JSON.parse(raw),network:sdk.Networks.PUBLIC});
+  if(mode==='corrupt')raw='invalid';
+  release();
+  if(mode==='unchanged')assert.equal((await pending).confirmation.status,'confirmed');
+  else await assert.rejects(pending);
+  assert.equal(closed,1);assert.equal(writes,0);assert.equal(decrypts,0);assert.equal(submits,0);
+ }
+});
+
 test('read-only recovery uses saved hash and public columns, rejects stale results',async()=>{
  const sdk=require('stellar-sdk'),source=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,12)).publicKey();
  for(const mode of ['empty','pending','switch','wrong-owner']){

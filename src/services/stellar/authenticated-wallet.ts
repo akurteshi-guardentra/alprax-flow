@@ -2,7 +2,7 @@ import { Keypair, StrKey } from 'stellar-sdk';
 import { supabase } from '@/integrations/supabase/client';
 import { decryptStellarSecret } from '@/lib/security/encryption';
 import { captureWalletSession } from './wallet-session';
-import { createStellarAttemptJournal } from './attempt-journal';
+import { createStellarAttemptJournal, type StellarAttempt } from './attempt-journal';
 import { EnhancedStellarTransaction } from './enhanced-transaction';
 
 type Request = { ownerId: string; source: string; destination: string; amount: string; maxFeeStroops: string; memo?: string };
@@ -14,6 +14,24 @@ type Dependencies = {
   /** UI generation check: invalidates on selected-wallet change or unmount. */
   assertSelectedAccount: () => void;
 };
+
+async function reconcileSavedAttempt(
+  sender: EnhancedStellarTransaction,
+  journal: ReturnType<typeof createStellarAttemptJournal>,
+  attempt: StellarAttempt,
+  assertCurrentOwner: () => void,
+) {
+  const confirmation = await sender.reconcileTransaction(attempt.hash, attempt);
+  assertCurrentOwner();
+  const current = await journal.read();
+  assertCurrentOwner();
+  // A lookup may outlive the reservation it describes. Never publish that
+  // observation against a removed or changed saved payment.
+  if (!current || current.hash !== attempt.hash || current.source !== attempt.source
+    || current.destination !== attempt.destination || current.amount !== attempt.amount
+    || current.network !== attempt.network) throw new Error('Saved payment changed during recovery');
+  return confirmation;
+}
 
 /** Read-only recovery: never retrieves ciphertext, decrypts, signs or submits. */
 export async function readAuthenticatedTestnetRecovery(
@@ -37,7 +55,7 @@ export async function readAuthenticatedTestnetRecovery(
     const attempt = await journal.read();
     assertCurrentOwner();
     if (!attempt) return null;
-    const confirmation = await new EnhancedStellarTransaction().reconcileTransaction(attempt.hash, attempt);
+    const confirmation = await reconcileSavedAttempt(new EnhancedStellarTransaction(), journal, attempt, assertCurrentOwner);
     assertCurrentOwner();
     return { attempt, confirmation };
   } finally { scope.close(); }
@@ -69,7 +87,7 @@ export async function sendAuthenticatedTestnetPayment(input: Request, deps: Depe
     const existing = await journal.read();
     assertCurrentOwner();
     if (existing) {
-      const confirmation = await sender.reconcileTransaction(existing.hash, existing);
+      const confirmation = await reconcileSavedAttempt(sender, journal, existing, assertCurrentOwner);
       assertCurrentOwner();
       return { kind: 'recovery' as const, attempt: existing, confirmation };
     }

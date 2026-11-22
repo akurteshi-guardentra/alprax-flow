@@ -37,7 +37,7 @@ export async function readAuthenticatedTestnetRecovery(
     const attempt = await journal.read();
     assertCurrentOwner();
     if (!attempt) return null;
-    const confirmation = await new EnhancedStellarTransaction().reconcileTransaction(attempt.hash);
+    const confirmation = await new EnhancedStellarTransaction().reconcileTransaction(attempt.hash, attempt);
     assertCurrentOwner();
     return { attempt, confirmation };
   } finally { scope.close(); }
@@ -69,7 +69,7 @@ export async function sendAuthenticatedTestnetPayment(input: Request, deps: Depe
     const existing = await journal.read();
     assertCurrentOwner();
     if (existing) {
-      const confirmation = await sender.reconcileTransaction(existing.hash);
+      const confirmation = await sender.reconcileTransaction(existing.hash, existing);
       assertCurrentOwner();
       return { kind: 'recovery' as const, attempt: existing, confirmation };
     }

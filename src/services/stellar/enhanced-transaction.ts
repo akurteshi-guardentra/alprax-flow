@@ -1,4 +1,4 @@
-import { Asset, Horizon, Keypair, Operation, TransactionBuilder, Memo } from 'stellar-sdk';
+import { Asset, Horizon, Keypair, Operation, Transaction, TransactionBuilder, Memo } from 'stellar-sdk';
 import { captureError } from '@/utils/error-tracking';
 import { server, networkPassphrase } from '@/lib/stellar/config';
 import { resultCodeError, safeErrorField } from './result-code-error';
@@ -45,7 +45,7 @@ export class EnhancedStellarTransaction {
   }
 
   /** Read-only observation; unresolved results never authorize another send. */
-  async reconcileTransaction(hash: string): Promise<{
+  async reconcileTransaction(hash: string, expectedAttempt?: StellarAttempt): Promise<{
     status: 'confirmed' | 'failed' | 'unresolved';
     hash: string;
     ledger?: number;
@@ -53,10 +53,33 @@ export class EnhancedStellarTransaction {
     if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) {
       throw new Error('Invalid transaction hash');
     }
+    const expected = expectedAttempt ? { ...expectedAttempt } : undefined;
     try {
       const result = await this.server.transactions().transaction(hash).call();
       if (result.hash !== hash || !Number.isSafeInteger(result.ledger_attr) || result.ledger_attr <= 0
         || typeof result.successful !== 'boolean') return { status: 'unresolved', hash };
+      if (expected) {
+        // Local metadata alone cannot prove which payment the ledger contains.
+        // Only this sender's single native payment shape is supported here.
+        const transaction = TransactionBuilder.fromXDR(result.envelope_xdr, this.networkPassphrase);
+        if (expected.hash !== hash || expected.network !== this.networkPassphrase
+          || transaction.hash().toString('hex') !== hash || !(transaction instanceof Transaction)
+          || transaction.source !== expected.source || transaction.operations.length !== 1) {
+          return { status: 'unresolved', hash };
+        }
+        const operation = transaction.operations[0];
+        const toStroops = (amount: string) => {
+          if (typeof amount !== 'string' || amount.length > 20 || !/^(0|[1-9]\d*)(\.\d{1,7})?$/.test(amount)) throw new Error('Invalid amount');
+          const [whole, fraction = ''] = amount.split('.');
+          const value = BigInt(whole) * 10000000n + BigInt(fraction.padEnd(7, '0'));
+          if (value <= 0n || value > 9223372036854775807n) throw new Error('Invalid amount');
+          return value;
+        };
+        if (operation.type !== 'payment' || !operation.asset.isNative()
+          || (operation.source !== undefined && operation.source !== expected.source)
+          || operation.destination !== expected.destination
+          || toStroops(operation.amount) !== toStroops(expected.amount)) return { status: 'unresolved', hash };
+      }
       return { status: result.successful ? 'confirmed' : 'failed', hash, ledger: result.ledger_attr };
     } catch {
       // Includes 404, timeouts and malformed responses. None prove non-execution.

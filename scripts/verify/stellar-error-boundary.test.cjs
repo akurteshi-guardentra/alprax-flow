@@ -296,6 +296,35 @@ test('checkpoint must finish before signing or submission and failure keeps reco
  const result=await pending;assert.equal(result.reconciliationRequired,true);assert.equal(result.hash,undefined);assert.equal(signed,0);assert.equal(submitted,0);
 });
 const {createStellarAttemptJournal}=load('src/services/stellar/attempt-journal.ts',{});
+test('saved payment confirmation verifies installed-SDK envelope against exact native intent',async()=>{
+ const sdk=require('stellar-sdk'),source=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,22)).publicKey(),destination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,23)).publicKey();
+ const build=(mode)=>{
+  const builder=new sdk.TransactionBuilder(new sdk.Account(source,'12'),{fee:'100',networkPassphrase:sdk.Networks.TESTNET}).setTimeout(300);
+  if(mode==='other-operation')builder.addOperation(sdk.Operation.manageData({name:'test',value:'test'}));
+  else builder.addOperation(sdk.Operation.payment({destination,amount:'1.0000001',asset:mode==='asset'?new sdk.Asset('USD',destination):sdk.Asset.native(),...(mode==='op-source'?{source:destination}:{})}));
+  if(mode==='multiple')builder.addOperation(sdk.Operation.payment({destination,amount:'1',asset:sdk.Asset.native()}));
+  const tx=builder.build();return mode==='fee-bump'?sdk.TransactionBuilder.buildFeeBumpTransaction(source,'100',tx,sdk.Networks.TESTNET):tx;
+ };
+ for(const mode of ['confirmed','failed','missing','malformed','wrong-envelope','source','destination','amount','network','hash','asset','multiple','other-operation','op-source','fee-bump','invalid-amount','mutated']){
+  const tx=build(mode),hash=tx.hash().toString('hex');
+  const expected={hash,source,destination,amount:'1.0000001',network:sdk.Networks.TESTNET};
+  if(mode==='source')expected.source=destination;
+  if(mode==='destination')expected.destination=source;
+  if(mode==='amount')expected.amount='1.0000002';
+  if(mode==='invalid-amount')expected.amount='1e0';
+  if(mode==='network')expected.network=sdk.Networks.PUBLIC;
+  if(mode==='hash')expected.hash='ab'.repeat(32);
+  let reads=0;
+  const server={transactions:()=>({transaction(requested){assert.equal(requested,hash);return{call:async()=>{
+   reads++;if(mode==='mutated')expected.destination=source;
+   return{hash,ledger_attr:42,successful:mode!=='failed',envelope_xdr:mode==='missing'?undefined:mode==='malformed'?'invalid':mode==='wrong-envelope'?build('multiple').toXDR():tx.toXDR()};
+  }};}})};
+  const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':{server,networkPassphrase:sdk.Networks.TESTNET},'./result-code-error':helper});
+  const result=await new Client().reconcileTransaction(hash,expected);
+  assert.equal(result.status,mode==='confirmed'||mode==='mutated'?'confirmed':mode==='failed'?'failed':'unresolved',mode);
+  assert.equal(reads,1);
+ }
+});
 test('recovery reads reject concurrent changes across the final owner check',async()=>{
  const source='G'+'A'.repeat(55);
  const saved=JSON.stringify({version:1,ownerId:'owner',hash:'ab'.repeat(32),source,destination:'G'+'B'.repeat(55),amount:'1',network:'Test SDF Network ; September 2015'});
@@ -430,7 +459,7 @@ test('authenticated wallet composition binds owner/source and recovers before de
    'stellar-sdk':sdk,'@/integrations/supabase/client':{supabase:{}},'@/lib/security/encryption':{decryptStellarSecret(){}},
    './wallet-session':{captureWalletSession:async(auth,owner)=>{assert.equal(owner,'owner');return scope;}},
    './attempt-journal':{createStellarAttemptJournal},
-   './enhanced-transaction':{EnhancedStellarTransaction:class{constructor(checkpoint){this.checkpoint=checkpoint;}async reconcileTransaction(hash){return{hash,status:'unresolved'};}async executeTransaction(signer,options){assert.equal(signer.publicKey(),key.publicKey());const check=await this.checkpoint({hash:'ab'.repeat(32),source:options.source,destination:options.destination,maxFeeStroops: '100', amount:options.amount,network:'Test SDF Network ; September 2015'});check();sent++;return{success:true,hash:'ab'.repeat(32)};}}},
+   './enhanced-transaction':{EnhancedStellarTransaction:class{constructor(checkpoint){this.checkpoint=checkpoint;}async reconcileTransaction(hash,attempt){assert.equal(attempt.hash,hash);assert.equal(attempt.source,key.publicKey());assert.equal(attempt.destination,destination);assert.equal(attempt.amount,'1');return{hash,status:'unresolved'};}async executeTransaction(signer,options){assert.equal(signer.publicKey(),key.publicKey());const check=await this.checkpoint({hash:'ab'.repeat(32),source:options.source,destination:options.destination,maxFeeStroops: '100', amount:options.amount,network:'Test SDF Network ; September 2015'});check();sent++;return{success:true,hash:'ab'.repeat(32)};}}},
   });
   const builder={select(){return this;},eq(k,v){filters.push([k,v]);return this;},async single(){return{error:null,data:{user_id:mode==='wrong-owner'?'other':'owner',public_key:key.publicKey(),encrypted_secret:'synthetic-ciphertext'}};}};
   const storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},locks={request:async(k,o,fn)=>fn()};
@@ -465,7 +494,7 @@ test('read-only recovery uses saved hash and public columns, rejects stale resul
    'stellar-sdk':sdk,'@/integrations/supabase/client':{supabase:{}},'@/lib/security/encryption':{decryptStellarSecret(){assert.fail('No decrypt');}},
    './wallet-session':{captureWalletSession:async()=>({assertOwner:async()=>{},assertCurrentOwner(){if(stale)throw Error('Changed');},close(){closed++;}})},
    './attempt-journal':{createStellarAttemptJournal:()=>({read:async()=>mode==='empty'?null:{hash:'aa'.repeat(32),source}})},
-   './enhanced-transaction':{EnhancedStellarTransaction:class{async reconcileTransaction(hash){reads++;assert.equal(hash,'aa'.repeat(32));if(mode==='switch')stale=true;return{hash,status:'unresolved'};}executeTransaction(){assert.fail('No submission');}}},
+   './enhanced-transaction':{EnhancedStellarTransaction:class{async reconcileTransaction(hash,attempt){reads++;assert.equal(attempt.hash,hash);assert.equal(attempt.source,source);assert.equal(hash,'aa'.repeat(32));if(mode==='switch')stale=true;return{hash,status:'unresolved'};}executeTransaction(){assert.fail('No submission');}}},
   });
   const query={select(columns){assert.equal(columns,'user_id, public_key');return this;},eq(k,v){filters.push([k,v]);return this;},single:async()=>({error:null,data:{user_id:mode==='wrong-owner'?'other':'owner',public_key:source}})};
   const pending=readAuthenticatedTestnetRecovery('owner',source,{client:{auth:{},from:()=>query},storage:{},locks:{},assertSelectedAccount(){}});

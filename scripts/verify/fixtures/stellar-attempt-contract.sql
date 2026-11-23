@@ -1,5 +1,5 @@
 -- Offline storage candidate only. NOT a migration, deployed schema or authorization API.
--- Trusted reservation/confirmation functions and verified wallet ownership are still required.
+-- Authenticated application integration, trusted confirmation and verified mappings remain required.
 CREATE ROLE stellar_contract_reader NOLOGIN;
 CREATE SCHEMA stellar_attempt_contract;
 REVOKE ALL ON SCHEMA stellar_attempt_contract FROM PUBLIC;
@@ -49,3 +49,60 @@ $$;
 REVOKE ALL ON FUNCTION stellar_attempt_contract.preserve_attempt() FROM PUBLIC;
 CREATE TRIGGER preserve_attempt BEFORE UPDATE OR DELETE ON stellar_attempt_contract.attempts
   FOR EACH ROW EXECUTE FUNCTION stellar_attempt_contract.preserve_attempt();
+
+-- Candidate trusted-backend surface. No browser may supply authenticated ownership.
+CREATE ROLE stellar_contract_backend NOLOGIN;
+GRANT USAGE ON SCHEMA stellar_attempt_contract TO stellar_contract_backend;
+CREATE TABLE stellar_attempt_contract.wallet_mappings (
+  network text NOT NULL CHECK (network = 'Test SDF Network ; September 2015'),
+  source text NOT NULL CHECK (source ~ '^G[A-Z2-7]{55}$'),
+  owner_id uuid NOT NULL,
+  PRIMARY KEY (network,source)
+);
+ALTER TABLE stellar_attempt_contract.wallet_mappings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON stellar_attempt_contract.wallet_mappings FROM PUBLIC;
+-- Only fixture administrator seeds mappings; no runtime provisioning API yet.
+CREATE FUNCTION stellar_attempt_contract.reserve_attempt(
+  p_owner uuid,p_network text,p_source text,p_destination text,p_hash text,
+  p_amount bigint,p_fee bigint,p_sequence bigint,p_max_time bigint
+) RETURNS TABLE(attempt_id uuid,newly_reserved boolean)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE inserted_id uuid; existing stellar_attempt_contract.attempts%ROWTYPE;
+BEGIN
+  PERFORM 1 FROM stellar_attempt_contract.wallet_mappings
+    WHERE owner_id=p_owner AND network=p_network AND source=p_source FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Owned wallet unavailable'; END IF;
+  INSERT INTO stellar_attempt_contract.attempts
+    (owner_id,network,source,destination,hash,amount_stroops,max_fee_stroops,source_sequence,max_time)
+    VALUES(p_owner,p_network,p_source,p_destination,p_hash,p_amount,p_fee,p_sequence,p_max_time)
+    ON CONFLICT DO NOTHING RETURNING id INTO inserted_id;
+  IF inserted_id IS NOT NULL THEN RETURN QUERY SELECT inserted_id,true; RETURN; END IF;
+  -- A repeated hash must retain every immutable field, including after terminal outcome.
+  SELECT * INTO existing FROM stellar_attempt_contract.attempts WHERE network=p_network AND hash=p_hash;
+  IF FOUND THEN
+    IF ROW(existing.owner_id,existing.source,existing.destination,existing.amount_stroops,
+      existing.max_fee_stroops,existing.source_sequence,existing.max_time)
+      IS DISTINCT FROM ROW(p_owner,p_source,p_destination,p_amount,p_fee,p_sequence,p_max_time)
+      THEN RAISE EXCEPTION 'Attempt identity conflict'; END IF;
+  ELSE
+    SELECT * INTO existing FROM stellar_attempt_contract.attempts
+      WHERE network=p_network AND source=p_source AND state='reserved';
+    IF NOT FOUND OR existing.owner_id IS DISTINCT FROM p_owner THEN
+      RAISE EXCEPTION 'Reservation requires reconciliation';
+    END IF;
+  END IF;
+  RETURN QUERY SELECT existing.id,false; -- Existing identity never grants a fresh send.
+END;
+$$;
+REVOKE ALL ON FUNCTION stellar_attempt_contract.reserve_attempt(uuid,text,text,text,text,bigint,bigint,bigint,bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION stellar_attempt_contract.reserve_attempt(uuid,text,text,text,text,bigint,bigint,bigint,bigint) TO stellar_contract_backend;
+
+CREATE FUNCTION stellar_attempt_contract.read_attempt(p_owner uuid,p_id uuid)
+RETURNS SETOF stellar_attempt_contract.attempts
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT a.* FROM stellar_attempt_contract.attempts a
+  JOIN stellar_attempt_contract.wallet_mappings w ON w.network=a.network AND w.source=a.source AND w.owner_id=a.owner_id
+  WHERE a.owner_id=p_owner AND a.id=p_id;
+$$;
+REVOKE ALL ON FUNCTION stellar_attempt_contract.read_attempt(uuid,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION stellar_attempt_contract.read_attempt(uuid,uuid) TO stellar_contract_backend;

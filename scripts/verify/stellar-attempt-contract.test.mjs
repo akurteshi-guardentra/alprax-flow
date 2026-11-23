@@ -13,8 +13,63 @@ const insert=`INSERT INTO stellar_attempt_contract.attempts
 const values=()=>[owner,network,source,destination,'ab'.repeat(32),'10000001','100','12','1796000000'];
 before(async()=>{db=new PGlite();await db.exec(await readFile(new URL('./fixtures/stellar-attempt-contract.sql',import.meta.url),'utf8'));});
 after(async()=>{await db?.close();});
-beforeEach(async()=>{await db.exec('RESET ROLE; RESET stellar_contract.owner_id; TRUNCATE stellar_attempt_contract.attempts');});
+beforeEach(async()=>{await db.exec('RESET ROLE; RESET stellar_contract.owner_id; TRUNCATE stellar_attempt_contract.attempts, stellar_attempt_contract.wallet_mappings');});
 const reserve=async(v=values())=>(await db.query(insert,v)).rows[0].id;
+const rpc='SELECT * FROM stellar_attempt_contract.reserve_attempt($1,$2,$3,$4,$5,$6,$7,$8,$9)';
+async function backend(v=values()){
+ await db.exec('SET ROLE stellar_contract_backend');
+ try{return(await db.query(rpc,v)).rows[0];}finally{await db.exec('RESET ROLE');}
+}
+async function mapWallet(){await db.query('INSERT INTO stellar_attempt_contract.wallet_mappings VALUES($1,$2,$3)',[network,source,owner]);}
+
+test('backend reservation requires mapping and grants newly_reserved only once',async()=>{
+ await assert.rejects(backend(),/Owned wallet unavailable/);await mapWallet();
+ const first=await backend();assert.equal(first.newly_reserved,true);
+ const repeated=await backend();assert.equal(repeated.attempt_id,first.attempt_id);assert.equal(repeated.newly_reserved,false);
+ const next=values();next[4]='cd'.repeat(32);next[5]='2';const conflict=await backend(next);
+ assert.equal(conflict.attempt_id,first.attempt_id);assert.equal(conflict.newly_reserved,false);
+ assert.equal((await db.query('SELECT count(*)::int AS n FROM stellar_attempt_contract.attempts')).rows[0].n,1);
+});
+test('backend rejects mismatched owner and immutable replay; terminal replay remains recovery',async()=>{
+ await mapWallet();const first=await backend();
+ const wrong=values();wrong[0]=other;await assert.rejects(backend(wrong),/Owned wallet unavailable/);
+ for(const [field,value] of [[3,source],[5,'2'],[6,'101'],[7,'13'],[8,'1796000001']]){
+  const changed=values();changed[field]=value;await assert.rejects(backend(changed),/identity conflict/);
+ }
+ await db.query("UPDATE stellar_attempt_contract.attempts SET state='confirmed',ledger=42 WHERE id=$1",[first.attempt_id]);
+ const retry=await backend();assert.equal(retry.attempt_id,first.attempt_id);assert.equal(retry.newly_reserved,false);
+ const fresh=values();fresh[4]='cd'.repeat(32);fresh[7]='13';assert.equal((await backend(fresh)).newly_reserved,true);
+});
+test('backend read is owner/mapping scoped; backend cannot provision wallets or directly rewrite attempts',async()=>{
+ await mapWallet();const first=await backend();await db.exec('SET ROLE stellar_contract_backend');
+ try{
+  assert.equal((await db.query('SELECT * FROM stellar_attempt_contract.read_attempt($1,$2)',[owner,first.attempt_id])).rows.length,1);
+  assert.equal((await db.query('SELECT * FROM stellar_attempt_contract.read_attempt($1,$2)',[other,first.attempt_id])).rows.length,0);
+  await assert.rejects(db.query('UPDATE stellar_attempt_contract.wallet_mappings SET owner_id=$1',[other]),/permission denied/);
+  await assert.rejects(db.query("UPDATE stellar_attempt_contract.attempts SET state='confirmed',ledger=42"),/permission denied/);
+ }finally{await db.exec('RESET ROLE');}
+ await db.exec('TRUNCATE stellar_attempt_contract.wallet_mappings');await db.exec('SET ROLE stellar_contract_backend');
+ try{assert.equal((await db.query('SELECT * FROM stellar_attempt_contract.read_attempt($1,$2)',[owner,first.attempt_id])).rows.length,0);}finally{await db.exec('RESET ROLE');}
+});
+test('reader cannot invoke privileged reservation/read functions',async()=>{
+ await mapWallet();const first=await backend();await db.exec('SET ROLE stellar_contract_reader');
+ try{
+  await assert.rejects(db.query(rpc,values()),/permission denied/);
+  await assert.rejects(db.query('SELECT * FROM stellar_attempt_contract.read_attempt($1,$2)',[owner,first.attempt_id]),/permission denied/);
+ }finally{await db.exec('RESET ROLE');}
+});
+test('reassigned mapping cannot expose or bypass an old owner unresolved attempt',async()=>{
+ await mapWallet();const first=await backend();
+ await db.query('UPDATE stellar_attempt_contract.wallet_mappings SET owner_id=$1',[other]);
+ const changed=values();changed[0]=other;changed[4]='cd'.repeat(32);
+ await assert.rejects(backend(changed),/Reservation requires reconciliation/);
+ await assert.rejects(backend(),/Owned wallet unavailable/);
+ await db.exec('SET ROLE stellar_contract_backend');
+ try{
+  for(const id of [owner,other])assert.equal((await db.query('SELECT * FROM stellar_attempt_contract.read_attempt($1,$2)',[id,first.attempt_id])).rows.length,0);
+ }finally{await db.exec('RESET ROLE');}
+ assert.equal((await db.query('SELECT count(*)::int AS n FROM stellar_attempt_contract.attempts')).rows[0].n,1);
+});
 
 test('preserves exact int64 amounts and rejects invalid network/amount/fee/address identities',async()=>{
  const v=values();v[5]='9223372036854775807';await reserve(v);

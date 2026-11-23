@@ -11,15 +11,11 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-/** Clients must be server-configured for the intended Supabase project and candidate schema. */
-export function createPaymentIdentityAdapter(client: VerifiedAuthClient, rpc: AttemptRpc, context: ProviderContext):
-Pick<RecoveryHandlerDependencies, 'authenticate' | 'resolveCustomer'> {
-  if (!context || !/^acct_[a-zA-Z0-9]+$/.test(context.accountId) || typeof context.livemode !== 'boolean') {
-    throw new Error('Invalid provider context');
-  }
-  const expectedContext = { ...context };
-  return {
-    async authenticate(token) {
+/** Reusable server-side owner verification; no provider context or mapping lookup.
+ * The client must be configured for the intended Supabase project by the server.
+ */
+export function createVerifiedOwnerVerifier(client: VerifiedAuthClient): RecoveryHandlerDependencies['authenticate'] {
+  return async (token) => {
       if (typeof token !== 'string' || !token || /\s/.test(token) || token.length > 16384) return null;
       try {
         // Explicit bearer verification, never getSession() or local JWT decoding.
@@ -35,7 +31,18 @@ Pick<RecoveryHandlerDependencies, 'authenticate' | 'resolveCustomer'> {
         if (typeof user.id !== 'string' || !uuid.test(user.id)) throw new Error('Invalid verified user');
         return user.id;
       } catch { throw new Error('Authentication unavailable'); }
-    },
+  };
+}
+
+/** Clients must be server-configured for the intended Supabase project and candidate schema. */
+export function createPaymentIdentityAdapter(client: VerifiedAuthClient, rpc: AttemptRpc, context: ProviderContext):
+Pick<RecoveryHandlerDependencies, 'authenticate' | 'resolveCustomer'> {
+  if (!context || !/^acct_[a-zA-Z0-9]+$/.test(context.accountId) || typeof context.livemode !== 'boolean') {
+    throw new Error('Invalid provider context');
+  }
+  const expectedContext = { ...context };
+  return {
+    authenticate: createVerifiedOwnerVerifier(client),
     async resolveCustomer(ownerId) {
       if (typeof ownerId !== 'string' || !uuid.test(ownerId)) throw new Error('Invalid customer mapping request');
       try {

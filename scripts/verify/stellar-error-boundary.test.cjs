@@ -12,6 +12,45 @@ function load(file, imports) {
   return exports;
 }
 const helper = load('src/services/stellar/result-code-error.ts', {});
+test('durable adapter binds identity and intent and treats ambiguous persistence as recovery only',async()=>{
+ const sdk=require('stellar-sdk'),source=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,28)).publicKey(),destination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,29)).publicKey();
+ const owner='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222',now=1795400000;
+ const tx=new sdk.TransactionBuilder(new sdk.Account(source,'12'),{fee:'100',networkPassphrase:sdk.Networks.TESTNET,timebounds:{minTime:0,maxTime:now+300}}).addOperation(sdk.Operation.payment({destination,amount:'1.0000001',asset:sdk.Asset.native()})).build();
+ const intentModule=load('src/services/stellar/reservation-intent.ts',{'stellar-sdk':sdk});
+ const {reserveDurableTestnetPayment}=load('src/services/stellar/durable-reservation.ts',{'./reservation-intent':intentModule});
+ for(const mode of ['fresh','repeat','auth-error','wrong-source','write-timeout','write-error','bad-reservation','read-timeout','read-error','wrong-owner','wrong-hash','wrong-amount','unsafe-number','terminal','expired','stale','input-mutation','flag-mutation']){
+  const input={envelope:tx.toXDR(),review:{source,destination,amount:'1.0000001',maxFeeStroops:'100'}};
+  let calls=0,reserveCalls=0,stale=false;
+  const reservation={attempt_id:id,newly_reserved:!['repeat','flag-mutation'].includes(mode)};
+  const pending=reserveDurableTestnetPayment(input,{
+   authenticate:async()=>{if(mode==='auth-error')throw Error('private auth detail');if(mode==='input-mutation')input.review.destination=source;return{ownerId:owner,source:mode==='wrong-source'?destination:source,assertCurrent(){if(stale)throw Error('Session changed');}};},
+   nowSeconds:()=>mode==='expired'&&calls===2?now+300:now,
+   rpc:async(name,args)=>{
+    calls++;
+    if(name==='reserve_attempt'){
+     reserveCalls++;
+     assert.equal(args.p_owner,owner);assert.equal(args.p_source,source);assert.equal(args.p_destination,destination);assert.equal(args.p_hash,tx.hash().toString('hex'));assert.equal(args.p_amount,'10000001');
+     if(mode==='write-timeout')throw Error('private write timeout');
+     return{error:mode==='write-error'?{message:'private'}:null,data:mode==='bad-reservation'?[{attempt_id:id,newly_reserved:'true'}]:[reservation]};
+    }
+    assert.equal(name,'read_attempt');assert.equal(args.p_owner,owner);assert.equal(args.p_id,id);
+    if(mode==='read-timeout')throw Error('private read timeout');
+    if(mode==='stale')stale=true;
+    if(mode==='flag-mutation')reservation.newly_reserved=true;
+    return{error:mode==='read-error'?{message:'private'}:null,data:[{id,owner_id:mode==='wrong-owner'?'other':owner,source,network:sdk.Networks.TESTNET,
+     destination,hash:mode==='wrong-hash'?'ab'.repeat(32):tx.hash().toString('hex'),amount_stroops:mode==='wrong-amount'?'2':mode==='unsafe-number'?9007199254740992:'10000001',
+     max_fee_stroops:100,source_sequence:'13',max_time:String(now+300),state:mode==='terminal'?'confirmed':'reserved',ledger:mode==='terminal'?42:null}]};
+   },
+  });
+  if(['auth-error','wrong-source'].includes(mode)){await assert.rejects(pending,/^Error: Payment reservation unavailable$/);assert.equal(calls,0);}
+  else{const result=await pending;assert.equal(result.kind,['fresh','input-mutation'].includes(mode)?'reserved':'recovery-required',mode);assert.ok(calls<=2);assert.equal(reserveCalls,1);if(result.kind==='reserved')assert.equal(result.intent.destination,destination);}
+ }
+ for(const malformed of [null,{}, {review:null}, {get envelope(){throw Error('private input detail');}}]){
+  let authCalls=0;
+  await assert.rejects(reserveDurableTestnetPayment(malformed,{authenticate(){authCalls++;throw Error('Unexpected auth');}}),/^Error: Payment reservation unavailable$/);
+  assert.equal(authCalls,0);
+ }
+});
 test('reservation candidate derives exact unsigned testnet intent and rejects unsafe shapes',()=>{
  const sdk=require('stellar-sdk'),key=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,26)),source=key.publicKey(),destination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,27)).publicKey(),now=1795400000;
  const {deriveTestnetReservation}=load('src/services/stellar/reservation-intent.ts',{'stellar-sdk':sdk});

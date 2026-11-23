@@ -2,6 +2,9 @@ import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
+import { createRequire } from 'node:module';
+import vm from 'node:vm';
+import ts from 'typescript';
 
 // In-memory only; no credentials, database URLs, network services or historical migrations.
 let db;
@@ -21,6 +24,40 @@ async function backend(v=values()){
  try{return(await db.query(rpc,v)).rows[0];}finally{await db.exec('RESET ROLE');}
 }
 async function mapWallet(){await db.query('INSERT INTO stellar_attempt_contract.wallet_mappings VALUES($1,$2,$3)',[network,source,owner]);}
+
+test('installed SDK validator and adapter compose with SQL; lost committed reply never grants retry',async()=>{
+ const sdk=createRequire(import.meta.url)('stellar-sdk');
+ async function load(relative,imports){
+  const code=await readFile(new URL(relative,import.meta.url),'utf8'),exports={};
+  const output=ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  vm.runInNewContext(output,{exports,require(name){assert.ok(Object.hasOwn(imports,name));return imports[name];}},{timeout:1000});return exports;
+ }
+ const validator=await load('../../src/services/stellar/reservation-intent.ts',{'stellar-sdk':sdk});
+ const {reserveDurableTestnetPayment}=await load('../../src/services/stellar/durable-reservation.ts',{'./reservation-intent':validator});
+ const actualSource=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,30)).publicKey(),actualDestination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,31)).publicKey(),now=1795400000;
+ const tx=new sdk.TransactionBuilder(new sdk.Account(actualSource,'12'),{fee:'100',networkPassphrase:network,timebounds:{minTime:0,maxTime:now+300}}).addOperation(sdk.Operation.payment({destination:actualDestination,amount:'1.0000001',asset:sdk.Asset.native()})).build();
+ const input={envelope:tx.toXDR(),review:{source:actualSource,destination:actualDestination,amount:'1.0000001',maxFeeStroops:'100'}};
+ for(const lost of [false,true]){
+  await db.exec('TRUNCATE stellar_attempt_contract.attempts,stellar_attempt_contract.wallet_mappings');
+  await db.query('INSERT INTO stellar_attempt_contract.wallet_mappings VALUES($1,$2,$3)',[network,actualSource,owner]);
+  let loseReply=lost,writes=0;
+  const deps={authenticate:async()=>({ownerId:owner,source:actualSource,assertCurrent(){}}),nowSeconds:()=>now,rpc:async(name,args)=>{
+   await db.exec('SET ROLE stellar_contract_backend');
+   try{
+    if(name==='reserve_attempt'){
+     writes++;const result=await db.query(rpc,['p_owner','p_network','p_source','p_destination','p_hash','p_amount','p_fee','p_sequence','p_max_time'].map(k=>args[k]));
+     if(loseReply){loseReply=false;throw Error('Lost committed response');}
+     return{data:result.rows,error:null};
+    }
+    assert.equal(name,'read_attempt');return{data:(await db.query('SELECT * FROM stellar_attempt_contract.read_attempt($1,$2)',[args.p_owner,args.p_id])).rows,error:null};
+   }finally{await db.exec('RESET ROLE');}
+  }};
+  const first=await reserveDurableTestnetPayment(input,deps);assert.equal(first.kind,lost?'recovery-required':'reserved');assert.equal(writes,1);
+  const second=await reserveDurableTestnetPayment(input,deps);assert.equal(second.kind,'recovery-required');assert.equal(typeof second.attemptId,'string');assert.equal(writes,2);
+  const rows=(await db.query('SELECT hash,amount_stroops::text AS amount FROM stellar_attempt_contract.attempts')).rows;
+  assert.equal(rows.length,1);assert.equal(rows[0].hash,tx.hash().toString('hex'));assert.equal(rows[0].amount,'10000001');
+ }
+});
 
 test('backend reservation requires mapping and grants newly_reserved only once',async()=>{
  await assert.rejects(backend(),/Owned wallet unavailable/);await mapWallet();

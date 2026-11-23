@@ -12,6 +12,31 @@ function load(file, imports) {
   return exports;
 }
 const helper = load('src/services/stellar/result-code-error.ts', {});
+test('reservation candidate derives exact unsigned testnet intent and rejects unsafe shapes',()=>{
+ const sdk=require('stellar-sdk'),key=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,26)),source=key.publicKey(),destination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,27)).publicKey(),now=1795400000;
+ const {deriveTestnetReservation}=load('src/services/stellar/reservation-intent.ts',{'stellar-sdk':sdk});
+ const make=(mode)=>{
+  const b=new sdk.TransactionBuilder(new sdk.Account(source,'12'),{fee:mode==='fee'?'101':'100',networkPassphrase:sdk.Networks.TESTNET,timebounds:{minTime:mode==='future-start'?now+1:0,maxTime:mode==='expired'?now:mode==='unbounded'?0:mode==='too-long'?now+301:now+300}});
+  if(mode==='other')b.addOperation(sdk.Operation.manageData({name:'x',value:'x'}));
+  else b.addOperation(sdk.Operation.payment({destination,amount:'1.0000001',asset:mode==='asset'?new sdk.Asset('USD',destination):sdk.Asset.native(),...(mode==='op-source'?{source}:{})}));
+  if(mode==='multiple')b.addOperation(sdk.Operation.payment({destination,amount:'1',asset:sdk.Asset.native()}));
+  if(mode==='memo')b.addMemo(sdk.Memo.text('unreviewed'));
+  const tx=b.build();if(mode==='signed')tx.sign(key);
+  return mode==='fee-bump'?sdk.TransactionBuilder.buildFeeBumpTransaction(source,'100',tx,sdk.Networks.TESTNET):tx;
+ };
+ const review={source,destination,amount:'1.0000001',maxFeeStroops:'100'},tx=make('valid');
+ const result=deriveTestnetReservation(tx.toXDR(),review,now);
+ assert.equal(result.hash,tx.hash().toString('hex'));assert.equal(result.amountStroops,'10000001');assert.equal(result.sourceSequence,'13');assert.equal(result.maxTime,String(now+300));assert.equal(result.network,sdk.Networks.TESTNET);assert.equal(Object.isFrozen(result),true);
+ assert.deepEqual(Object.keys(result).sort(),['network','source','destination','hash','amountStroops','maxFeeStroops','sourceSequence','maxTime'].sort());
+ for(const mode of ['fee','future-start','expired','unbounded','too-long','other','asset','op-source','multiple','memo','signed','fee-bump']){
+  assert.throws(()=>deriveTestnetReservation(make(mode).toXDR(),review,now),/Invalid testnet reservation intent/,mode);
+ }
+ for(const changed of [{source:destination},{destination:source},{amount:'1.0000002'},{amount:'1e0'},{maxFeeStroops:'0'},{maxFeeStroops:'4294967296'},{source:'invalid'}])assert.throws(()=>deriveTestnetReservation(tx.toXDR(),{...review,...changed},now),/Invalid testnet reservation intent/);
+ for(const envelope of ['invalid','x'.repeat(16385),''])assert.throws(()=>deriveTestnetReservation(envelope,review,now),/Invalid testnet reservation intent/);
+ for(const time of [NaN,Infinity,-1,1.5])assert.throws(()=>deriveTestnetReservation(tx.toXDR(),review,time),/Invalid testnet reservation intent/);
+ const publicTx=sdk.TransactionBuilder.fromXDR(tx.toXDR(),sdk.Networks.PUBLIC);
+ assert.notEqual(result.hash,publicTx.hash().toString('hex')); // Network is applied, not discoverable from unsigned XDR.
+});
 const signer = source => ({ canSign: () => true, publicKey: () => source });
 const networkConfig = load('src/lib/stellar/config.ts', {
   'stellar-sdk': {

@@ -1,9 +1,44 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createPaymentIdentityAdapter, createVerifiedOwnerVerifier } from '../../supabase/functions/_shared/payment-identity-adapter';
+import { createStellarIdentityVerifier } from '../../supabase/functions/_shared/stellar-identity-adapter';
 const owner = '11111111-1111-4111-8111-111111111111';
 const getUser = vi.fn(), rpc = vi.fn();
 const adapter = createPaymentIdentityAdapter({ auth: { getUser } }, rpc, { accountId: 'acct_fixture', livemode: false });
 const verifyOwner = createVerifiedOwnerVerifier({ auth: { getUser } });
+const verifyWallet = createStellarIdentityVerifier({ auth: { getUser } }, rpc);
+const source = 'G' + 'A'.repeat(55), network = 'Test SDF Network ; September 2015';
+it('binds a wallet selector to the auth-server owner and private testnet mapping', async () => {
+  rpc.mockResolvedValue({ data: [{ owner_id: owner, network, source }], error: null });
+  const guard = vi.fn();
+  const identity = await verifyWallet('fixture', source, guard);
+  expect(identity.ownerId).toBe(owner);
+  expect(identity.source).toBe(source);
+  expect(identity.assertCurrent).toBe(guard);
+  expect(Object.isFrozen(identity)).toBe(true);
+  expect(getUser).toHaveBeenCalledExactlyOnceWith('fixture');
+  expect(rpc).toHaveBeenCalledExactlyOnceWith('resolve_wallet', { p_owner: owner, p_network: network, p_source: source });
+});
+it.each([[], [{ owner_id: 'other', network, source }], [{ owner_id: owner, network: 'public', source }],
+  [{ owner_id: owner, network, source: 'other' }], [null], [{}, {}]].map(data => ({ data })))('rejects missing or mismatched wallet mapping %#', async ({ data }) => {
+  rpc.mockResolvedValue({ data, error: null });
+  await expect(verifyWallet('fixture', source, () => {})).rejects.toThrow(/^Wallet identity unavailable$/);
+});
+it('does not query a wallet for denied credentials or stale auth completion', async () => {
+  getUser.mockResolvedValue({ data: { user: null }, error: null });
+  await expect(verifyWallet('fixture', source, () => {})).rejects.toThrow('Wallet identity unavailable');
+  expect(rpc).not.toHaveBeenCalled();
+  getUser.mockResolvedValue({ data: { user: { id: owner } }, error: null });
+  let checks = 0;
+  await expect(verifyWallet('fixture', source, () => { if (++checks === 2) throw Error('stale'); })).rejects.toThrow('Wallet identity unavailable');
+  expect(rpc).not.toHaveBeenCalled();
+});
+it('discards a mapping completed after request invalidation and sanitizes failures', async () => {
+  let current = true;
+  rpc.mockImplementation(async () => { current = false; return { data: [{ owner_id: owner, network, source }], error: null }; });
+  await expect(verifyWallet('fixture', source, () => { if (!current) throw Error('private'); })).rejects.toThrow(/^Wallet identity unavailable$/);
+  rpc.mockRejectedValue(Error('private database details'));
+  await expect(verifyWallet('fixture', source, () => {})).rejects.toThrow(/^Wallet identity unavailable$/);
+});
 beforeEach(() => {
   vi.resetAllMocks();
   getUser.mockResolvedValue({ data: { user: { id: owner } }, error: null });

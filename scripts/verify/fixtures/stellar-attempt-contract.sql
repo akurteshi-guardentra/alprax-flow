@@ -106,3 +106,13 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
 $$;
 REVOKE ALL ON FUNCTION stellar_attempt_contract.read_attempt(uuid,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION stellar_attempt_contract.read_attempt(uuid,uuid) TO stellar_contract_backend;
+
+-- Ownership comes from the server-verified bearer, not a browser parameter.
+CREATE FUNCTION stellar_attempt_contract.resolve_wallet(p_owner uuid,p_network text,p_source text)
+RETURNS TABLE(owner_id uuid,network text,source text)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT w.owner_id,w.network,w.source FROM stellar_attempt_contract.wallet_mappings w
+  WHERE w.owner_id=p_owner AND w.network=p_network AND w.source=p_source;
+$$;
+REVOKE ALL ON FUNCTION stellar_attempt_contract.resolve_wallet(uuid,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION stellar_attempt_contract.resolve_wallet(uuid,text,text) TO stellar_contract_backend;

@@ -34,6 +34,8 @@ test('installed SDK validator and adapter compose with SQL; lost committed reply
  }
  const validator=await load('../../src/services/stellar/reservation-intent.ts',{'stellar-sdk':sdk});
  const {reserveDurableTestnetPayment}=await load('../../src/services/stellar/durable-reservation.ts',{'./reservation-intent':validator});
+ const authModule=await load('../../supabase/functions/_shared/payment-identity-adapter.ts',{});
+ const {createStellarIdentityVerifier}=await load('../../supabase/functions/_shared/stellar-identity-adapter.ts',{'./payment-identity-adapter.ts':authModule});
  const actualSource=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,30)).publicKey(),actualDestination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,31)).publicKey(),now=1795400000;
  const tx=new sdk.TransactionBuilder(new sdk.Account(actualSource,'12'),{fee:'100',networkPassphrase:network,timebounds:{minTime:0,maxTime:now+300}}).addOperation(sdk.Operation.payment({destination:actualDestination,amount:'1.0000001',asset:sdk.Asset.native()})).build();
  const input={envelope:tx.toXDR(),review:{source:actualSource,destination:actualDestination,amount:'1.0000001',maxFeeStroops:'100'}};
@@ -41,9 +43,10 @@ test('installed SDK validator and adapter compose with SQL; lost committed reply
   await db.exec('TRUNCATE stellar_attempt_contract.attempts,stellar_attempt_contract.wallet_mappings');
   await db.query('INSERT INTO stellar_attempt_contract.wallet_mappings VALUES($1,$2,$3)',[network,actualSource,owner]);
   let loseReply=lost,writes=0;
-  const deps={authenticate:async()=>({ownerId:owner,source:actualSource,assertCurrent(){}}),nowSeconds:()=>now,rpc:async(name,args)=>{
+  const deps={authenticate:undefined,nowSeconds:()=>now,rpc:async(name,args)=>{
    await db.exec('SET ROLE stellar_contract_backend');
    try{
+    if(name==='resolve_wallet')return{data:(await db.query('SELECT * FROM stellar_attempt_contract.resolve_wallet($1,$2,$3)',[args.p_owner,args.p_network,args.p_source])).rows,error:null};
     if(name==='reserve_attempt'){
      writes++;const result=await db.query(rpc,['p_owner','p_network','p_source','p_destination','p_hash','p_amount','p_fee','p_sequence','p_max_time'].map(k=>args[k]));
      if(loseReply){loseReply=false;throw Error('Lost committed response');}
@@ -52,6 +55,15 @@ test('installed SDK validator and adapter compose with SQL; lost committed reply
     assert.equal(name,'read_attempt');return{data:(await db.query('SELECT * FROM stellar_attempt_contract.read_attempt($1,$2)',[args.p_owner,args.p_id])).rows,error:null};
    }finally{await db.exec('RESET ROLE');}
   }};
+  let verifiedOwner=owner;
+  const verify=createStellarIdentityVerifier({auth:{getUser:async(token)=>{
+   assert.equal(token,'synthetic-bearer');return{data:{user:{id:verifiedOwner}},error:null};
+  }}},deps.rpc);
+  deps.authenticate=()=>verify('synthetic-bearer',actualSource,()=>{});
+  verifiedOwner=other;
+  await assert.rejects(reserveDurableTestnetPayment(input,deps),/Payment reservation unavailable/);
+  assert.equal(writes,0);
+  verifiedOwner=owner;
   const first=await reserveDurableTestnetPayment(input,deps);assert.equal(first.kind,lost?'recovery-required':'reserved');assert.equal(writes,1);
   const second=await reserveDurableTestnetPayment(input,deps);assert.equal(second.kind,'recovery-required');assert.equal(typeof second.attemptId,'string');assert.equal(writes,2);
   const rows=(await db.query('SELECT hash,amount_stroops::text AS amount FROM stellar_attempt_contract.attempts')).rows;
@@ -66,6 +78,21 @@ test('backend reservation requires mapping and grants newly_reserved only once',
  const next=values();next[4]='cd'.repeat(32);next[5]='2';const conflict=await backend(next);
  assert.equal(conflict.attempt_id,first.attempt_id);assert.equal(conflict.newly_reserved,false);
  assert.equal((await db.query('SELECT count(*)::int AS n FROM stellar_attempt_contract.attempts')).rows[0].n,1);
+});
+
+test('private wallet lookup binds owner/network/source and denies browser execution',async()=>{
+ await mapWallet();
+ const lookup='SELECT * FROM stellar_attempt_contract.resolve_wallet($1,$2,$3)';
+ await db.exec('SET ROLE stellar_contract_backend');
+ try {
+  assert.deepEqual((await db.query(lookup,[owner,network,source])).rows,[{owner_id:owner,network,source}]);
+  for(const args of [[other,network,source],[owner,'public',source],[owner,network,destination]]){
+   assert.equal((await db.query(lookup,args)).rows.length,0);
+  }
+ } finally {await db.exec('RESET ROLE');}
+ await db.exec('SET ROLE stellar_contract_reader');
+ try {await assert.rejects(db.query(lookup,[owner,network,source]),/permission denied/);}
+ finally {await db.exec('RESET ROLE');}
 });
 test('backend rejects mismatched owner and immutable replay; terminal replay remains recovery',async()=>{
  await mapWallet();const first=await backend();

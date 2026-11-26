@@ -116,3 +116,16 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
 $$;
 REVOKE ALL ON FUNCTION stellar_attempt_contract.resolve_wallet(uuid,text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION stellar_attempt_contract.resolve_wallet(uuid,text,text) TO stellar_contract_backend;
+
+-- Recover without the attempt ID when the reserve response was lost. Read-only:
+-- absence never authorizes a send or clears an unresolved local observation.
+CREATE FUNCTION stellar_attempt_contract.read_reserved_attempt(p_owner uuid,p_network text,p_source text)
+RETURNS SETOF stellar_attempt_contract.attempts
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT a.* FROM stellar_attempt_contract.attempts a
+  JOIN stellar_attempt_contract.wallet_mappings w
+    ON w.network=a.network AND w.source=a.source AND w.owner_id=a.owner_id
+  WHERE a.owner_id=p_owner AND a.network=p_network AND a.source=p_source AND a.state='reserved';
+$$;
+REVOKE ALL ON FUNCTION stellar_attempt_contract.read_reserved_attempt(uuid,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION stellar_attempt_contract.read_reserved_attempt(uuid,text,text) TO stellar_contract_backend;

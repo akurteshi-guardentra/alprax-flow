@@ -94,6 +94,26 @@ test('private wallet lookup binds owner/network/source and denies browser execut
  try {await assert.rejects(db.query(lookup,[owner,network,source]),/permission denied/);}
  finally {await db.exec('RESET ROLE');}
 });
+
+test('lost-response recovery finds the reserved attempt by owned source without writing or granting send',async()=>{
+ await mapWallet();const first=await backend();
+ const lookup='SELECT * FROM stellar_attempt_contract.read_reserved_attempt($1,$2,$3)';
+ const read=async(args)=>{
+  await db.exec('SET ROLE stellar_contract_backend');
+  try{return(await db.query(lookup,args)).rows;}finally{await db.exec('RESET ROLE');}
+ };
+ const rows=await read([owner,network,source]);assert.equal(rows.length,1);assert.equal(rows[0].id,first.attempt_id);
+ assert.equal(rows[0].state,'reserved');assert.equal(Object.hasOwn(rows[0],'newly_reserved'),false);
+ for(const args of [[other,network,source],[owner,'public',source],[owner,network,destination]])assert.equal((await read(args)).length,0);
+ await db.query('UPDATE stellar_attempt_contract.wallet_mappings SET owner_id=$1',[other]);
+ assert.equal((await read([owner,network,source])).length,0);assert.equal((await read([other,network,source])).length,0);
+ await db.query('UPDATE stellar_attempt_contract.wallet_mappings SET owner_id=$1',[owner]);
+ await db.query("UPDATE stellar_attempt_contract.attempts SET state='confirmed',ledger=42 WHERE id=$1",[first.attempt_id]);
+ assert.equal((await read([owner,network,source])).length,0);
+ assert.equal((await db.query('SELECT count(*)::int AS n FROM stellar_attempt_contract.attempts')).rows[0].n,1);
+ await db.exec('SET ROLE stellar_contract_reader');
+ try{await assert.rejects(db.query(lookup,[owner,network,source]),/permission denied/);}finally{await db.exec('RESET ROLE');}
+});
 test('backend rejects mismatched owner and immutable replay; terminal replay remains recovery',async()=>{
  await mapWallet();const first=await backend();
  const wrong=values();wrong[0]=other;await assert.rejects(backend(wrong),/Owned wallet unavailable/);

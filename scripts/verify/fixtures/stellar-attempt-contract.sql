@@ -129,3 +129,37 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
 $$;
 REVOKE ALL ON FUNCTION stellar_attempt_contract.read_reserved_attempt(uuid,text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION stellar_attempt_contract.read_reserved_attempt(uuid,text,text) TO stellar_contract_backend;
+
+-- Offline confirmation sink only. A trusted verifier must independently verify
+-- the fixed-testnet ledger envelope before calling; these parameters are NOT proof.
+-- 'failed' means verified on-ledger failure, never timeout, expiry or not-found.
+-- The reservation backend and browser roles deliberately cannot call this sink.
+CREATE ROLE stellar_contract_confirmer NOLOGIN;
+GRANT USAGE ON SCHEMA stellar_attempt_contract TO stellar_contract_confirmer;
+CREATE FUNCTION stellar_attempt_contract.confirm_attempt(
+  p_owner uuid,p_id uuid,p_network text,p_source text,p_hash text,p_state text,p_ledger integer
+) RETURNS SETOF stellar_attempt_contract.attempts
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE existing stellar_attempt_contract.attempts%ROWTYPE;
+BEGIN
+  IF p_state IS NULL OR p_state NOT IN ('confirmed','failed') OR p_ledger IS NULL OR p_ledger <= 0
+    THEN RAISE EXCEPTION 'Invalid terminal evidence'; END IF;
+  -- Same lock ordering as reservation; ownership cannot change during confirmation.
+  PERFORM 1 FROM stellar_attempt_contract.wallet_mappings
+    WHERE owner_id=p_owner AND network=p_network AND source=p_source FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Owned wallet unavailable'; END IF;
+  SELECT * INTO existing FROM stellar_attempt_contract.attempts
+    WHERE id=p_id AND owner_id=p_owner AND network=p_network AND source=p_source AND hash=p_hash FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Attempt identity conflict'; END IF;
+  IF existing.state <> 'reserved' THEN
+    IF ROW(existing.state,existing.ledger) IS DISTINCT FROM ROW(p_state,p_ledger)
+      THEN RAISE EXCEPTION 'Terminal evidence conflict'; END IF;
+    RETURN NEXT existing; RETURN;
+  END IF;
+  UPDATE stellar_attempt_contract.attempts SET state=p_state,ledger=p_ledger
+    WHERE id=existing.id RETURNING * INTO existing;
+  RETURN NEXT existing;
+END;
+$$;
+REVOKE ALL ON FUNCTION stellar_attempt_contract.confirm_attempt(uuid,uuid,text,text,text,text,integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION stellar_attempt_contract.confirm_attempt(uuid,uuid,text,text,text,text,integer) TO stellar_contract_confirmer;

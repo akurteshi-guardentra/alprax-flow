@@ -25,6 +25,61 @@ async function backend(v=values()){
 }
 async function mapWallet(){await db.query('INSERT INTO stellar_attempt_contract.wallet_mappings VALUES($1,$2,$3)',[network,source,owner]);}
 
+const confirmationSql='SELECT * FROM stellar_attempt_contract.confirm_attempt($1,$2,$3,$4,$5,$6,$7)';
+const confirmationArgs=(id,state='confirmed')=>[owner,id,network,source,values()[4],state,42];
+async function confirm(args){
+ await db.exec('SET ROLE stellar_contract_confirmer');
+ try{return(await db.query(confirmationSql,args)).rows;}finally{await db.exec('RESET ROLE');}
+}
+
+test('confirmation sink retains identity and is idempotent for both verified terminal outcomes',async()=>{
+ for(const state of ['confirmed','failed']){
+  await db.exec('TRUNCATE stellar_attempt_contract.attempts,stellar_attempt_contract.wallet_mappings');
+  await mapWallet();const first=await backend();
+  const before=(await db.query('SELECT * FROM stellar_attempt_contract.attempts')).rows[0];
+  const args=confirmationArgs(first.attempt_id,state);
+  const [row]=await confirm(args);assert.deepEqual(row,{...before,state,ledger:42});
+  assert.deepEqual(await confirm(args),[row]);assert.equal(Object.hasOwn(row,'newly_reserved'),false);
+  for(const [field,value] of [[5,state==='confirmed'?'failed':'confirmed'],[6,43]]){
+   const changed=[...args];changed[field]=value;await assert.rejects(confirm(changed),/Terminal evidence conflict/);
+  }
+  const fresh=values();fresh[4]='cd'.repeat(32);fresh[7]='13';assert.equal((await backend(fresh)).newly_reserved,true);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM stellar_attempt_contract.attempts')).rows[0].n,2);
+ }
+});
+
+test('confirmation rejects invalid evidence and all mismatched identities without releasing source',async()=>{
+ await mapWallet();const first=await backend();const args=confirmationArgs(first.attempt_id);
+ for(const [field,value] of [[0,other],[1,other],[2,'public'],[3,destination],[4,'cd'.repeat(32)],
+  [0,null],[1,null],[2,null],[3,null],[4,null],[5,null],[5,'reserved'],[5,'unknown'],[6,null],[6,0],[6,-1]]){
+  const changed=[...args];changed[field]=value;await assert.rejects(confirm(changed));
+ }
+ await db.query('UPDATE stellar_attempt_contract.wallet_mappings SET owner_id=$1',[other]);
+ await assert.rejects(confirm(args),/Owned wallet unavailable/);
+ const reassigned=[...args];reassigned[0]=other;await assert.rejects(confirm(reassigned),/Attempt identity conflict/);
+ await db.query('UPDATE stellar_attempt_contract.wallet_mappings SET owner_id=$1',[owner]);
+ const row=(await db.query('SELECT * FROM stellar_attempt_contract.attempts')).rows[0];
+ assert.equal(row.state,'reserved');assert.equal(row.ledger,null);
+ const competing=values();competing[4]='cd'.repeat(32);assert.equal((await backend(competing)).newly_reserved,false);
+});
+
+test('confirmation role is isolated from browser/reservation roles and has no direct write privileges',async()=>{
+ await mapWallet();const first=await backend();const args=confirmationArgs(first.attempt_id);
+ for(const role of ['stellar_contract_reader','stellar_contract_backend']){
+  await db.exec(`SET ROLE ${role}`);
+  try{await assert.rejects(db.query(confirmationSql,args),/permission denied/);}finally{await db.exec('RESET ROLE');}
+ }
+ await db.exec('SET ROLE stellar_contract_confirmer');
+ try{
+  for(const statement of ["UPDATE stellar_attempt_contract.attempts SET state='confirmed',ledger=42",
+   'DELETE FROM stellar_attempt_contract.attempts','TRUNCATE stellar_attempt_contract.attempts',
+   `UPDATE stellar_attempt_contract.wallet_mappings SET owner_id='${other}'`]){
+   await assert.rejects(db.exec(statement),/permission denied/);
+  }
+  await assert.rejects(db.query(rpc,values()),/permission denied/);
+ }finally{await db.exec('RESET ROLE');}
+});
+
 test('installed SDK validator and adapter compose with SQL; lost committed reply never grants retry',async()=>{
  const sdk=createRequire(import.meta.url)('stellar-sdk');
  async function load(relative,imports){

@@ -12,7 +12,7 @@ async function load(file,imports){
  vm.runInNewContext(code,{exports,require(name){assert.ok(Object.hasOwn(imports,name));return imports[name];}},{timeout:1000});return exports;
 }
 const validator=await load('durable-ledger-evidence.ts',{'stellar-sdk':sdk});
-const {recoverDurableTestnetPayment:recover}=await load('durable-recovery.ts',{'./durable-ledger-evidence':validator,'stellar-sdk':sdk});
+const {recoverDurableTestnetPayment:recover,recoverPendingDurableTestnetPayment:recoverPending}=await load('durable-recovery.ts',{'./durable-ledger-evidence':validator,'stellar-sdk':sdk});
 const owner='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222',other='33333333-3333-4333-8333-333333333333';
 function fixture(){
  const key=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,70)),destination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,71)).publicKey();
@@ -32,6 +32,28 @@ test('valid observations persist exact confirmed/failed state and return no send
   const f=fixture();f.record.successful=successful;const result=await recover(id,f.deps);
   assert.equal(result.status,successful?'confirmed':'failed');assert.equal(result.ledger,42);assert.equal(result.attemptId,id);assert.ok(Object.isFrozen(result));
   assert.deepEqual(f.calls,['read_attempt','lookup','confirm_attempt']);assert.deepEqual(Object.keys(result).sort(),['attemptId','hash','ledger','status']);
+ }
+});
+
+test('source-based recovery resolves lost ID through an owned pending row and exact re-read',async()=>{
+ const f=fixture(),read=f.deps.read;
+ f.deps.read=async(name,args)=>{
+  if(name==='read_reserved_attempt'){
+   f.calls.push(name);assert.equal(args.p_owner,owner);assert.equal(args.p_source,f.row.source);assert.equal(args.p_network,sdk.Networks.TESTNET);
+   return{data:[{...f.row}],error:null};
+  }return read(name,args);
+ };
+ assert.equal((await recoverPending(f.deps)).status,'confirmed');
+ assert.deepEqual(f.calls,['read_reserved_attempt','read_attempt','lookup','confirm_attempt']);
+});
+test('absent/mismatched pending identity or expired session never grants replacement send',async()=>{
+ for(const mode of ['empty','multiple','owner','state','ledger','stale','throw']){
+  const f=fixture();f.deps.read=async()=>{
+   if(mode==='throw')throw Error('private');if(mode==='stale')f.expire();
+   const row={...f.row};if(mode==='owner')row.owner_id=other;if(mode==='state')row.state='confirmed';if(mode==='ledger')row.ledger=42;
+   return{data:mode==='empty'?[]:mode==='multiple'?[row,row]:[row],error:null};
+  };
+  const result=await recoverPending(f.deps);assert.equal(result.status,'unresolved');assert.deepEqual(Object.keys(result),['status']);assert.equal(f.calls.length,0);
  }
 });
 test('identity and malformed stored records fail closed before ledger access',async()=>{
@@ -88,8 +110,13 @@ test('actual SQL recovery persists once, survives lost confirmation reply and re
     attemptId=reserved.rows[0].attempt_id;assert.equal(reserved.rows[0].newly_reserved,true);
    }finally{await db.exec('RESET ROLE');}
    f.deps.read=async(name,args)=>{
-    assert.equal(name,'read_attempt');await db.exec('SET ROLE stellar_contract_backend');
-    try{return{data:(await db.query('SELECT * FROM stellar_attempt_contract.read_attempt($1,$2)',[args.p_owner,args.p_id])).rows,error:null};}finally{await db.exec('RESET ROLE');}
+    assert.ok(['read_attempt','read_reserved_attempt'].includes(name));await db.exec('SET ROLE stellar_contract_backend');
+    try{
+     const result=name==='read_attempt'
+      ? await db.query('SELECT * FROM stellar_attempt_contract.read_attempt($1,$2)',[args.p_owner,args.p_id])
+      : await db.query('SELECT * FROM stellar_attempt_contract.read_reserved_attempt($1,$2,$3)',[args.p_owner,args.p_network,args.p_source]);
+     return{data:result.rows,error:null};
+    }finally{await db.exec('RESET ROLE');}
    };
    let loseReply=true,confirmations=0;
    f.deps.confirm=async(name,args)=>{
@@ -100,7 +127,7 @@ test('actual SQL recovery persists once, survives lost confirmation reply and re
      if(loseReply){loseReply=false;throw Error('committed response lost');}return{data,error:null};
     }finally{await db.exec('RESET ROLE');}
    };
-   assert.equal((await recover(attemptId,f.deps)).status,'unresolved');assert.equal(confirmations,1);
+   assert.equal((await recoverPending(f.deps)).status,'unresolved');assert.equal(confirmations,1);
    const expected=successful?'confirmed':'failed';
    const stored=(await db.query('SELECT state,ledger FROM stellar_attempt_contract.attempts')).rows;
    assert.deepEqual(stored,[{state:expected,ledger:42}]);

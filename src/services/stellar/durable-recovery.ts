@@ -15,6 +15,31 @@ const network = Networks.TESTNET;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const unresolved = () => ({ status: 'unresolved' as const });
 const unavailable = () => new Error('Payment recovery unavailable');
+
+/** Find an unresolved attempt after a lost reservation response. Absence is
+ * deliberately unresolved, never permission to sign or reserve another payment.
+ */
+export async function recoverPendingDurableTestnetPayment(deps: Dependencies) {
+  try {
+    const identity = await deps.authenticate();
+    const ownerId = identity.ownerId, source = identity.source;
+    identity.assertCurrent();
+    if (typeof ownerId !== 'string' || !uuid.test(ownerId) || !/^G[A-Z2-7]{55}$/.test(source)) return unresolved();
+    const response = await deps.read('read_reserved_attempt', { p_owner: ownerId, p_network: network, p_source: source });
+    identity.assertCurrent();
+    if (response.error !== null) return unresolved();
+    const row = single(response.data);
+    if (typeof row.id !== 'string' || !uuid.test(row.id) || row.owner_id !== ownerId
+      || row.source !== source || row.network !== network || row.state !== 'reserved' || row.ledger !== null) return unresolved();
+    const attemptId = row.id;
+    // Reuse verified scalar identity, not mutable provider data or a new session.
+    // The inner read revalidates the exact saved row before ledger lookup.
+    return await recoverDurableTestnetPayment(attemptId, { ...deps, authenticate: async () => {
+      identity.assertCurrent();
+      return { ownerId, source, assertCurrent: () => identity.assertCurrent() };
+    } });
+  } catch { return unresolved(); }
+}
 function single(data: unknown) {
   if (!Array.isArray(data) || data.length !== 1 || !data[0] || typeof data[0] !== 'object' || Array.isArray(data[0])) throw unavailable();
   return data[0] as Record<string, unknown>;

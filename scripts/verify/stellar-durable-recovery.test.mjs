@@ -9,10 +9,11 @@ const sdk=createRequire(import.meta.url)('stellar-sdk');
 async function load(file,imports){
  const source=await readFile(new URL(`../../src/services/stellar/${file}`,import.meta.url),'utf8'),exports={};
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- vm.runInNewContext(code,{exports,require(name){assert.ok(Object.hasOwn(imports,name));return imports[name];}},{timeout:1000});return exports;
+ vm.runInNewContext(code,{exports,AbortController,TextDecoder,setTimeout,clearTimeout,require(name){assert.ok(Object.hasOwn(imports,name));return imports[name];}},{timeout:1000});return exports;
 }
 const validator=await load('durable-ledger-evidence.ts',{'stellar-sdk':sdk});
 const {recoverDurableTestnetPayment:recover,recoverPendingDurableTestnetPayment:recoverPending}=await load('durable-recovery.ts',{'./durable-ledger-evidence':validator,'stellar-sdk':sdk});
+const {createTestnetLedgerLookup}=await load('testnet-ledger-lookup.ts',{});
 const owner='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222',other='33333333-3333-4333-8333-333333333333';
 function fixture(){
  const key=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,70)),destination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,71)).publicKey();
@@ -101,6 +102,10 @@ test('actual SQL recovery persists once, survives lost confirmation reply and re
   for(const successful of [true,false]){
    await db.exec('TRUNCATE stellar_attempt_contract.attempts,stellar_attempt_contract.wallet_mappings');
    const f=fixture();f.record.successful=successful;
+   f.deps.lookupTestnet=createTestnetLedgerLookup(async(url,options)=>{
+    assert.equal(url,`https://horizon-testnet.stellar.org/transactions/${f.row.hash}`);assert.equal(options.method,'GET');
+    return new Response(JSON.stringify({hash:f.record.hash,ledger:f.record.ledger_attr,successful:f.record.successful,envelope_xdr:f.record.envelope_xdr}),{headers:{'content-type':'application/json'}});
+   });
    await db.query('INSERT INTO stellar_attempt_contract.wallet_mappings VALUES($1,$2,$3)',[f.row.network,f.row.source,owner]);
    await db.exec('SET ROLE stellar_contract_backend');
    let attemptId;
@@ -134,7 +139,8 @@ test('actual SQL recovery persists once, survives lost confirmation reply and re
    const replay=await recover(attemptId,f.deps);assert.equal(replay.status,expected);assert.equal(replay.ledger,42);assert.equal(confirmations,2);
    assert.equal((await db.query('SELECT count(*)::int AS n FROM stellar_attempt_contract.attempts')).rows[0].n,1);
    // Mapping changes while trusted lookup awaits must deny even a terminal replay.
-   f.deps.lookupTestnet=async()=>{await db.query('UPDATE stellar_attempt_contract.wallet_mappings SET owner_id=$1',[other]);return f.record;};
+   const lookup=f.deps.lookupTestnet;
+   f.deps.lookupTestnet=async hash=>{const observation=await lookup(hash);await db.query('UPDATE stellar_attempt_contract.wallet_mappings SET owner_id=$1',[other]);return observation;};
    assert.equal((await recover(attemptId,f.deps)).status,'unresolved');
    assert.deepEqual((await db.query('SELECT state,ledger FROM stellar_attempt_contract.attempts')).rows,stored);
   }

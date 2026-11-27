@@ -24,7 +24,7 @@ export function createTestnetLedgerLookup(fetcher: typeof fetch = fetch) {
         reader = response.body?.getReader();
         if (!reader || response.status !== 200 || response.redirected) throw unavailable();
         const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-        if (contentType !== 'application/json') throw unavailable();
+        if (contentType !== 'application/json' && contentType !== 'application/hal+json') throw unavailable();
         const chunks: Uint8Array[] = []; let size = 0;
         while (true) {
           const chunk = await reader.read();

@@ -11,6 +11,10 @@ function load(timers={setTimeout,clearTimeout}){
 const create=load(),hash='ab'.repeat(32);
 const body=()=>({hash,ledger:42,successful:true,envelope_xdr:'synthetic'});
 const response=data=>new Response(JSON.stringify(data),{status:200,headers:{'content-type':'application/json; charset=utf-8'}});
+test('accepts Horizon HAL JSON observed from the live testnet endpoint',async()=>{
+ const lookup=create(async()=>new Response(JSON.stringify(body()),{headers:{'content-type':'application/hal+json; charset=utf-8'}}));
+ assert.equal((await lookup(hash)).ledger_attr,42);
+});
 test('pins GET to testnet, excludes credentials/redirects and normalizes only raw ledger',async()=>{
  let calls=0,signal;
  const lookup=create(async(url,options)=>{calls++;assert.equal(url,`https://horizon-testnet.stellar.org/transactions/${hash}`);assert.equal(options.method,'GET');assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store');assert.equal(options.headers.Authorization,undefined);signal=options.signal;return response({...body(),ledger_attr:999,secret:'discard'});});

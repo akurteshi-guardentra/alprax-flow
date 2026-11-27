@@ -162,11 +162,13 @@ test('actual SQL recovery persists once, survives lost confirmation reply and re
     attemptId=reserved.rows[0].attempt_id;assert.equal(reserved.rows[0].newly_reserved,true);
    }finally{await db.exec('RESET ROLE');}
    f.deps.read=async(name,args)=>{
-    assert.ok(['read_attempt','read_reserved_attempt'].includes(name));await db.exec('SET ROLE stellar_contract_backend');
+    assert.ok(['read_attempt','read_reserved_attempt','resolve_wallet'].includes(name));await db.exec('SET ROLE stellar_contract_backend');
     try{
      const result=name==='read_attempt'
       ? await db.query('SELECT * FROM stellar_attempt_contract.read_attempt($1,$2)',[args.p_owner,args.p_id])
-      : await db.query('SELECT * FROM stellar_attempt_contract.read_reserved_attempt($1,$2,$3)',[args.p_owner,args.p_network,args.p_source]);
+      : name==='read_reserved_attempt'
+       ? await db.query('SELECT * FROM stellar_attempt_contract.read_reserved_attempt($1,$2,$3)',[args.p_owner,args.p_network,args.p_source])
+       : await db.query('SELECT * FROM stellar_attempt_contract.resolve_wallet($1,$2,$3)',[args.p_owner,args.p_network,args.p_source]);
      return{data:result.rows,error:null};
     }finally{await db.exec('RESET ROLE');}
    };
@@ -179,7 +181,13 @@ test('actual SQL recovery persists once, survives lost confirmation reply and re
      if(loseReply){loseReply=false;throw Error('committed response lost');}return{data,error:null};
     }finally{await db.exec('RESET ROLE');}
    };
-   assert.equal((await recoverPending(f.deps)).status,'unresolved');assert.equal(confirmations,1);
+   let authentications=0;
+   const runtime=createStellarRecoveryRuntime({
+    auth:{auth:{getUser:async token=>{authentications++;assert.equal(token,'fixture-token');return{data:{user:{id:owner}},error:null};}}},
+    readRpc:f.deps.read,confirmRpc:f.deps.confirm,fetcher:async()=>responseFor(f.record),
+   });
+   assert.equal((await runtime({token:'fixture-token',source:f.row.source,signal:new AbortController().signal})).status,'unresolved');
+   assert.equal(authentications,1);assert.equal(confirmations,1);
    const expected=successful?'confirmed':'failed';
    const stored=(await db.query('SELECT state,ledger FROM stellar_attempt_contract.attempts')).rows;
    assert.deepEqual(stored,[{state:expected,ledger:42}]);

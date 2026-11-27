@@ -6,14 +6,23 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import { PGlite } from '@electric-sql/pglite';
 const sdk=createRequire(import.meta.url)('stellar-sdk');
-async function load(file,imports){
- const source=await readFile(new URL(`../../src/services/stellar/${file}`,import.meta.url),'utf8'),exports={};
+async function load(file,imports,globals={}){
+ const relative=file.startsWith('@shared/')?`../../supabase/functions/_shared/${file.slice(8)}`:`../../src/services/stellar/${file}`;
+ const source=await readFile(new URL(relative,import.meta.url),'utf8'),exports={};
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- vm.runInNewContext(code,{exports,AbortController,TextDecoder,setTimeout,clearTimeout,require(name){assert.ok(Object.hasOwn(imports,name));return imports[name];}},{timeout:1000});return exports;
+ vm.runInNewContext(code,{exports,AbortController,TextDecoder,setTimeout,clearTimeout,...globals,require(name){assert.ok(Object.hasOwn(imports,name));return imports[name];}},{timeout:1000});return exports;
 }
 const validator=await load('durable-ledger-evidence.ts',{'stellar-sdk':sdk});
 const {recoverDurableTestnetPayment:recover,recoverPendingDurableTestnetPayment:recoverPending}=await load('durable-recovery.ts',{'./durable-ledger-evidence':validator,'stellar-sdk':sdk});
 const {createTestnetLedgerLookup}=await load('testnet-ledger-lookup.ts',{});
+const authModule=await load('@shared/payment-identity-adapter.ts',{});
+const identityModule=await load('@shared/stellar-identity-adapter.ts',{'./payment-identity-adapter.ts':authModule});
+const runtimeImports={
+ '../../../supabase/functions/_shared/stellar-identity-adapter.ts':identityModule,
+ './durable-recovery':{recoverDurableTestnetPayment:recover,recoverPendingDurableTestnetPayment:recoverPending},
+ './testnet-ledger-lookup':{createTestnetLedgerLookup},
+};
+const {createStellarRecoveryRuntime}=await load('recovery-runtime.ts',runtimeImports);
 const owner='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222',other='33333333-3333-4333-8333-333333333333';
 function fixture(){
  const key=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,70)),destination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,71)).publicKey();
@@ -28,6 +37,44 @@ function fixture(){
   confirm:async(name,args)=>{calls.push(name);assert.equal(args.p_owner,owner);assert.equal(args.p_id,id);assert.equal(args.p_hash,record.hash);assert.equal(args.p_source,row.source);assert.equal(args.p_network,sdk.Networks.TESTNET);return{data:[{...row,state:args.p_state,ledger:args.p_ledger}],error:null};}};
  return{row,record,deps,calls,expire(){current=false;}};
 }
+function runtimeFixture(){
+ const f=fixture(),controller=new AbortController();
+ const request={token:'fixture-token',source:f.row.source,attemptId:id,signal:controller.signal};
+ const config={auth:{auth:{getUser:async token=>{assert.equal(token,'fixture-token');return{data:{user:{id:owner}},error:null};}}},
+  readRpc:async(name,args)=>name==='resolve_wallet'?{data:[{owner_id:owner,source:f.row.source,network:sdk.Networks.TESTNET}],error:null}:f.deps.read(name,args),
+  confirmRpc:f.deps.confirm,fetcher:async()=>responseFor(f.record)};
+ return{...f,controller,request,config};
+}
+function responseFor(record){return new Response(JSON.stringify({hash:record.hash,ledger:record.ledger_attr,successful:record.successful,envelope_xdr:record.envelope_xdr}),{headers:{'content-type':'application/hal+json'}});}
+test('server runtime composes explicit bearer verification, owned mapping, lookup and confirmation',async()=>{
+ const f=runtimeFixture();const run=createStellarRecoveryRuntime(f.config);
+ // Owner/evidence fields supplied by a caller are deliberately not in the API.
+ const result=await run({...f.request,ownerId:other,ledger:1});assert.equal(result.status,'confirmed');assert.equal(result.ledger,42);
+ assert.deepEqual(f.calls,['read_attempt','confirm_attempt']);
+});
+test('server runtime rejects denied auth/mapping and pre-aborted request before ledger or confirmation',async()=>{
+ for(const mode of ['auth','mapping','abort']){
+  const f=runtimeFixture();let fetches=0;f.config.fetcher=async()=>{fetches++;return responseFor(f.record);};
+  if(mode==='auth')f.config.auth.auth.getUser=async()=>({data:{user:null},error:{status:401}});
+  if(mode==='mapping')f.config.readRpc=async()=>({data:[{owner_id:other,source:f.row.source,network:sdk.Networks.TESTNET}],error:null});
+  if(mode==='abort')f.controller.abort();
+  assert.equal((await createStellarRecoveryRuntime(f.config)(f.request)).status,'unresolved');assert.equal(fetches,0);assert.equal(f.calls.length,0);
+ }
+});
+test('server deadline stops late authentication from starting private work',async()=>{
+ let fire,cleared=false,finishAuth;
+ const {createStellarRecoveryRuntime:create}=await load('recovery-runtime.ts',runtimeImports,{setTimeout(fn,ms){assert.equal(ms,15000);fire=fn;return 1;},clearTimeout(){cleared=true;}});
+ const f=runtimeFixture();let reads=0;f.config.auth.auth.getUser=()=>new Promise(resolve=>finishAuth=resolve);
+ f.config.readRpc=async()=>{reads++;throw Error('unexpected');};
+ const pending=create(f.config)(f.request);fire();assert.equal((await pending).status,'unresolved');assert.equal(cleared,true);
+ finishAuth({data:{user:{id:owner}},error:null});await new Promise(resolve=>setImmediate(resolve));assert.equal(reads,0);
+});
+test('server abort during ledger lookup prevents confirmation despite a late valid response',async()=>{
+ const f=runtimeFixture();let finishFetch,started;
+ const ready=new Promise(resolve=>started=resolve);f.config.fetcher=()=>{started();return new Promise(resolve=>finishFetch=resolve);};
+ const pending=createStellarRecoveryRuntime(f.config)(f.request);await ready;f.controller.abort();assert.equal((await pending).status,'unresolved');
+ finishFetch(responseFor(f.record));await new Promise(resolve=>setImmediate(resolve));assert.ok(!f.calls.includes('confirm_attempt'));
+});
 test('valid observations persist exact confirmed/failed state and return no send capability',async()=>{
  for(const successful of [true,false]){
   const f=fixture();f.record.successful=successful;const result=await recover(id,f.deps);

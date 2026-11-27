@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { PGlite } from '@electric-sql/pglite';
 const sdk=createRequire(import.meta.url)('stellar-sdk');
 async function load(file,imports){
  const source=await readFile(new URL(`../../src/services/stellar/${file}`,import.meta.url),'utf8'),exports={};
@@ -69,4 +70,46 @@ test('terminal replay requires matching fresh ledger evidence and current SQL ow
  const f=fixture();f.row.state='confirmed';f.row.ledger=42;assert.equal((await recover(id,f.deps)).status,'confirmed');
  f.record.successful=false;f.calls.length=0;assert.equal((await recover(id,f.deps)).status,'unresolved');assert.ok(!f.calls.includes('confirm_attempt'));
  f.record.successful=true;f.deps.confirm=async()=>({data:null,error:{message:'mapping changed'}});assert.equal((await recover(id,f.deps)).status,'unresolved');
+});
+
+test('actual SQL recovery persists once, survives lost confirmation reply and rejects reassigned mapping',async()=>{
+ const db=new PGlite();
+ try{
+  await db.exec(await readFile(new URL('./fixtures/stellar-attempt-contract.sql',import.meta.url),'utf8'));
+  for(const successful of [true,false]){
+   await db.exec('TRUNCATE stellar_attempt_contract.attempts,stellar_attempt_contract.wallet_mappings');
+   const f=fixture();f.record.successful=successful;
+   await db.query('INSERT INTO stellar_attempt_contract.wallet_mappings VALUES($1,$2,$3)',[f.row.network,f.row.source,owner]);
+   await db.exec('SET ROLE stellar_contract_backend');
+   let attemptId;
+   try{
+    const reserved=await db.query('SELECT * FROM stellar_attempt_contract.reserve_attempt($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+     [owner,f.row.network,f.row.source,f.row.destination,f.row.hash,f.row.amount_stroops,f.row.max_fee_stroops,f.row.source_sequence,f.row.max_time]);
+    attemptId=reserved.rows[0].attempt_id;assert.equal(reserved.rows[0].newly_reserved,true);
+   }finally{await db.exec('RESET ROLE');}
+   f.deps.read=async(name,args)=>{
+    assert.equal(name,'read_attempt');await db.exec('SET ROLE stellar_contract_backend');
+    try{return{data:(await db.query('SELECT * FROM stellar_attempt_contract.read_attempt($1,$2)',[args.p_owner,args.p_id])).rows,error:null};}finally{await db.exec('RESET ROLE');}
+   };
+   let loseReply=true,confirmations=0;
+   f.deps.confirm=async(name,args)=>{
+    assert.equal(name,'confirm_attempt');confirmations++;await db.exec('SET ROLE stellar_contract_confirmer');
+    try{
+     const data=(await db.query('SELECT * FROM stellar_attempt_contract.confirm_attempt($1,$2,$3,$4,$5,$6,$7)',
+      [args.p_owner,args.p_id,args.p_network,args.p_source,args.p_hash,args.p_state,args.p_ledger])).rows;
+     if(loseReply){loseReply=false;throw Error('committed response lost');}return{data,error:null};
+    }finally{await db.exec('RESET ROLE');}
+   };
+   assert.equal((await recover(attemptId,f.deps)).status,'unresolved');assert.equal(confirmations,1);
+   const expected=successful?'confirmed':'failed';
+   const stored=(await db.query('SELECT state,ledger FROM stellar_attempt_contract.attempts')).rows;
+   assert.deepEqual(stored,[{state:expected,ledger:42}]);
+   const replay=await recover(attemptId,f.deps);assert.equal(replay.status,expected);assert.equal(replay.ledger,42);assert.equal(confirmations,2);
+   assert.equal((await db.query('SELECT count(*)::int AS n FROM stellar_attempt_contract.attempts')).rows[0].n,1);
+   // Mapping changes while trusted lookup awaits must deny even a terminal replay.
+   f.deps.lookupTestnet=async()=>{await db.query('UPDATE stellar_attempt_contract.wallet_mappings SET owner_id=$1',[other]);return f.record;};
+   assert.equal((await recover(attemptId,f.deps)).status,'unresolved');
+   assert.deepEqual((await db.query('SELECT state,ledger FROM stellar_attempt_contract.attempts')).rows,stored);
+  }
+ }finally{await db.close();}
 });

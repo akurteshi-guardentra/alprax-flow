@@ -56,3 +56,15 @@ REVOKE ALL ON FUNCTION stellar_attempt_contract.issue_wallet_challenge(uuid,text
 REVOKE ALL ON FUNCTION stellar_attempt_contract.consume_wallet_challenge(uuid,uuid,text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION stellar_attempt_contract.issue_wallet_challenge(uuid,text,text,timestamptz) TO stellar_challenge_issuer;
 GRANT EXECUTE ON FUNCTION stellar_attempt_contract.consume_wallet_challenge(uuid,uuid,text,text) TO stellar_wallet_provisioner;
+
+-- Exact private lookup for the proof verifier; no browser/issuer/list access.
+-- A read is not a consumption grant: consume rechecks identity/expiry under lock.
+CREATE FUNCTION stellar_attempt_contract.read_wallet_challenge(p_owner uuid,p_id uuid,p_source text)
+RETURNS SETOF stellar_attempt_contract.wallet_challenges
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT * FROM stellar_attempt_contract.wallet_challenges
+  WHERE owner_id=p_owner AND id=p_id AND source=p_source
+    AND consumed_at IS NULL AND expires_at > clock_timestamp();
+$$;
+REVOKE ALL ON FUNCTION stellar_attempt_contract.read_wallet_challenge(uuid,uuid,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION stellar_attempt_contract.read_wallet_challenge(uuid,uuid,text) TO stellar_wallet_provisioner;

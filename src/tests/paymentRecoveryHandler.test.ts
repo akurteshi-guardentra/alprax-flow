@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPaymentRecoveryHandler } from '../../supabase/functions/_shared/payment-recovery-handler';
 const owner = '11111111-1111-4111-8111-111111111111';

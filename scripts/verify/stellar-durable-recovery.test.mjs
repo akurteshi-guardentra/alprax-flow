@@ -201,3 +201,45 @@ test('actual SQL recovery persists once, survives lost confirmation reply and re
   }
  }finally{await db.close();}
 });
+
+const bodyReader=await load('@shared/bounded-json-body.ts',{});
+const {createStellarRecoveryHandler}=await load('recovery-handler.ts',{'../../../supabase/functions/_shared/bounded-json-body.ts':bodyReader},{Response});
+function httpRequest(body,headers={}){return new Request('https://fixture.invalid/recover',{method:'POST',headers:{Authorization:'Bearer fixture-token','Content-Type':'application/json',...headers},body:JSON.stringify(body)});}
+test('HTTP recovery composes authenticated runtime and strips no forbidden caller authority',async()=>{
+ const f=runtimeFixture();const handler=createStellarRecoveryHandler(createStellarRecoveryRuntime(f.config));
+ const result=await handler(httpRequest({source:f.row.source,attemptId:id}));
+ assert.equal(result.status,200);assert.equal(result.headers.get('cache-control'),'no-store');
+ assert.equal((await result.json()).status,'confirmed');assert.deepEqual(f.calls,['read_attempt','confirm_attempt']);
+});
+test('HTTP invalid input cannot reach runtime',async()=>{
+ let calls=0;const handler=createStellarRecoveryHandler(async()=>{calls++;return{status:'unresolved'};});const source=fixture().row.source;
+ for(const body of [null,[],{}, {source,ownerId:owner},{source,network:sdk.Networks.TESTNET},{source,ledger:1},{source,attemptId:null},{source,attemptId:'bad'},{source:'bad'},{source,extra:'x'.repeat(5000)}]){
+  assert.equal((await handler(httpRequest(body))).status,400);
+ }
+ assert.equal((await handler(httpRequest({source},{Authorization:''}))).status,401);
+ assert.equal((await handler(httpRequest({source},{'Content-Type':'text/plain'}))).status,415);
+ const method=await handler(new Request('https://fixture.invalid'));assert.equal(method.status,405);assert.equal(method.headers.get('allow'),'POST');assert.equal(calls,0);
+});
+test('HTTP pending request preserves signal and unresolved response without leaking errors',async()=>{
+ const source=fixture().row.source;let seen;
+ const handler=createStellarRecoveryHandler(async request=>{seen=request;return{status:'unresolved'};});
+ const request=httpRequest({source});const response=await handler(request);
+ assert.equal((await response.json()).status,'unresolved');assert.equal(seen.signal,request.signal);assert.equal(seen.attemptId,undefined);
+ const failed=await createStellarRecoveryHandler(async()=>{throw Error('secret');})(httpRequest({source}));
+ assert.equal(failed.status,503);assert.equal(await failed.text(),' {"status":"unresolved"}'.trim());
+});
+test('HTTP stalled body is bounded and cancelled without runtime work',async()=>{
+ let cancelled=false,calls=0;const stream=new ReadableStream({cancel(){cancelled=true;return new Promise(()=>{});}});
+ const request=new Request('https://fixture.invalid',{method:'POST',duplex:'half',headers:{Authorization:'Bearer fixture-token','Content-Type':'application/json'},body:stream});
+ const response=await createStellarRecoveryHandler(async()=>{calls++;return{status:'unresolved'};},5)(request);
+ assert.equal(response.status,408);assert.equal(calls,0);assert.equal(cancelled,true);
+});
+
+test('HTTP abort suppresses late terminal replies and pre-abort skips runtime',async()=>{
+ const source=fixture().row.source, controller=new AbortController();let complete,started;
+ const ready=new Promise(resolve=>{started=resolve;});
+ const handler=createStellarRecoveryHandler(async()=>{started();return new Promise(resolve=>{complete=resolve;});});
+ const request=new Request(httpRequest({source}),{signal:controller.signal});const pending=handler(request);await ready;controller.abort();complete({status:'confirmed',attemptId:id,hash:'a'.repeat(64),ledger:42});
+ assert.equal((await pending).status,408);
+ let calls=0;assert.equal((await createStellarRecoveryHandler(async()=>{calls++;return{status:'unresolved'};})(new Request(httpRequest({source}),{signal:controller.signal}))).status,408);assert.equal(calls,0);
+});

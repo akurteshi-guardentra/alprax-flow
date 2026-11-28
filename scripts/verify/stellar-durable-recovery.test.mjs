@@ -243,3 +243,51 @@ test('HTTP abort suppresses late terminal replies and pre-abort skips runtime',a
  assert.equal((await pending).status,408);
  let calls=0;assert.equal((await createStellarRecoveryHandler(async()=>{calls++;return{status:'unresolved'};})(new Request(httpRequest({source}),{signal:controller.signal}))).status,408);assert.equal(calls,0);
 });
+
+const reservationIntent=await load('reservation-intent.ts',{'stellar-sdk':sdk});
+const reservation=await load('durable-reservation.ts',{'./reservation-intent':reservationIntent});
+const reservationImports={'../../../supabase/functions/_shared/stellar-identity-adapter.ts':identityModule,'./durable-reservation':reservation};
+const {createStellarReservationRuntime}=await load('reservation-runtime.ts',reservationImports);
+function reservationFixture(){
+ const f=runtimeFixture(),tx=sdk.TransactionBuilder.fromXDR(f.record.envelope_xdr,sdk.Networks.TESTNET);tx.signatures.splice(0);
+ const request={token:'fixture-token',signal:f.controller.signal,envelope:tx.toXDR(),review:{source:f.row.source,destination:f.row.destination,amount:'1.0000001',maxFeeStroops:'200'}};
+ return{...f,request};
+}
+test('reservation runtime uses verified mapping and actual private SQL; replay never grants fresh reservation',async()=>{
+ const db=new PGlite(),f=reservationFixture();
+ try{
+ await db.exec(await readFile(new URL('./fixtures/stellar-attempt-contract.sql',import.meta.url),'utf8'));
+ const calls=[];const rpc=async(name,a)=>{
+ calls.push(name);await db.exec('SET ROLE stellar_contract_backend');
+ try{let r;
+ if(name==='resolve_wallet')r=await db.query('SELECT * FROM stellar_attempt_contract.resolve_wallet($1,$2,$3)',[a.p_owner,a.p_network,a.p_source]);
+ else if(name==='read_attempt')r=await db.query('SELECT * FROM stellar_attempt_contract.read_attempt($1,$2)',[a.p_owner,a.p_id]);
+ else {assert.equal(name,'reserve_attempt');r=await db.query('SELECT * FROM stellar_attempt_contract.reserve_attempt($1,$2,$3,$4,$5,$6,$7,$8,$9)',[a.p_owner,a.p_network,a.p_source,a.p_destination,a.p_hash,a.p_amount,a.p_fee,a.p_sequence,a.p_max_time]);}
+ return{data:r.rows,error:null};}finally{await db.exec('RESET ROLE');}};
+ const run=createStellarReservationRuntime({auth:f.config.auth,rpc,nowSeconds:()=>1795700100});
+ assert.equal((await run(f.request)).kind,'recovery-required');assert.deepEqual(calls,['resolve_wallet']);
+ // Administrator-seeded fixture only: no claim of deployed/proven ownership provisioning.
+ await db.query('INSERT INTO stellar_attempt_contract.wallet_mappings VALUES($1,$2,$3)',[sdk.Networks.TESTNET,f.row.source,owner]);calls.length=0;
+ const first=await run({...f.request,ownerId:other});assert.equal(first.kind,'reserved');assert.equal(first.intent.hash,f.row.hash);assert.deepEqual(calls,['resolve_wallet','reserve_attempt','read_attempt']);
+ assert.equal((await run(f.request)).kind,'recovery-required');
+ assert.equal((await db.query('SELECT count(*)::int AS n FROM stellar_attempt_contract.attempts')).rows[0].n,1);
+ await db.exec('TRUNCATE stellar_attempt_contract.attempts');
+ let loseReply=true;const lost=createStellarReservationRuntime({auth:f.config.auth,nowSeconds:()=>1795700100,rpc:async(name,args)=>{const result=await rpc(name,args);if(name==='reserve_attempt'&&loseReply){loseReply=false;throw Error('committed reply lost');}return result;}});
+ assert.equal((await lost(f.request)).kind,'recovery-required');
+ assert.equal((await db.query('SELECT count(*)::int AS n FROM stellar_attempt_contract.attempts')).rows[0].n,1);
+ assert.equal((await lost(f.request)).kind,'recovery-required');
+ await db.query('UPDATE stellar_attempt_contract.wallet_mappings SET owner_id=$1',[other]);calls.length=0;
+ assert.equal((await run(f.request)).kind,'recovery-required');assert.deepEqual(calls,['resolve_wallet']);
+ }finally{await db.close();}
+});
+test('reservation deadline stops late verified identity from starting private work',async()=>{
+ let finish,fire;const auth={auth:{getUser:()=>new Promise(resolve=>{finish=resolve;})}};let calls=0;
+ const module=await load('reservation-runtime.ts',reservationImports,{setTimeout(fn){fire=fn;return 1;},clearTimeout(){}});
+ const f=reservationFixture(),run=module.createStellarReservationRuntime({auth,rpc:async()=>{calls++;throw Error('unexpected');},nowSeconds:()=>1795700100});
+ const pending=run(f.request);fire();assert.equal((await pending).kind,'recovery-required');finish({data:{user:{id:owner}},error:null});await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,0);
+});
+test('reservation abort during write retains uncertainty and never reads or grants fresh signing',async()=>{
+ const f=reservationFixture();let finish,started;const ready=new Promise(resolve=>{started=resolve;});const calls=[];
+ const rpc=async(name)=>{calls.push(name);if(name==='resolve_wallet')return{data:[{owner_id:owner,source:f.row.source,network:sdk.Networks.TESTNET}],error:null};started();return new Promise(resolve=>{finish=resolve;});};
+ const pending=createStellarReservationRuntime({auth:f.config.auth,rpc,nowSeconds:()=>1795700100})(f.request);await ready;f.controller.abort();assert.equal((await pending).kind,'recovery-required');finish({data:[{attempt_id:id,newly_reserved:true}],error:null});await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(calls,['resolve_wallet','reserve_attempt']);
+});

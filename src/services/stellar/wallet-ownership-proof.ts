@@ -39,7 +39,7 @@ export function verifyWalletOwnershipProof(envelope: string, context: Context): 
       || min < 0 || max <= min || max - min > 180 || nowMs < min * 1000
       || expires !== max * 1000 || tx.signatures.length !== 2) return false;
     const signers = WebAuth.verifyChallengeTxThreshold(envelope, serverKey, Networks.TESTNET,
-      Math.max(1, low, medium), [{ key: signer.key, weight: signer.weight }], homeDomain, webAuthDomain);
+      Math.max(1, low, medium), [{ key: signer.key, weight: signer.weight, type: 'ed25519_public_key' }], homeDomain, webAuthDomain);
     return signers.length === 1 && signers[0] === c.source;
   } catch { return false; }
 }

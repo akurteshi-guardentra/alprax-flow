@@ -68,3 +68,17 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
 $$;
 REVOKE ALL ON FUNCTION stellar_attempt_contract.read_wallet_challenge(uuid,uuid,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION stellar_attempt_contract.read_wallet_challenge(uuid,uuid,text) TO stellar_wallet_provisioner;
+
+-- Read-only recovery of a committed provisioning result, including after expiry.
+-- Current mapping must still belong to this owner; no signing authority implied.
+CREATE FUNCTION stellar_attempt_contract.read_wallet_provisioning(p_owner uuid,p_id uuid,p_source text)
+RETURNS TABLE(challenge_id uuid,owner_id uuid,source text,network text,consumed_at timestamptz)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT c.id,c.owner_id,c.source,c.network,c.consumed_at
+  FROM stellar_attempt_contract.wallet_challenges c
+  JOIN stellar_attempt_contract.wallet_mappings m
+    ON m.network=c.network AND m.source=c.source AND m.owner_id=c.owner_id
+  WHERE c.id=p_id AND c.owner_id=p_owner AND c.source=p_source AND c.consumed_at IS NOT NULL;
+$$;
+REVOKE ALL ON FUNCTION stellar_attempt_contract.read_wallet_provisioning(uuid,uuid,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION stellar_attempt_contract.read_wallet_provisioning(uuid,uuid,text) TO stellar_wallet_provisioner;

@@ -268,7 +268,7 @@ test('reservation runtime uses verified mapping and actual private SQL; replay n
  assert.equal((await run(f.request)).kind,'recovery-required');assert.deepEqual(calls,['resolve_wallet']);
  // Administrator-seeded fixture only: no claim of deployed/proven ownership provisioning.
  await db.query('INSERT INTO stellar_attempt_contract.wallet_mappings VALUES($1,$2,$3)',[sdk.Networks.TESTNET,f.row.source,owner]);calls.length=0;
- const first=await run({...f.request,ownerId:other});assert.equal(first.kind,'reserved');assert.equal(first.intent.hash,f.row.hash);assert.deepEqual(calls,['resolve_wallet','reserve_attempt','read_attempt']);
+ const http=await createStellarReservationHandler(run)(httpRequest(reservationBody(f)));assert.equal(http.status,200);const first=await http.json();assert.equal(first.kind,'reserved');assert.equal(first.intent.hash,f.row.hash);assert.deepEqual(calls,['resolve_wallet','reserve_attempt','read_attempt']);
  assert.equal((await run(f.request)).kind,'recovery-required');
  assert.equal((await db.query('SELECT count(*)::int AS n FROM stellar_attempt_contract.attempts')).rows[0].n,1);
  await db.exec('TRUNCATE stellar_attempt_contract.attempts');
@@ -290,4 +290,19 @@ test('reservation abort during write retains uncertainty and never reads or gran
  const f=reservationFixture();let finish,started;const ready=new Promise(resolve=>{started=resolve;});const calls=[];
  const rpc=async(name)=>{calls.push(name);if(name==='resolve_wallet')return{data:[{owner_id:owner,source:f.row.source,network:sdk.Networks.TESTNET}],error:null};started();return new Promise(resolve=>{finish=resolve;});};
  const pending=createStellarReservationRuntime({auth:f.config.auth,rpc,nowSeconds:()=>1795700100})(f.request);await ready;f.controller.abort();assert.equal((await pending).kind,'recovery-required');finish({data:[{attempt_id:id,newly_reserved:true}],error:null});await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(calls,['resolve_wallet','reserve_attempt']);
+});
+const {createStellarReservationHandler}=await load('reservation-handler.ts',{'stellar-sdk':sdk,'../../../supabase/functions/_shared/bounded-json-body.ts':bodyReader},{Response});
+function reservationBody(f){return{envelope:f.request.envelope,...f.request.review};}
+test('reservation HTTP forwards only intent fields and authenticated token with no-store replies',async()=>{
+ const f=reservationFixture();let seen;const handler=createStellarReservationHandler(async input=>{seen=input;return{kind:'recovery-required'};});
+ const request=httpRequest(reservationBody(f));const response=await handler(request);assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');assert.equal(seen.token,'fixture-token');assert.equal(seen.envelope,f.request.envelope);assert.deepEqual(JSON.parse(JSON.stringify(seen.review)),f.request.review);assert.equal(seen.signal,request.signal);
+});
+test('reservation HTTP rejects caller authority, malformed requests and oversized bodies without runtime calls',async()=>{
+ const f=reservationFixture();let calls=0;const handler=createStellarReservationHandler(async()=>{calls++;return{kind:'recovery-required'};});
+ for(const body of [{...reservationBody(f),ownerId:owner},{...reservationBody(f),network:sdk.Networks.PUBLIC},{...reservationBody(f),source:'bad'},{...reservationBody(f),envelope:''},{...reservationBody(f),amount:1},{...reservationBody(f),envelope:'x'.repeat(4097)},{}])assert.equal((await handler(httpRequest(body))).status,400);
+ assert.equal((await handler(httpRequest(reservationBody(f),{Authorization:''}))).status,401);assert.equal((await handler(httpRequest(reservationBody(f),{'Content-Type':'text/plain'}))).status,415);assert.equal((await handler(new Request('https://fixture.invalid'))).status,405);assert.equal(calls,0);
+});
+test('reservation HTTP sanitizes runtime failure and suppresses late successful replies after abort',async()=>{
+ const f=reservationFixture();const failed=await createStellarReservationHandler(async()=>{throw Error('secret');})(httpRequest(reservationBody(f)));assert.equal(failed.status,503);assert.deepEqual(await failed.json(),{kind:'recovery-required'});
+ const controller=new AbortController();const response=await createStellarReservationHandler(async()=>{controller.abort();return{kind:'reserved',attemptId:id,intent:{}};})(new Request(httpRequest(reservationBody(f)),{signal:controller.signal}));assert.equal(response.status,408);assert.deepEqual(await response.json(),{kind:'recovery-required'});
 });

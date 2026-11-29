@@ -31,7 +31,9 @@ export class EnhancedStellarTransaction {
   private maxRetries: number = 3;
   private retryDelay: number = 1000; // 1 second base delay
 
-  constructor(private checkpoint?: (attempt: StellarAttempt) => Promise<() => void>) {
+  /** The exact unsigned envelope lets a trusted reservation adapter derive and
+   * persist the same intent before any signature or submission. */
+  constructor(private checkpoint?: (attempt: StellarAttempt, unsignedEnvelope: string) => Promise<() => void>) {
     this.server = server;
     this.networkPassphrase = networkPassphrase;
   }
@@ -167,7 +169,7 @@ export class EnhancedStellarTransaction {
         const candidateHash = builtTransaction.hash().toString('hex');
         checkpointStarted = true;
         const assertCurrentOwner = await this.checkpoint({ hash: candidateHash, source: options.source, destination: options.destination,
-          amount: options.amount, network: this.networkPassphrase });
+          amount: options.amount, network: this.networkPassphrase }, builtTransaction.toXDR());
         submittedHash = candidateHash;
         assertCurrentOwner();
         builtTransaction.sign(sourceKeypair);

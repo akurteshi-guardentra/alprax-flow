@@ -161,7 +161,7 @@ test('telemetry failure cannot replace the transaction failure result', async ()
 for (const rejection of [Error('timeout'), Error('ECONNRESET'), null, envelope({ transaction: 'tx_bad_seq' })]) {
   test('submission failure preserves hash and never rebuilds or resubmits', async () => {
     let builds = 0, submissions = 0, loads = 0, signs = 0;
-    const signed = { sign() { signs++; }, hash() { return Buffer.from('ab'.repeat(32), 'hex'); } };
+    const signed = { sign() { signs++; }, toXDR() { return 'fixture-unsigned-xdr'; }, hash() { return Buffer.from('ab'.repeat(32), 'hex'); } };
     const sdk = {
       TransactionBuilder: class {
         addOperation() { return this; }
@@ -210,7 +210,7 @@ test('caller mutation cannot replace source or payment details after account loa
   const sdk = {
     TransactionBuilder: class {
       addOperation(value) { payment = value; return this; }
-      build() { return { sign() {}, hash() { return Buffer.from('cd'.repeat(32), 'hex'); } }; }
+      build() { return { sign() {}, toXDR() { return 'fixture-unsigned-xdr'; }, hash() { return Buffer.from('cd'.repeat(32), 'hex'); } }; }
     },
     Operation: { payment: value => value }, Asset,
   };
@@ -300,7 +300,7 @@ for (const response of [null, {},
     const sdk = {
       TransactionBuilder: class {
         addOperation() { return this; }
-        build() { builds++; return { sign() {}, hash() { return Buffer.from('ab'.repeat(32), 'hex'); } }; }
+        build() { builds++; return { sign() {}, toXDR() { return 'fixture-unsigned-xdr'; }, hash() { return Buffer.from('ab'.repeat(32), 'hex'); } }; }
       },
       Operation: { payment: value => value }, Asset: { native: () => 'native' },
     };
@@ -351,7 +351,7 @@ test('missing recovery checkpoint denies execution before network access', async
 test('checkpoint must finish before signing or submission and failure keeps recovery hold',async()=>{
  let signed=0,submitted=0,release;
  const wait=new Promise(resolve=>{release=resolve});
- const sdk={TransactionBuilder:class{addOperation(){return this;}build(){return{hash:()=>Buffer.from('ab'.repeat(32),'hex'),sign(){signed++;}};}},Operation:{payment:v=>v},Asset:{native:()=> 'native'}};
+ const sdk={TransactionBuilder:class{addOperation(){return this;}build(){return{toXDR:()=> 'fixture-unsigned-xdr',hash:()=>Buffer.from('ab'.repeat(32),'hex'),sign(){signed++;}};}},Operation:{payment:v=>v},Asset:{native:()=> 'native'}};
  const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':networkConfig,'./result-code-error':helper});
  const client=new Client(async record=>{assert.equal(record.hash,'ab'.repeat(32));await wait;throw Error('Storage unavailable');});
  client.server={loadAccount:async()=>({}),fetchBaseFee:async()=>100,submitTransaction:async()=>{submitted++;}};
@@ -440,7 +440,7 @@ test('reservation loss at signing boundaries prevents submission without retry',
    storage:{getItem:()=>raw,setItem(k,v){raw=v;}},locks:{request:async(k,o,fn)=>fn()},
    assertOwner:async()=>{},assertCurrentOwner:()=>{},
   });
-  const sdk={TransactionBuilder:class{addOperation(){return this;}build(){return{hash:()=>Buffer.from('ab'.repeat(32),'hex'),sign(){signs++;if(phase==='after-sign')raw=null;}};}},Operation:{payment:v=>v},Asset:{native:()=> 'native'}};
+  const sdk={TransactionBuilder:class{addOperation(){return this;}build(){return{toXDR:()=> 'fixture-unsigned-xdr',hash:()=>Buffer.from('ab'.repeat(32),'hex'),sign(){signs++;if(phase==='after-sign')raw=null;}};}},Operation:{payment:v=>v},Asset:{native:()=> 'native'}};
   const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':networkConfig,'./result-code-error':helper});
   const client=new Client(async attempt=>{const guard=await journal.reserve(attempt);if(phase==='before-sign')raw=null;return guard;});
   client.server={loadAccount:async()=>{loads++;return{};},fetchBaseFee:async()=>100,submitTransaction:async()=>{submits++;}};
@@ -474,7 +474,7 @@ test('journal fails closed for storage corruption, unavailable locks and changed
 
 test('owner invalidation at checkpoint handoff prevents signing and submission',async()=>{
  let signed=0,submitted=0;
- const sdk={TransactionBuilder:class{addOperation(){return this;}build(){return{hash:()=>Buffer.from('ab'.repeat(32),'hex'),sign(){signed++;}};}},Operation:{payment:v=>v},Asset:{native:()=> 'native'}};
+ const sdk={TransactionBuilder:class{addOperation(){return this;}build(){return{toXDR:()=> 'fixture-unsigned-xdr',hash:()=>Buffer.from('ab'.repeat(32),'hex'),sign(){signed++;}};}},Operation:{payment:v=>v},Asset:{native:()=> 'native'}};
  const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':networkConfig,'./result-code-error':helper});
  const client=new Client(async()=>()=>{throw Error('Owner changed');});
  client.server={loadAccount:async()=>({}),fetchBaseFee:async()=>100,submitTransaction:async()=>{submitted++;}};
@@ -486,7 +486,7 @@ test('existing attempt A prevents candidate B without returning B as recovery id
  const source='G'+'A'.repeat(55),destination='G'+'B'.repeat(55);let stored=null,signs=0,submits=0;
  const journal=createStellarAttemptJournal('owner',source,{storage:{getItem:()=>stored,setItem:(k,v)=>{stored=v;}},locks:{request:async(k,o,fn)=>fn()},assertOwner:async()=>{},assertCurrentOwner:()=>{}});
  await journal.reserve({hash:'aa'.repeat(32),source,destination,maxFeeStroops: '100', amount:'1',network:'Test SDF Network ; September 2015'});
- const sdk={TransactionBuilder:class{addOperation(){return this;}build(){return{hash:()=>Buffer.from('bb'.repeat(32),'hex'),sign(){signs++;}};}},Operation:{payment:v=>v},Asset:{native:()=> 'native'}};
+ const sdk={TransactionBuilder:class{addOperation(){return this;}build(){return{toXDR:()=> 'fixture-unsigned-xdr',hash:()=>Buffer.from('bb'.repeat(32),'hex'),sign(){signs++;}};}},Operation:{payment:v=>v},Asset:{native:()=> 'native'}};
  const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':networkConfig,'./result-code-error':helper});
  const client=new Client(journal.reserve);client.server={loadAccount:async()=>({}),fetchBaseFee:async()=>100,submitTransaction:async()=>{submits++;}};
  const result=await client.executeTransaction(signer(source),{source,destination,maxFeeStroops: '100', amount:'1'});
@@ -693,5 +693,24 @@ test('review guard reaches real authenticated sender across decrypt and checkpoi
   if(phase==='unchanged'){const result=await review.confirm();assert.equal(result.result.success,true);assert.equal(submits,1);assert.equal(JSON.parse(stored).destination,destination);}
   else {await assert.rejects(review.confirm(),/Review changed/);assert.equal(submits,0);assert.equal(stored!==null,phase==='checkpoint');}
   await assert.rejects(review.confirm(),/already used/);assert.equal(decrypts,1);assert.equal(closed,1);
+ }
+});
+
+test('reservation checkpoint receives exact unsigned SDK envelope before signing and cannot trigger retry',async()=>{
+ const sdk=require('stellar-sdk');
+ const {deriveTestnetReservation}=load('src/services/stellar/reservation-intent.ts',{'stellar-sdk':sdk});
+ for(const mode of ['reserved','lost-response']){
+  const key=sdk.Keypair.random(),destination=sdk.Keypair.random().publicKey();let captured,submitted,signs=0,checkpoints=0;
+  const original=key.sign.bind(key);key.sign=(...args)=>{signs++;return original(...args);};
+  const server={loadAccount:async()=>new sdk.Account(key.publicKey(),'10'),fetchBaseFee:async()=>100,submitTransaction:async tx=>{submitted=tx;return{hash:tx.hash().toString('hex'),ledger:42,successful:true};}};
+  const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':{server,networkPassphrase:sdk.Networks.TESTNET},'./result-code-error':helper});
+  const review={source:key.publicKey(),destination,amount:'1.0000001',maxFeeStroops:'100'};
+  const client=new Client(async(attempt,envelope)=>{checkpoints++;captured={attempt,envelope,signs};if(mode==='lost-response')throw Error('network timeout');return()=>{};});
+  const result=await client.executeTransaction(key,review);
+  assert.equal(checkpoints,1);assert.equal(captured.signs,0);
+  const unsigned=sdk.TransactionBuilder.fromXDR(captured.envelope,sdk.Networks.TESTNET);assert.equal(unsigned.signatures.length,0);
+  const intent=deriveTestnetReservation(captured.envelope,review,Math.floor(Date.now()/1000));assert.equal(intent.hash,captured.attempt.hash);assert.equal(intent.sourceSequence,'11');
+  if(mode==='reserved'){assert.equal(result.success,true);assert.equal(submitted.hash().toString('hex'),intent.hash);assert.equal(submitted.signatures.length,1);assert.equal(signs,1);}
+  else{assert.equal(result.reconciliationRequired,true);assert.equal(signs,0);assert.equal(submitted,undefined);}
  }
 });

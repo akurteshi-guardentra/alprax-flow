@@ -714,3 +714,19 @@ test('reservation checkpoint receives exact unsigned SDK envelope before signing
   else{assert.equal(result.reconciliationRequired,true);assert.equal(signs,0);assert.equal(submitted,undefined);}
  }
 });
+
+test('durable wallet path retains local hold on lost reservation reply and gates SDK signing',async()=>{
+ for(const mode of ['reserved','lost','stale']){
+ const sdk=require('stellar-sdk'),key=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,10)),destination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,11)).publicKey();
+ let stored=null,submits=0,closed=0,reserves=0,stale=false;
+ const session={user:{id:'owner'},access_token:'synthetic',refresh_token:'synthetic-refresh',expires_at:Math.floor(Date.now()/1000)+300};
+ const auth={onAuthStateChange:()=>({data:{subscription:{unsubscribe(){closed++;}}}}),getSession:async()=>({data:{session},error:null}),getUser:async()=>({data:{user:{id:'owner'}},error:null})};
+ const server={loadAccount:async source=>new sdk.Account(source,'100'),fetchBaseFee:async()=>100,submitTransaction:async tx=>{submits++;assert.ok(stored);assert.equal(tx.source,key.publicKey());assert.equal(tx.operations[0].destination,destination);assert.equal(tx.operations[0].amount,'1.0000001');assert.equal(tx.signatures.length,1);assert.ok(key.verify(tx.hash(),tx.signatures[0].signature()));return{hash:tx.hash().toString('hex'),ledger:42,successful:true};}};
+ const config={server,networkPassphrase:sdk.Networks.TESTNET};
+ const {EnhancedStellarTransaction:Client}=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':config,'./result-code-error':helper});
+ const {sendDurableAuthenticatedTestnetPayment}=load('src/services/stellar/authenticated-wallet.ts',{'stellar-sdk':sdk,'@/integrations/supabase/client':{supabase:{}},'@/lib/security/encryption':{decryptStellarSecret(){}},'./wallet-session':{captureWalletSession},'./attempt-journal':{createStellarAttemptJournal},'./enhanced-transaction':{EnhancedStellarTransaction:Client}});
+ const query={select(){return this;},eq(){return this;},single:async()=>({data:{user_id:'owner',public_key:key.publicKey(),encrypted_secret:'synthetic'},error:null})};
+ const result=await sendDurableAuthenticatedTestnetPayment({ownerId:'owner',source:key.publicKey(),destination,maxFeeStroops: '100', amount:'1.0000001'}, {client:{auth,from:()=>query},decrypt:async()=>key.secret(),storage:{getItem:()=>stored,setItem:(k,v)=>{stored=v;}},locks:{request:async(k,o,fn)=>fn()},assertSelectedAccount(){if(stale)throw Error('stale');},durableCheckpoint:async(attempt,envelope)=>{reserves++;assert.ok(stored);assert.equal(sdk.TransactionBuilder.fromXDR(envelope,sdk.Networks.TESTNET).signatures.length,0);if(mode==='lost')throw Error('lost');if(mode==='stale')stale=true;return()=>{};}}).catch(error=>({kind:'rejected',error}));
+ assert.equal(reserves,1);assert.equal(closed,1);assert.ok(stored);assert.equal(submits,mode==='reserved'?1:0);if(mode==='reserved'){assert.equal(result.result.success,true);assert.equal(JSON.parse(stored).hash,result.result.hash);}else if(mode==='lost'){assert.equal(result.kind,'recovery-required');assert.equal(result.attempt.hash,JSON.parse(stored).hash);}else assert.equal(result.kind,'rejected');
+ }
+});

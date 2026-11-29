@@ -13,6 +13,8 @@ type Dependencies = {
   locks: LockManager;
   /** UI generation check: invalidates on selected-wallet change or unmount. */
   assertSelectedAccount: () => void;
+  /** Trusted durable checkpoint for the reviewed operation; never caller JSON. */
+  durableCheckpoint?: (attempt: StellarAttempt, envelope: string) => Promise<() => void>;
 };
 
 async function reconcileSavedAttempt(
@@ -66,6 +68,7 @@ export async function readAuthenticatedTestnetRecovery(
  */
 export async function sendAuthenticatedTestnetPayment(input: Request, deps: Dependencies) {
   const request = { ...input };
+  const durableCheckpoint = deps.durableCheckpoint;
   if (!StrKey.isValidEd25519PublicKey(request.source)
     || !StrKey.isValidEd25519PublicKey(request.destination)) throw new Error('Invalid wallet address');
   const scope = await captureWalletSession(deps.client.auth, request.ownerId);
@@ -83,7 +86,16 @@ export async function sendAuthenticatedTestnetPayment(input: Request, deps: Depe
     const journal = createStellarAttemptJournal(request.ownerId, request.source, {
       storage: deps.storage, locks: deps.locks, assertOwner, assertCurrentOwner,
     });
-    const sender = new EnhancedStellarTransaction(journal.reserve);
+    const sender = new EnhancedStellarTransaction(async (attempt, envelope) => {
+      const localGuard = await journal.reserve(attempt);
+      localGuard();
+      if (!durableCheckpoint) return localGuard; // Legacy local-only test composition.
+      const durableGuard = await durableCheckpoint(attempt, envelope);
+      await assertOwner();
+      const guard = () => { assertCurrentOwner(); localGuard(); durableGuard(); };
+      guard();
+      return guard;
+    });
     const existing = await journal.read();
     assertCurrentOwner();
     if (existing) {
@@ -112,6 +124,17 @@ export async function sendAuthenticatedTestnetPayment(input: Request, deps: Depe
     }
     return { kind: 'submission' as const, result };
   } finally { scope.close(); }
+}
+
+/** Durable path requires a trusted reservation checkpoint. The local journal is
+ * retained even if its server response is lost; no retry or hold removal here.
+ * Endpoint authentication and server recovery remain the controller's concern.
+ */
+export async function sendDurableAuthenticatedTestnetPayment(
+  input: Request, deps: Dependencies & { durableCheckpoint: NonNullable<Dependencies['durableCheckpoint']> },
+) {
+  if (typeof deps?.durableCheckpoint !== 'function') throw new Error('Durable payment reservation unavailable');
+  return sendAuthenticatedTestnetPayment(input, deps);
 }
 
 /** Explicit browser dependencies; no work or key retrieval happens on import. */

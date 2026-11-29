@@ -13,3 +13,30 @@ test('client never signs a payment-shaped transaction or overlong challenge',()=
 test('client scope invalidation immediately before signing denies key use',()=>{const f=fixture();let guards=0,signs=0;f.client.sign=()=>{signs++;throw Error('must not sign');};assert.throws(()=>sign(f.unsigned,expected(f),f.client,()=>{if(++guards===2)throw Error('changed owner');}),/Wallet ownership signing unavailable/);assert.equal(signs,0);});
 
 test('client suppresses signed proof when final scope guard rejects',()=>{const f=fixture();let guards=0,signs=0;const original=f.client.sign.bind(f.client);f.client.sign=(...args)=>{signs++;return original(...args);};assert.throws(()=>sign(f.unsigned,expected(f),f.client,()=>{if(++guards===3)throw Error('changed');}),/Wallet ownership signing unavailable/);assert.equal(signs,1);});
+const sessionExports={};
+vm.runInNewContext(ts.transpileModule(await readFile(new URL('../../src/services/stellar/wallet-session.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:sessionExports});
+const authenticatedExports={};
+vm.runInNewContext(ts.transpileModule(await readFile(new URL('../../src/services/stellar/authenticated-ownership-signing.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:authenticatedExports,require(name){if(name==='stellar-sdk')return sdk;if(name==='./wallet-session')return sessionExports;if(name==='./sign-ownership-challenge')return signExports;throw Error(name);}});
+function authenticatedFixture(mode='ok'){
+ const f=fixture();let listener,closed=0,decrypts=0,queries=0;const filters=[];
+ const session={user:{id:f.c.ownerId},access_token:'test-token',refresh_token:'test-refresh',expires_at:Math.floor(Date.now()/1000)+1000};
+ const auth={onAuthStateChange(cb){listener=cb;return{data:{subscription:{unsubscribe(){closed++;}}}};},async getSession(){return{data:{session},error:null};},async getUser(){return{data:{user:{id:mode==='wrong-auth'?'other':f.c.ownerId}},error:null};}};
+ const query={select(){return this;},eq(k,v){filters.push([k,v]);return this;},async single(){queries++;if(mode==='logout-query')listener('SIGNED_OUT',null);return{data:{user_id:mode==='wrong-row'?'other':f.c.ownerId,public_key:f.client.publicKey(),encrypted_secret:'cipher'},error:null};}};
+ const deps={client:{auth,from(table){assert.equal(table,'stellar_accounts');return query;}},async decrypt(cipher,owner){decrypts++;assert.equal(cipher,'cipher');assert.equal(owner,f.c.ownerId);if(mode==='logout-decrypt')listener('SIGNED_OUT',null);return mode==='wrong-key'?sdk.Keypair.random().secret():f.client.secret();},assertSelectedAccount(){if(mode==='changed-wallet')throw Error('changed');}};
+ return{f,deps,filters,counts:()=>({closed,decrypts,queries})};
+}
+test('authenticated ownership signing verifies session, scopes ciphertext query and yields valid SDK proof',async()=>{
+ const x=authenticatedFixture();const output=await authenticatedExports.signAuthenticatedWalletOwnership({ownerId:x.f.c.ownerId,source:x.f.client.publicKey(),envelope:x.f.unsigned},expected(x.f),x.deps);
+ assert.equal(verify(output,x.f.c),true);assert.deepEqual(x.filters,[['user_id',x.f.c.ownerId],['public_key',x.f.client.publicKey()]]);assert.deepEqual(x.counts(),{closed:1,decrypts:1,queries:1});
+});
+test('authenticated signing denies wrong owner, row, key and scope changes with sanitized errors and cleanup',async()=>{
+ for(const mode of ['wrong-auth','wrong-row','wrong-key','logout-query','logout-decrypt','changed-wallet']){
+ const x=authenticatedFixture(mode);await assert.rejects(authenticatedExports.signAuthenticatedWalletOwnership({ownerId:x.f.c.ownerId,source:x.f.client.publicKey(),envelope:x.f.unsigned},expected(x.f),x.deps),/^Error: Wallet ownership signing unavailable$/);
+ assert.equal(x.counts().closed,mode==='changed-wallet'?0:1);if(['wrong-auth','wrong-row','logout-query','changed-wallet'].includes(mode))assert.equal(x.counts().decrypts,0);
+ }
+});
+test('authenticated signing sanitizes malformed inputs before authentication or key retrieval',async()=>{
+ for(const input of [null,{get ownerId(){throw Error('private detail');}}]){
+ const x=authenticatedFixture();await assert.rejects(authenticatedExports.signAuthenticatedWalletOwnership(input,expected(x.f),x.deps),/^Error: Wallet ownership signing unavailable$/);assert.deepEqual(x.counts(),{closed:0,decrypts:0,queries:0});
+ }
+});

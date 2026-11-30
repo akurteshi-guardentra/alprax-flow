@@ -7,6 +7,8 @@ type Dependencies = {
   reserve: (envelope: string, review: Review) => Promise<unknown>;
   assertCurrent: () => void;
   nowSeconds: () => number;
+  /** Retain validated identity for exact-ID recovery; never grants a new send. */
+  onReserved?: (receipt: Readonly<{ attemptId: string; hash: string }>) => void;
 };
 
 /** One reviewed operation per instance. Replays or ambiguous responses cannot
@@ -16,7 +18,7 @@ type Dependencies = {
 export function createDurablePaymentCheckpoint(review: Review, dependencies: Dependencies) {
   const expected = { source: review.source, destination: review.destination,
     amount: review.amount, maxFeeStroops: review.maxFeeStroops };
-  const { reserve, assertCurrent, nowSeconds } = dependencies;
+  const { reserve, assertCurrent, nowSeconds, onReserved } = dependencies;
   let used = false;
   return async (attempt: StellarAttempt, envelope: string): Promise<() => void> => {
     try {
@@ -42,6 +44,8 @@ export function createDurablePaymentCheckpoint(review: Review, dependencies: Dep
           throw new Error('Payment reservation expired; recovery required');
         }
       };
+      guard();
+      onReserved?.(Object.freeze({ attemptId: value.attemptId, hash: intent.hash }));
       guard();
       return guard;
     } catch { throw new Error('Payment reservation unavailable; recovery required'); }

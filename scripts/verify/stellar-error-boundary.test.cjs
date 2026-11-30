@@ -4,11 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
-function load(file, imports) {
+function load(file, imports, globals = {}) {
   const source = fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
   const exports = {};
   const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  vm.runInNewContext(output, { exports, require(name) { assert.ok(Object.hasOwn(imports, name), name); return imports[name]; } }, { timeout: 1000 });
+  vm.runInNewContext(output, { exports, ...globals, require(name) { assert.ok(Object.hasOwn(imports, name), name); return imports[name]; } }, { timeout: 1000 });
   return exports;
 }
 const helper = load('src/services/stellar/result-code-error.ts', {});
@@ -728,5 +728,25 @@ test('durable wallet path retains local hold on lost reservation reply and gates
  const query={select(){return this;},eq(){return this;},single:async()=>({data:{user_id:'owner',public_key:key.publicKey(),encrypted_secret:'synthetic'},error:null})};
  const result=await sendDurableAuthenticatedTestnetPayment({ownerId:'owner',source:key.publicKey(),destination,maxFeeStroops: '100', amount:'1.0000001'}, {client:{auth,from:()=>query},decrypt:async()=>key.secret(),storage:{getItem:()=>stored,setItem:(k,v)=>{stored=v;}},locks:{request:async(k,o,fn)=>fn()},assertSelectedAccount(){if(stale)throw Error('stale');},durableCheckpoint:async(attempt,envelope)=>{reserves++;assert.ok(stored);assert.equal(sdk.TransactionBuilder.fromXDR(envelope,sdk.Networks.TESTNET).signatures.length,0);if(mode==='lost')throw Error('lost');if(mode==='stale')stale=true;return()=>{};}}).catch(error=>({kind:'rejected',error}));
  assert.equal(reserves,1);assert.equal(closed,1);assert.ok(stored);assert.equal(submits,mode==='reserved'?1:0);if(mode==='reserved'){assert.equal(result.result.success,true);assert.equal(JSON.parse(stored).hash,result.result.hash);}else if(mode==='lost'){assert.equal(result.kind,'recovery-required');assert.equal(result.attempt.hash,JSON.parse(stored).hash);}else assert.equal(result.kind,'rejected');
+ }
+});
+test('durable reviewed controller composes authenticated reserve, SDK sender and bound recovery without replay',async()=>{
+ const sdk=require('stellar-sdk');
+ for(const mode of ['confirmed','lost-reservation','lost-submit','wrong-recovery','stale','memo']){
+ const key=sdk.Keypair.random(),destination=sdk.Keypair.random().publicKey();let stored=null,submits=0,reserves=0,recoveries=0,decrypts=0,stale=false,retainedHash,recoveryId;
+ const session={user:{id:'owner'},access_token:'synthetic',refresh_token:'synthetic-refresh',expires_at:Math.floor(Date.now()/1000)+300};
+ const auth={onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getSession:async()=>({data:{session},error:null}),getUser:async()=>({data:{user:{id:'owner'}},error:null})};
+ const server={loadAccount:async()=>new sdk.Account(key.publicKey(),'100'),fetchBaseFee:async()=>100,submitTransaction:async tx=>{submits++;if(mode==='lost-submit')throw Error('lost');return{hash:tx.hash().toString('hex'),ledger:42,successful:true};}};
+ const sender=load('src/services/stellar/enhanced-transaction.ts',{'stellar-sdk':sdk,'@/utils/error-tracking':{captureError(){}},'@/lib/stellar/config':{server,networkPassphrase:sdk.Networks.TESTNET},'./result-code-error':helper});
+ const wallet=load('src/services/stellar/authenticated-wallet.ts',{'stellar-sdk':sdk,'@/integrations/supabase/client':{supabase:{}},'@/lib/security/encryption':{decryptStellarSecret(){}},'./wallet-session':{captureWalletSession},'./attempt-journal':{createStellarAttemptJournal},'./enhanced-transaction':sender});
+ const intent=load('src/services/stellar/reservation-intent.ts',{'stellar-sdk':sdk});const checkpoint=load('src/services/stellar/durable-checkpoint.ts',{'./reservation-intent':intent});const review=load('src/services/stellar/reviewed-payment.ts',{});
+ const authenticated=load('src/services/stellar/authenticated-payment-transport.ts',{'./wallet-session':{captureWalletSession}},{AbortController,setTimeout,clearTimeout});
+ const recovery=load('src/services/stellar/authenticated-payment-recovery.ts',{'./authenticated-payment-transport':authenticated});
+ const controller=load('src/services/stellar/durable-reviewed-payment.ts',{'./reviewed-payment':review,'./durable-checkpoint':checkpoint,'./authenticated-wallet':wallet,'./authenticated-payment-transport':authenticated,'./authenticated-payment-recovery':recovery});
+ const query={select(){return this;},eq(){return this;},single:async()=>({data:{user_id:'owner',public_key:key.publicKey(),encrypted_secret:'synthetic'},error:null})};
+ const transport=async(operation,context)=>{context.assertCurrent();assert.equal(context.token,'synthetic');if(operation.kind==='reserve'){reserves++;assert.ok(stored);const derived=intent.deriveTestnetReservation(operation.envelope,operation.review,Math.floor(Date.now()/1000));retainedHash=derived.hash;if(mode==='lost-reservation')throw Error('lost');if(mode==='stale')stale=true;return{kind:'reserved',attemptId:'11111111-1111-4111-8111-111111111111',intent:derived};}recoveries++;recoveryId=operation.attemptId;return mode==='lost-reservation'?{status:'unresolved'}:{status:'confirmed',attemptId:'11111111-1111-4111-8111-111111111111',hash:mode==='wrong-recovery'?'cd'.repeat(32):retainedHash,ledger:42};};
+ const flow=controller.createDurableReviewedPayment({ownerId:'owner',source:key.publicKey(),destination,amount:'1',maxFeeStroops:'100',memo:mode==='memo'?'unsupported':undefined},{wallet:{client:{auth,from:()=>query},decrypt:async()=>{decrypts++;return key.secret();},storage:{getItem:()=>stored,setItem:(k,v)=>{stored=v;}},locks:{request:async(k,o,fn)=>fn()},assertSelectedAccount(){if(stale)throw Error('stale');}},transport,signal:new AbortController().signal,assertCurrentReview(){}});
+ if(['stale','memo'].includes(mode))await assert.rejects(flow.confirm());else{const result=await flow.confirm();assert.equal(result.status,['confirmed','lost-submit'].includes(mode)?'confirmed':'unresolved');}
+ await assert.rejects(flow.confirm(),/already used/);assert.equal(reserves,mode==='memo'?0:1);assert.equal(submits,['lost-reservation','stale','memo'].includes(mode)?0:1);assert.equal(recoveries,['stale','memo'].includes(mode)?0:1);if(recoveries)assert.equal(recoveryId,mode==='lost-reservation'?undefined:'11111111-1111-4111-8111-111111111111');if(mode==='memo'){assert.equal(decrypts,0);assert.equal(stored,null);}else assert.ok(stored);
  }
 });

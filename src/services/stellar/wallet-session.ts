@@ -41,7 +41,9 @@ export async function captureWalletSession(auth: SupabaseClient['auth'], expecte
       }
     };
     await assertOwner();
-    return { assertOwner, assertCurrentOwner, close };
+    // Only trusted request composition may read this; never persist or log it.
+    const accessToken = () => { assertCurrentOwner(); return token; };
+    return { assertOwner, assertCurrentOwner, accessToken, close };
   } catch {
     close();
     throw new Error('Wallet owner verification failed');

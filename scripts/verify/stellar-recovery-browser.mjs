@@ -12,7 +12,11 @@ import { transform } from 'esbuild';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const logs = join(root, 'logs'); const runId = randomUUID(); const owned = join(logs, `stellar-recovery-browser-${runId}`);
 const profile = join(owned, 'profile'); const marker = join(owned, 'owner.txt');
-const browserExecutable = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+// Select an existing binary only; both modes use a new owned profile and the
+// same strict request audit. Never attach to the owner's normal browser.
+const browserExecutable = process.argv.includes('--chrome')
+  ? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+  : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const violations = []; const requests = new Map(); let nextId = 0; let socket; let browser; let server; let origin; let checks = 0; let evaluations = 0;
 const wait = ms => new Promise(done => setTimeout(done, ms));
 async function bounded(promise, ms, message) { let timer; try { return await Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); })]); } finally { clearTimeout(timer); } }

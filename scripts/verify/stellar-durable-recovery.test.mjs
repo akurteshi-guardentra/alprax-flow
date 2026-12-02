@@ -306,3 +306,58 @@ test('reservation HTTP sanitizes runtime failure and suppresses late successful 
  const f=reservationFixture();const failed=await createStellarReservationHandler(async()=>{throw Error('secret');})(httpRequest(reservationBody(f)));assert.equal(failed.status,503);assert.deepEqual(await failed.json(),{kind:'recovery-required'});
  const controller=new AbortController();const response=await createStellarReservationHandler(async()=>{controller.abort();return{kind:'reserved',attemptId:id,intent:{}};})(new Request(httpRequest(reservationBody(f)),{signal:controller.signal}));assert.equal(response.status,408);assert.deepEqual(await response.json(),{kind:'recovery-required'});
 });
+
+test('client transport crosses real HTTP handlers and SQL reservation/recovery with lost terminal reply',async()=>{
+ const db=new PGlite(),f=reservationFixture();
+ try {
+  await db.exec(await readFile(new URL('./fixtures/stellar-attempt-contract.sql',import.meta.url),'utf8'));
+  await db.query('INSERT INTO stellar_attempt_contract.wallet_mappings VALUES($1,$2,$3)',[sdk.Networks.TESTNET,f.row.source,owner]);
+  const rpc=async(name,a)=>{
+   await db.exec(name==='confirm_attempt'?'SET ROLE stellar_contract_confirmer':'SET ROLE stellar_contract_backend');
+   try {
+    let r;
+    switch(name){
+     case 'resolve_wallet':r=await db.query('SELECT * FROM stellar_attempt_contract.resolve_wallet($1,$2,$3)',[a.p_owner,a.p_network,a.p_source]);break;
+     case 'reserve_attempt':r=await db.query('SELECT * FROM stellar_attempt_contract.reserve_attempt($1,$2,$3,$4,$5,$6,$7,$8,$9)',[a.p_owner,a.p_network,a.p_source,a.p_destination,a.p_hash,a.p_amount,a.p_fee,a.p_sequence,a.p_max_time]);break;
+     case 'read_attempt':r=await db.query('SELECT * FROM stellar_attempt_contract.read_attempt($1,$2)',[a.p_owner,a.p_id]);break;
+     case 'read_reserved_attempt':r=await db.query('SELECT * FROM stellar_attempt_contract.read_reserved_attempt($1,$2,$3)',[a.p_owner,a.p_network,a.p_source]);break;
+     case 'confirm_attempt':r=await db.query('SELECT * FROM stellar_attempt_contract.confirm_attempt($1,$2,$3,$4,$5,$6,$7)',[a.p_owner,a.p_id,a.p_network,a.p_source,a.p_hash,a.p_state,a.p_ledger]);break;
+     default:throw Error('Unexpected RPC');
+    }
+    return {data:r.rows,error:null};
+   } finally {await db.exec('RESET ROLE');}
+  };
+  const handlers={
+   '/reserve':createStellarReservationHandler(createStellarReservationRuntime({auth:f.config.auth,rpc,nowSeconds:()=>1795700100})),
+   '/recover':createStellarRecoveryHandler(createStellarRecoveryRuntime({auth:f.config.auth,readRpc:rpc,confirmRpc:rpc,fetcher:async()=>responseFor(f.record)})),
+  };
+  const {createPaymentTransport}=await load('payment-transport.ts',{}, {URL,TextEncoder});
+  let loseConfirmation=true,requests=0;
+  const transport=createPaymentTransport({reserveUrl:'https://fixture.invalid/reserve',recoverUrl:'https://fixture.invalid/recover'},async(url,init)=>{
+   requests++;const request=new Request(url,init),path=new URL(url).pathname;
+   assert.equal(request.headers.get('authorization'),'Bearer fixture-token');
+   const response=await handlers[path](request);
+   if(path==='/recover'&&loseConfirmation){loseConfirmation=false;throw Error('lost HTTP response after commit');}
+   return response;
+  });
+  const sessionModule=await load('wallet-session.ts',{});
+  const authTransport=await load('authenticated-payment-transport.ts',{'./wallet-session':sessionModule});
+  const {recoverAuthenticatedPayment}=await load('authenticated-payment-recovery.ts',{'./authenticated-payment-transport':authTransport});
+  const session={user:{id:owner},access_token:'fixture-token',refresh_token:'fixture-refresh',expires_at:Math.floor(Date.now()/1000)+300};
+  const config={auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getSession:async()=>({data:{session},error:null}),getUser:async token=>{assert.equal(token,'fixture-token');return{data:{user:{id:owner}},error:null};}},transport,assertSelectedAccount(){}};
+  const signal=new AbortController().signal;
+  const reserved=await authTransport.requestAuthenticatedPayment(owner,{kind:'reserve',envelope:f.request.envelope,review:f.request.review},signal,config);
+  assert.equal(reserved.kind,'reserved');assert.equal(reserved.intent.hash,f.row.hash);
+  assert.equal((await db.query('SELECT state FROM stellar_attempt_contract.attempts')).rows[0].state,'reserved');
+  const known={hash:f.row.hash,attemptId:reserved.attemptId};
+  assert.equal((await recoverAuthenticatedPayment(owner,f.row.source,known,signal,config)).status,'unresolved');
+  assert.deepEqual((await db.query('SELECT state,ledger FROM stellar_attempt_contract.attempts')).rows,[{state:'confirmed',ledger:42}]);
+  const recovered=await recoverAuthenticatedPayment(owner,f.row.source,known,signal,config);
+  assert.equal(recovered.status,'confirmed');assert.equal(recovered.attemptId,reserved.attemptId);assert.equal(recovered.hash,f.row.hash);assert.equal(recovered.ledger,42);
+  assert.equal(requests,3); // no automatic request retry after lost reply
+  assert.equal((await authTransport.requestAuthenticatedPayment(owner,{kind:'reserve',envelope:f.request.envelope,review:f.request.review},signal,config)).kind,'recovery-required');
+  await db.query('UPDATE stellar_attempt_contract.wallet_mappings SET owner_id=$1',[other]);
+  assert.equal((await recoverAuthenticatedPayment(owner,f.row.source,known,signal,config)).status,'unresolved');
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM stellar_attempt_contract.attempts')).rows[0].n,1);
+ } finally {await db.close();}
+});

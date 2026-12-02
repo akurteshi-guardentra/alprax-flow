@@ -15,6 +15,8 @@ type Dependencies = {
   assertSelectedAccount: () => void;
   /** Trusted durable checkpoint for the reviewed operation; never caller JSON. */
   durableCheckpoint?: (attempt: StellarAttempt, envelope: string) => Promise<() => void>;
+  /** Receipt from the trusted checkpoint, persisted before signing. */
+  durableReceipt?: () => Readonly<{ hash: string; attemptId: string }> | undefined;
 };
 
 async function reconcileSavedAttempt(
@@ -69,6 +71,7 @@ export async function readAuthenticatedTestnetRecovery(
 export async function sendAuthenticatedTestnetPayment(input: Request, deps: Dependencies) {
   const request = { ...input };
   const durableCheckpoint = deps.durableCheckpoint;
+  const durableReceipt = deps.durableReceipt;
   if (!StrKey.isValidEd25519PublicKey(request.source)
     || !StrKey.isValidEd25519PublicKey(request.destination)) throw new Error('Invalid wallet address');
   const scope = await captureWalletSession(deps.client.auth, request.ownerId);
@@ -91,6 +94,11 @@ export async function sendAuthenticatedTestnetPayment(input: Request, deps: Depe
       localGuard();
       if (!durableCheckpoint) return localGuard; // Legacy local-only test composition.
       const durableGuard = await durableCheckpoint(attempt, envelope);
+      if (durableReceipt) {
+        const receipt = durableReceipt();
+        if (!receipt || receipt.hash !== attempt.hash) throw new Error('Durable receipt unavailable');
+        await journal.retainReceipt(receipt);
+      }
       await assertOwner();
       const guard = () => { assertCurrentOwner(); localGuard(); durableGuard(); };
       guard();
@@ -101,7 +109,9 @@ export async function sendAuthenticatedTestnetPayment(input: Request, deps: Depe
     if (existing) {
       const confirmation = await reconcileSavedAttempt(sender, journal, existing, assertCurrentOwner);
       assertCurrentOwner();
-      return { kind: 'recovery' as const, attempt: existing, confirmation };
+      const receipt = durableReceipt ? await journal.readReceipt() : null;
+      assertCurrentOwner();
+      return { kind: 'recovery' as const, attempt: existing, confirmation, receipt };
     }
     if (typeof wallet.encrypted_secret !== 'string' || !wallet.encrypted_secret) throw new Error('Wallet signing unavailable');
     let secret = await deps.decrypt(wallet.encrypted_secret, request.ownerId);
@@ -120,9 +130,13 @@ export async function sendAuthenticatedTestnetPayment(input: Request, deps: Depe
     if (result.reconciliationRequired && !result.hash) {
       const attempt = await journal.read();
       assertCurrentOwner();
-      return { kind: 'recovery-required' as const, attempt };
+      const receipt = durableReceipt ? await journal.readReceipt() : null;
+      assertCurrentOwner();
+      return { kind: 'recovery-required' as const, attempt, receipt };
     }
-    return { kind: 'submission' as const, result };
+    const receipt = durableReceipt ? await journal.readReceipt() : null;
+    assertCurrentOwner();
+    return { kind: 'submission' as const, result, receipt };
   } finally { scope.close(); }
 }
 

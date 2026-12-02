@@ -38,13 +38,14 @@ export function createDurableReviewedPayment(input: Input, options: {
     });
     const result = await sendDurableAuthenticatedTestnetPayment(request, {
       client, decrypt, storage, locks, assertSelectedAccount: guard, durableCheckpoint: checkpoint,
+      durableReceipt: () => reserved,
     });
     guard();
     const hash = result.kind === 'submission' ? result.result.hash : result.attempt?.hash;
     if (!hash) return { status: 'unresolved' as const };
     // Works after uncertain reservation/submit and when an earlier hold is found.
     // Recover by source when the durable attempt ID did not reach this client.
-    const attemptId = reserved?.hash === hash ? reserved.attemptId : undefined;
+    const attemptId = result.receipt?.hash === hash ? result.receipt.attemptId : undefined;
     const confirmation = await recoverAuthenticatedPayment(request.ownerId, request.source, { hash, attemptId }, signal, config);
     guard();
     return confirmation;

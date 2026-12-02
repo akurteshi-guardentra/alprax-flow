@@ -21,6 +21,14 @@ type JournalDependencies = {
 export function createStellarAttemptJournal(ownerId: string, source: string, deps: JournalDependencies) {
   if (!ownerId || !/^G[A-Z2-7]{55}$/.test(source)) throw new Error('Invalid attempt scope');
   const key = `alprax:stellar:testnet:attempt:${encodeURIComponent(ownerId)}:${source}`;
+  const receiptKey = `${key}:receipt`;
+  const validReceipt = (value: { hash: string; attemptId: string }) => {
+    if (typeof value.hash !== 'string' || typeof value.attemptId !== 'string'
+      || !/^[a-f0-9]{64}$/.test(value.hash)
+      || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value.attemptId)) {
+      throw new Error('Attempt receipt unavailable');
+    }
+  };
   const parse = (raw: string): StellarAttempt => {
     const record = JSON.parse(raw);
     if (record?.version !== 1 || record.ownerId !== ownerId || record.source !== source
@@ -34,6 +42,51 @@ export function createStellarAttemptJournal(ownerId: string, source: string, dep
     return { hash: record.hash, source, destination: record.destination, amount: record.amount, network: record.network };
   };
   return {
+    /** Recovery hint only: server must verify ownership and exact ledger intent.
+     * A separate record preserves the immutable pre-signing journal guard.
+     */
+    async retainReceipt(receipt: { hash: string; attemptId: string }): Promise<void> {
+      const saved = { hash: receipt.hash, attemptId: receipt.attemptId };
+      validReceipt(saved);
+      await deps.assertOwner();
+      if (!deps.locks?.request) throw new Error('Safe payment coordination unavailable');
+      await deps.locks.request(key, { mode: 'exclusive' }, async () => {
+        await deps.assertOwner();
+        deps.assertCurrentOwner();
+        const attemptRaw = deps.storage.getItem(key);
+        if (attemptRaw === null || parse(attemptRaw).hash !== saved.hash) throw new Error('Attempt receipt mismatch');
+        const raw = JSON.stringify({ version: 1, ownerId, source, attemptRaw, ...saved });
+        const previous = deps.storage.getItem(receiptKey);
+        if (previous !== null && previous !== raw) throw new Error('Attempt receipt changed');
+        deps.storage.setItem(receiptKey, raw);
+        await deps.assertOwner();
+        deps.assertCurrentOwner();
+        if (deps.storage.getItem(key) !== attemptRaw || deps.storage.getItem(receiptKey) !== raw) {
+          throw new Error('Attempt receipt changed');
+        }
+      });
+    },
+    async readReceipt(): Promise<Readonly<{ hash: string; attemptId: string }> | null> {
+      await deps.assertOwner();
+      deps.assertCurrentOwner();
+      const attemptRaw = deps.storage.getItem(key);
+      const raw = deps.storage.getItem(receiptKey);
+      let receipt: { hash: string; attemptId: string } | null = null;
+      if (raw !== null) {
+        const record = JSON.parse(raw);
+        if (attemptRaw === null || record?.version !== 1 || record.ownerId !== ownerId
+          || record.source !== source || record.attemptRaw !== attemptRaw
+          || record.hash !== parse(attemptRaw).hash) throw new Error('Attempt receipt mismatch');
+        validReceipt(record);
+        receipt = Object.freeze({ hash: record.hash, attemptId: record.attemptId });
+      }
+      await deps.assertOwner();
+      deps.assertCurrentOwner();
+      if (deps.storage.getItem(key) !== attemptRaw || deps.storage.getItem(receiptKey) !== raw) {
+        throw new Error('Attempt receipt changed');
+      }
+      return receipt;
+    },
     async read(): Promise<StellarAttempt | null> {
       await deps.assertOwner();
       const raw = deps.storage.getItem(key);

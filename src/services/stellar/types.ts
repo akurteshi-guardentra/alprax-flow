@@ -1,3 +1,5 @@
+import type { Asset } from 'stellar-sdk';
+
 // Types for the Stellar service
 export interface StellarKeypair {
   publicKey: string;
@@ -19,7 +21,7 @@ export interface PaymentParams {
   sourceSecretKey: string;
   destinationPublicKey: string;
   amount: string;
-  asset?: any;
+  asset?: Asset;
   memo?: string;
 }
 
@@ -44,7 +46,7 @@ export type TransactionStatus = 'initiated' | 'submitted' | 'pending' | 'complet
 export interface TransactionTimelineEvent {
   status: TransactionStatus;
   timestamp: string;
-  details?: any;
+  details?: unknown;
 }
 
 export interface TransactionWithAccount {

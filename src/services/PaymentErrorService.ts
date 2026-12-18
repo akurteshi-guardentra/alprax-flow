@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import type { Json } from '@/integrations/supabase/types';
 import { toast } from 'sonner';
 
 export interface PaymentError {
@@ -7,7 +8,7 @@ export interface PaymentError {
   transaction_id?: string;
   error_type: string;
   error_message: string;
-  error_details: Record<string, any>;
+  error_details: Json | null;
   stellar_tx_hash?: string;
   retry_count: number;
   created_at: string;
@@ -18,7 +19,7 @@ export interface LogPaymentErrorParams {
   transactionId?: string;
   errorType: 'validation' | 'network' | 'stellar' | 'balance' | 'unknown';
   errorMessage: string;
-  errorDetails?: Record<string, any>;
+  errorDetails?: { [key: string]: Json | undefined };
   stellarTxHash?: string;
   retryCount?: number;
 }

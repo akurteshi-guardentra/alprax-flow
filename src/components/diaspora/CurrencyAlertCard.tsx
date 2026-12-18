@@ -62,7 +62,7 @@ export function CurrencyAlertCard() {
     });
   };
 
-  const getAlertStatus = (alert: any) => {
+  const getAlertStatus = (alert: (typeof mockAlerts)[number]) => {
     const { target_rate, current_rate, alert_type } = alert;
     
     if (alert_type === 'above' && current_rate >= target_rate) {

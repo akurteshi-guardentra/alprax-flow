@@ -28,6 +28,28 @@ function fixture() {
   return { store, client, dependencies, controller, get record() { return record; }, replace(next: AuthorityRecord) { record = next; } };
 }
 describe('unwired authority upgrade controller', () => {
+  it('two controllers sharing authority admit only one concurrent upgrade', async () => {
+    const f = fixture();
+    const otherFactory = vi.fn(() => f.client);
+    const other = createAuthorityUpgradeController(f.store, { ...f.dependencies, createClient: otherFactory });
+    const results = await Promise.all([f.controller.upgrade('factor', 'code'), other.upgrade('factor', 'code')]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(f.dependencies.createClient.mock.calls.length + otherFactory.mock.calls.length).toBe(1);
+    expect(f.store.publish).toHaveBeenCalledOnce();
+    f.controller.close(); other.close();
+  });
+  it('logout from a second controller blocks an in-flight upgrade publication', async () => {
+    const f = fixture(); const wait = deferred<unknown>();
+    f.dependencies.verifyResult.mockReturnValue(wait.promise);
+    const other = createAuthorityUpgradeController(f.store, f.dependencies);
+    const pending = f.controller.upgrade('factor', 'code'); await tick();
+    expect(f.client.verifyChallenge).toHaveBeenCalledOnce();
+    expect(await other.logout()).toBe(true);
+    wait.resolve({ ...origin(), assurance: 'aal2' });
+    expect(await pending).toBe(false); expect(f.record.phase).toBe('empty');
+    expect(f.client.dispose).toHaveBeenCalledOnce();
+    f.controller.close(); other.close();
+  });
   it('uses private captured identity, independent verification and one-use publication', async () => {
     const f = fixture(); expect(await f.controller.upgrade('factor', '123456')).toBe(true);
     expect(f.dependencies.createClient).toHaveBeenCalledWith(origin()); expect(f.dependencies.verifyResult).toHaveBeenCalledWith({ raw: 'not-trusted' });

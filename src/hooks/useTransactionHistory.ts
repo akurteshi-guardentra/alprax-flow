@@ -3,7 +3,7 @@ import { useQuery, useQueryClient, type QueryObserverResult } from '@tanstack/re
 import { getEnhancedTransactionHistory } from '@/services/stellar/history';
 import { useAuth } from '@/contexts/AuthContext';
 import { useStellarAccount } from './useStellarAccount';
-import { useTransactionSubmission } from './useTransactionSubmission';
+import { useFiatQuote } from './useFiatQuote';
 
 type HistoryRows = Awaited<ReturnType<typeof getEnhancedTransactionHistory>>;
 
@@ -11,7 +11,7 @@ export function useTransactionHistory() {
   const queryClient = useQueryClient();
   const { user, loading } = useAuth();
   const { publicKey } = useStellarAccount();
-  const { fiatRate, defaultFiat } = useTransactionSubmission();
+  const { fiatRate, defaultFiat } = useFiatQuote();
   const ownerId = !loading ? user?.id ?? null : null;
   const scope = useMemo(() => ({ ownerId, publicKey }), [ownerId, publicKey]);
   const committed = useRef<typeof scope | null>(null);

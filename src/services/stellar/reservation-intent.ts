@@ -1,4 +1,4 @@
-import { Networks, StrKey, Transaction, TransactionBuilder } from 'stellar-sdk';
+import { Networks, StrKey, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
 
 type Review = { source: string; destination: string; amount: string; maxFeeStroops: string };
 
@@ -33,7 +33,7 @@ export function deriveTestnetReservation(envelope: string, review: Review, nowSe
     if (op.type !== 'payment' || !op.asset.isNative() || op.source !== undefined
       || op.destination !== review.destination || stroops(op.amount) !== stroops(review.amount)) throw invalid();
     return Object.freeze({ network: Networks.TESTNET, source: tx.source, destination: op.destination,
-      hash: tx.hash().toString('hex'), amountStroops: stroops(op.amount).toString(),
+      hash: Array.from(tx.hash(), byte => byte.toString(16).padStart(2, '0')).join(''), amountStroops: stroops(op.amount).toString(),
       maxFeeStroops: review.maxFeeStroops, sourceSequence: tx.sequence, maxTime: tx.timeBounds.maxTime });
   } catch { throw invalid(); } // No raw envelope/parser details in errors.
 }

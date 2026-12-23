@@ -1,4 +1,4 @@
-import { StrKey } from 'stellar-sdk';
+import { StrKey } from '@stellar/stellar-sdk';
 import { createVerifiedOwnerVerifier, type VerifiedAuthClient } from '../../../supabase/functions/_shared/payment-identity-adapter.ts';
 import type { AttemptRpc } from '../../../supabase/functions/_shared/payment-attempt-repository.ts';
 import { createTestnetAccountLookup } from './testnet-account-lookup';

@@ -1,4 +1,4 @@
-import { StrKey } from 'stellar-sdk';
+import { StrKey } from '@stellar/stellar-sdk';
 import { readBody, BodyReadInterrupted } from '../../../supabase/functions/_shared/bounded-json-body.ts';
 import type { createWalletChallengeIssuer } from './ownership-issuance';
 import type { createWalletOwnershipRuntime } from './ownership-runtime';

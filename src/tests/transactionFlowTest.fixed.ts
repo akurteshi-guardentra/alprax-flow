@@ -76,7 +76,7 @@ async function testTransactionFlow() {
     const amount = '50'; // Send 50 XLM
     
     // Use the imported Keypair to create a keypair from the secret
-    const { Keypair } = await import('stellar-sdk');
+    const { Keypair } = await import('@stellar/stellar-sdk');
     const senderKeypair = Keypair.fromSecret(senderSecret);
     
     // Use the direct payment method to avoid authentication issues

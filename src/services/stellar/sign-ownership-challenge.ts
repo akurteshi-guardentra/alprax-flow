@@ -1,4 +1,4 @@
-import { Keypair, Networks, StrKey, WebAuth } from 'stellar-sdk';
+import { Keypair, Networks, StrKey, WebAuth } from '@stellar/stellar-sdk';
 
 type Expected = { source: string; serverKey: string; homeDomain: string; webAuthDomain: string };
 

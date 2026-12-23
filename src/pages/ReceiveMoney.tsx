@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Download, Copy, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { useStellarAccount } from "@/hooks/useStellarAccount";
-import { StrKey } from "stellar-sdk";
+import { StrKey } from "@stellar/stellar-sdk";
 import QRCode from "qrcode";
 
 const ReceiveMoney = () => {

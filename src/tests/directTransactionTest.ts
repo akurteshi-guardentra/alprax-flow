@@ -4,7 +4,7 @@
 import { sendPayment } from '../lib/stellar/payment';
 import { server } from '../lib/stellar/config';
 import { createTestAccount, fundTestAccountDirect } from './stellarTestUtils';
-import { Keypair, TransactionBuilder, Operation, Asset, Networks } from 'stellar-sdk';
+import { Keypair, TransactionBuilder, Operation, Asset, Networks } from '@stellar/stellar-sdk';
 
 async function fetchAccountBalance(publicKey: string): Promise<string> {
   try {

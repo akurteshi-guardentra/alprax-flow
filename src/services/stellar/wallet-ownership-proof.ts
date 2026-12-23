@@ -1,4 +1,4 @@
-import { Networks, StrKey, WebAuth } from 'stellar-sdk';
+import { Networks, StrKey, WebAuth } from '@stellar/stellar-sdk';
 
 type Challenge = { owner_id: string; source: string; network: string; hash: string;
   issued_at: string; expires_at: string; consumed_at: string | null };
@@ -33,7 +33,7 @@ export function verifyWalletOwnershipProof(envelope: string, context: Context): 
     );
     const min = Number(tx.timeBounds?.minTime), max = Number(tx.timeBounds?.maxTime);
     const domain = tx.operations[1];
-    if (clientAccountID !== c.source || memo !== null || tx.hash().toString('hex') !== c.hash
+    if (clientAccountID !== c.source || memo !== null || Array.from(tx.hash(), byte => byte.toString(16).padStart(2, '0')).join('') !== c.hash
       || tx.operations.length !== 2 || domain.type !== 'manageData' || domain.name !== 'web_auth_domain'
       || domain.source !== serverKey || !Number.isSafeInteger(min) || !Number.isSafeInteger(max)
       || min < 0 || max <= min || max - min > 180 || nowMs < min * 1000

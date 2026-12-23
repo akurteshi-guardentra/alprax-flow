@@ -11,7 +11,7 @@ vi.mock('@/hooks/useTransactions', () => { throw new Error('Submission transacti
 vi.mock('@/hooks/useSecurityAnalysis', () => { throw new Error('Security analysis forbidden'); });
 vi.mock('@/services/EnhancedPaymentService', () => { throw new Error('Payment execution forbidden'); });
 vi.mock('@/integrations/supabase/client', () => { throw new Error('Real client forbidden'); });
-vi.mock('stellar-sdk', () => { throw new Error('Real SDK forbidden'); });
+vi.mock('@stellar/stellar-sdk', () => { throw new Error('Real SDK forbidden'); });
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
 const deferred = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; };
 const response = (rate: unknown, ok = true) => ({ ok, json: vi.fn(async () => ({ stellar: { eur: rate } })) }) as unknown as Response;

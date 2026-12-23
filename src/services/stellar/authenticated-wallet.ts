@@ -1,4 +1,4 @@
-import { Keypair, StrKey } from 'stellar-sdk';
+import { Keypair, StrKey } from '@stellar/stellar-sdk';
 import { supabase } from '@/integrations/supabase/client';
 import { decryptStellarSecret } from '@/lib/security/encryption';
 import { captureWalletSession } from './wallet-session';

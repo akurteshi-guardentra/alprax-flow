@@ -9,7 +9,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: 
 vi.mock('@/lib/stellar/payment', () => ({ sendPayment: mocks.send, fundTestAccount: mocks.fund }));
 vi.mock('@/lib/stellar/utils', () => ({ checkAddressExists: mocks.check }));
 vi.mock('@/lib/security/encryption', () => ({ decryptStellarSecret: mocks.decrypt }));
-vi.mock('stellar-sdk', () => ({ Keypair: { fromSecret: mocks.key } }));
+vi.mock('@stellar/stellar-sdk', () => ({ Keypair: { fromSecret: mocks.key } }));
 vi.mock('sonner', () => ({ toast: {} }));
 
 const fetchMock = vi.fn();

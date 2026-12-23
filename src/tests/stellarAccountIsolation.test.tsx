@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => mocks.auth }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: mocks.getUser }, from: mocks.from } }));
 vi.mock('@/lib/security/encryption', () => ({ encryptStellarSecret: mocks.encrypt }));
-vi.mock('stellar-sdk', () => ({
+vi.mock('@stellar/stellar-sdk', () => ({
   Horizon: { Server: class { loadAccount = mocks.load; } },
   Keypair: { random: mocks.random },
   StrKey: { isValidEd25519PublicKey: (value: string) => mocks.keys.includes(value) },

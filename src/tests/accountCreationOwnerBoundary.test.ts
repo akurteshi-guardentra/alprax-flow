@@ -5,7 +5,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: {
   getSession: vi.fn(async () => ({ data: { session: mocks.session }, error: null })), getUser: mocks.getUser,
   onAuthStateChange: (listener: (event: string, session: unknown) => void) => { mocks.listeners.add(listener); return { data: { subscription: { unsubscribe: () => { mocks.listeners.delete(listener); mocks.unsubscribe(); } } } }; },
 }, from: mocks.from } }));
-vi.mock('stellar-sdk', () => ({ Keypair: { random: mocks.random } }));
+vi.mock('@stellar/stellar-sdk', () => ({ Keypair: { random: mocks.random } }));
 vi.mock('@/lib/security/encryption', () => ({ encryptStellarSecret: mocks.encrypt }));
 vi.mock('@/lib/stellar/config', () => ({ server: { loadAccount: mocks.load } }));
 vi.mock('@/lib/stellar/utils', () => ({ getBalance: mocks.balance }));

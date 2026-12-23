@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { StrKey } from 'stellar-sdk';
+import { StrKey } from '@stellar/stellar-sdk';
 import { useAuth } from '@/contexts/AuthContext';
 import { EnhancedStellarTransaction } from '@/services/stellar/enhanced-transaction';
 import { createReviewedPayment } from '@/services/stellar/reviewed-payment';

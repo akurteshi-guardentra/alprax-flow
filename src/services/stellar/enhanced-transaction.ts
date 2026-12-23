@@ -1,4 +1,4 @@
-import { Asset, Horizon, Keypair, Operation, Transaction, TransactionBuilder, Memo } from 'stellar-sdk';
+import { Asset, Horizon, Keypair, Operation, Transaction, TransactionBuilder, Memo } from '@stellar/stellar-sdk';
 import { captureError } from '@/utils/error-tracking';
 import { server, networkPassphrase } from '@/lib/stellar/config';
 import { resultCodeError, safeErrorField } from './result-code-error';
@@ -65,7 +65,7 @@ export class EnhancedStellarTransaction {
         // Only this sender's single native payment shape is supported here.
         const transaction = TransactionBuilder.fromXDR(result.envelope_xdr, this.networkPassphrase);
         if (expected.hash !== hash || expected.network !== this.networkPassphrase
-          || transaction.hash().toString('hex') !== hash || !(transaction instanceof Transaction)
+          || Array.from(transaction.hash(), byte => byte.toString(16).padStart(2, '0')).join('') !== hash || !(transaction instanceof Transaction)
           || transaction.source !== expected.source || transaction.operations.length !== 1) {
           return { status: 'unresolved', hash };
         }
@@ -166,7 +166,7 @@ export class EnhancedStellarTransaction {
 
         // Retain identity before crossing the network boundary. Never rebuild
         // after submission: a lost response does not prove non-execution.
-        const candidateHash = builtTransaction.hash().toString('hex');
+        const candidateHash = Array.from(builtTransaction.hash(), byte => byte.toString(16).padStart(2, '0')).join('');
         checkpointStarted = true;
         const assertCurrentOwner = await this.checkpoint({ hash: candidateHash, source: options.source, destination: options.destination,
           amount: options.amount, network: this.networkPassphrase }, builtTransaction.toXDR());

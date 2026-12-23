@@ -1,5 +1,5 @@
 
-import { Keypair } from 'stellar-sdk';
+import { Keypair } from '@stellar/stellar-sdk';
 import { TestAccount } from '../lib/stellar/types';
 
 // Create a test account without requiring authentication

@@ -6,7 +6,7 @@ vi.mock('@/hooks/useFundingIntegration', () => { throw new Error('Funding hook f
 vi.mock('@/services/FundingIntegrationService', () => { throw new Error('Funding service forbidden in unavailable UI'); });
 vi.mock('@/integrations/supabase/client', () => { throw new Error('Real client forbidden'); });
 vi.mock('@/contexts/AuthContext', () => { throw new Error('Auth context forbidden'); });
-vi.mock('stellar-sdk', () => { throw new Error('SDK forbidden'); });
+vi.mock('@stellar/stellar-sdk', () => { throw new Error('SDK forbidden'); });
 vi.mock('@stripe/stripe-js', () => { throw new Error('Payment SDK forbidden'); });
 import { PaymentMethodSelector } from '@/components/payment/PaymentMethodSelector';
 import AddFunds from '@/pages/AddFunds';

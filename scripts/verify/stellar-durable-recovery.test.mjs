@@ -5,15 +5,15 @@ import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { PGlite } from '@electric-sql/pglite';
-const sdk=createRequire(import.meta.url)('stellar-sdk');
+const sdk=createRequire(import.meta.url)('@stellar/stellar-sdk');
 async function load(file,imports,globals={}){
  const relative=file.startsWith('@shared/')?`../../supabase/functions/_shared/${file.slice(8)}`:`../../src/services/stellar/${file}`;
  const source=await readFile(new URL(relative,import.meta.url),'utf8'),exports={};
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  vm.runInNewContext(code,{exports,AbortController,TextDecoder,setTimeout,clearTimeout,...globals,require(name){assert.ok(Object.hasOwn(imports,name));return imports[name];}},{timeout:1000});return exports;
 }
-const validator=await load('durable-ledger-evidence.ts',{'stellar-sdk':sdk});
-const {recoverDurableTestnetPayment:recover,recoverPendingDurableTestnetPayment:recoverPending}=await load('durable-recovery.ts',{'./durable-ledger-evidence':validator,'stellar-sdk':sdk});
+const validator=await load('durable-ledger-evidence.ts',{'@stellar/stellar-sdk':sdk});
+const {recoverDurableTestnetPayment:recover,recoverPendingDurableTestnetPayment:recoverPending}=await load('durable-recovery.ts',{'./durable-ledger-evidence':validator,'@stellar/stellar-sdk':sdk});
 const {createTestnetLedgerLookup}=await load('testnet-ledger-lookup.ts',{});
 const authModule=await load('@shared/payment-identity-adapter.ts',{});
 const identityModule=await load('@shared/stellar-identity-adapter.ts',{'./payment-identity-adapter.ts':authModule});
@@ -28,7 +28,7 @@ function fixture(){
  const key=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,70)),destination=sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32,71)).publicKey();
  const tx=new sdk.TransactionBuilder(new sdk.Account(key.publicKey(),'12'),{fee:'100',networkPassphrase:sdk.Networks.TESTNET,timebounds:{minTime:0,maxTime:1795700300}})
   .addOperation(sdk.Operation.payment({destination,asset:sdk.Asset.native(),amount:'1.0000001'})).build();tx.sign(key);
- const row={id,owner_id:owner,network:sdk.Networks.TESTNET,source:key.publicKey(),destination,hash:tx.hash().toString('hex'),amount_stroops:'10000001',max_fee_stroops:'200',source_sequence:'13',max_time:'1795700300',state:'reserved',ledger:null};
+ const row={id,owner_id:owner,network:sdk.Networks.TESTNET,source:key.publicKey(),destination,hash:Buffer.from(tx.hash()).toString('hex'),amount_stroops:'10000001',max_fee_stroops:'200',source_sequence:'13',max_time:'1795700300',state:'reserved',ledger:null};
  const record={hash:row.hash,ledger_attr:42,successful:true,envelope_xdr:tx.toXDR()};
  const calls=[];let current=true;
  const deps={authenticate:async()=>({ownerId:owner,source:row.source,assertCurrent(){if(!current)throw Error('stale secret');}}),
@@ -244,7 +244,7 @@ test('HTTP abort suppresses late terminal replies and pre-abort skips runtime',a
  let calls=0;assert.equal((await createStellarRecoveryHandler(async()=>{calls++;return{status:'unresolved'};})(new Request(httpRequest({source}),{signal:controller.signal}))).status,408);assert.equal(calls,0);
 });
 
-const reservationIntent=await load('reservation-intent.ts',{'stellar-sdk':sdk});
+const reservationIntent=await load('reservation-intent.ts',{'@stellar/stellar-sdk':sdk});
 const reservation=await load('durable-reservation.ts',{'./reservation-intent':reservationIntent});
 const reservationImports={'../../../supabase/functions/_shared/stellar-identity-adapter.ts':identityModule,'./durable-reservation':reservation};
 const {createStellarReservationRuntime}=await load('reservation-runtime.ts',reservationImports);
@@ -291,7 +291,7 @@ test('reservation abort during write retains uncertainty and never reads or gran
  const rpc=async(name)=>{calls.push(name);if(name==='resolve_wallet')return{data:[{owner_id:owner,source:f.row.source,network:sdk.Networks.TESTNET}],error:null};started();return new Promise(resolve=>{finish=resolve;});};
  const pending=createStellarReservationRuntime({auth:f.config.auth,rpc,nowSeconds:()=>1795700100})(f.request);await ready;f.controller.abort();assert.equal((await pending).kind,'recovery-required');finish({data:[{attempt_id:id,newly_reserved:true}],error:null});await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(calls,['resolve_wallet','reserve_attempt']);
 });
-const {createStellarReservationHandler}=await load('reservation-handler.ts',{'stellar-sdk':sdk,'../../../supabase/functions/_shared/bounded-json-body.ts':bodyReader},{Response});
+const {createStellarReservationHandler}=await load('reservation-handler.ts',{'@stellar/stellar-sdk':sdk,'../../../supabase/functions/_shared/bounded-json-body.ts':bodyReader},{Response});
 function reservationBody(f){return{envelope:f.request.envelope,...f.request.review};}
 test('reservation HTTP forwards only intent fields and authenticated token with no-store replies',async()=>{
  const f=reservationFixture();let seen;const handler=createStellarReservationHandler(async input=>{seen=input;return{kind:'recovery-required'};});

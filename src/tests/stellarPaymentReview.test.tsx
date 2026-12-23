@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent, act } from '@testing-library/react';
 const mocks = vi.hoisted(() => ({ owner: 'a' as string | null, quote: vi.fn() }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mocks.owner ? { id: mocks.owner } : null, loading: false }) }));
-vi.mock('stellar-sdk', () => ({ StrKey: { isValidEd25519PublicKey: (key: string) => key === 'recipient' } }));
+vi.mock('@stellar/stellar-sdk', () => ({ StrKey: { isValidEd25519PublicKey: (key: string) => key === 'recipient' } }));
 vi.mock('@/services/stellar/enhanced-transaction', () => ({ EnhancedStellarTransaction: class { getFeeQuote = mocks.quote; } }));
 import { StellarPaymentReview } from '@/components/transaction/StellarPaymentReview';
 afterEach(() => { cleanup(); mocks.owner = 'a'; mocks.quote.mockReset(); });

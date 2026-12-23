@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { Horizon, Keypair, StrKey } from 'stellar-sdk';
+import { Horizon, Keypair, StrKey } from '@stellar/stellar-sdk';
 import { toast } from 'sonner';
 import { encryptStellarSecret } from '@/lib/security/encryption';
 

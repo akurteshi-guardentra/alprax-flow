@@ -1,4 +1,4 @@
-import { Networks, StrKey, Transaction, TransactionBuilder } from 'stellar-sdk';
+import { Networks, StrKey, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
 import type { deriveTestnetReservation } from './reservation-intent';
 
 type Intent = ReturnType<typeof deriveTestnetReservation>;
@@ -24,7 +24,7 @@ export function validateDurableLedgerEvidence(intent: Intent, observation: unkno
       || ledger <= 0 || ledger > 2147483647 || typeof successful !== 'boolean'
       || typeof envelope !== 'string' || !envelope.length || envelope.length > 16384) return null;
     const tx = TransactionBuilder.fromXDR(envelope, Networks.TESTNET);
-    if (!(tx instanceof Transaction) || tx.hash().toString('hex') !== hash
+    if (!(tx instanceof Transaction) || Array.from(tx.hash(), byte => byte.toString(16).padStart(2, '0')).join('') !== hash
       || tx.source !== intent.source || tx.sequence !== intent.sourceSequence
       || BigInt(tx.fee) <= 0n || BigInt(tx.fee) > BigInt(intent.maxFeeStroops)
       || tx.memo.type !== 'none' || !tx.timeBounds || tx.timeBounds.minTime !== '0'

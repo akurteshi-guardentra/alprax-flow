@@ -1,4 +1,4 @@
-import { StrKey } from 'stellar-sdk';
+import { StrKey } from '@stellar/stellar-sdk';
 const endpoint = 'https://horizon-testnet.stellar.org/accounts/';
 const maxBytes = 131072;
 const deadlineMs = 10000;

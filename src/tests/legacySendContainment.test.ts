@@ -16,7 +16,7 @@ vi.mock('@/services/TransactionQueueService', () => ({ TransactionQueueService: 
 vi.mock('@/services/PaymentErrorService', () => ({ PaymentErrorService: { logError: effects.log } }));
 vi.mock('@/lib/haptics', () => ({ hapticFeedback: effects.haptic }));
 vi.mock('sonner', () => ({ toast: { success: effects.toast, error: effects.toast, info: effects.toast } }));
-vi.mock('stellar-sdk', () => ({ Keypair: { fromSecret: effects.key }, TransactionBuilder: effects.build, Operation: { payment: effects.operation }, Asset: { native: effects.asset }, Memo: { text: effects.memo } }));
+vi.mock('@stellar/stellar-sdk', () => ({ Keypair: { fromSecret: effects.key }, TransactionBuilder: effects.build, Operation: { payment: effects.operation }, Asset: { native: effects.asset }, Memo: { text: effects.memo } }));
 vi.mock('@/lib/currency/abstractionLayer', () => ({ convertFiatToXLM: effects.convert, convertXLMToFiat: effects.convert, getExchangeRates: effects.rate, getUserPreferredCurrency: effects.currency }));
 vi.mock('@/lib/stellar/utils', () => ({ checkAddressExists: effects.load, getBalance: effects.balance }));
 

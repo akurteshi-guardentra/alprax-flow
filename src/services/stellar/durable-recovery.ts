@@ -1,5 +1,5 @@
 import { validateDurableLedgerEvidence } from './durable-ledger-evidence';
-import { Networks } from 'stellar-sdk';
+import { Networks } from '@stellar/stellar-sdk';
 
 type Rpc = (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 type Dependencies = {

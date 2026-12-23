@@ -1,4 +1,4 @@
-import { Keypair } from 'stellar-sdk';
+import { Keypair } from '@stellar/stellar-sdk';
 import { supabase } from '@/integrations/supabase/client';
 import { StellarAccount } from '@/lib/stellar/types';
 import { server } from '@/lib/stellar/config';

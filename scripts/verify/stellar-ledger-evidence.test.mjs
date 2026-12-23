@@ -6,11 +6,11 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 // Actual SDK, pure synthetic records. No network or ledger submission.
-const sdk=createRequire(import.meta.url)('stellar-sdk');
+const sdk=createRequire(import.meta.url)('@stellar/stellar-sdk');
 async function load(file){
  const source=await readFile(new URL(`../../src/services/stellar/${file}`,import.meta.url),'utf8'),exports={};
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- vm.runInNewContext(code,{exports,require(name){assert.equal(name,'stellar-sdk');return sdk;}},{timeout:1000});return exports;
+ vm.runInNewContext(code,{exports,require(name){assert.equal(name,'@stellar/stellar-sdk');return sdk;}},{timeout:1000});return exports;
 }
 const {deriveTestnetReservation}=await load('reservation-intent.ts');
 const {validateDurableLedgerEvidence:validate}=await load('durable-ledger-evidence.ts');
@@ -42,7 +42,7 @@ test('rejects every altered durable binding, malformed amount and unsupported ne
 });
 test('rejects different real envelope and fee-bump envelope even with matching claimed hash',()=>{
  const {intent,record}=fixture();
- const different=transaction();different.addSignature(destination.publicKey(),destination.sign(different.hash()).toString('base64'));
+ const different=transaction();different.addSignature(destination.publicKey(),Buffer.from(destination.sign(different.hash())).toString('base64'));
  // Signatures do not change transaction identity; ledger transport must establish provenance.
  assert.ok(validate(intent,{...record,envelope_xdr:different.toXDR()}));
  const bumped=sdk.TransactionBuilder.buildFeeBumpTransaction(source,'200',different,sdk.Networks.TESTNET);
@@ -54,11 +54,14 @@ test('rejects different real envelope and fee-bump envelope even with matching c
 test('rejects negative subunit SDK amount even when claimed hash and positive stored magnitude match',()=>{
  const {intent,record}=fixture();
  // Construct hostile XDR directly because the SDK builder rejects negative inputs.
- const tx=transaction(),xdr=tx.toEnvelope();
- xdr.v1().tx().operations()[0].body().paymentOp().amount(sdk.xdr.Int64.fromString('-1'));
- const envelope=xdr.toXDR('base64');
+ const tx=transaction(),raw=Buffer.from(tx.toEnvelope().toXdr());
+ // The amount is the only 10000001-stroop int64 in this envelope.
+ const positive=Buffer.alloc(8);positive.writeBigInt64BE(10000001n);
+ const offset=raw.indexOf(positive);assert.ok(offset>0);assert.equal(raw.indexOf(positive,offset+1),-1);
+ raw.writeBigInt64BE(-1n,offset);
+ const envelope=raw.toString('base64');
  const parsed=sdk.TransactionBuilder.fromXDR(envelope,sdk.Networks.TESTNET);
  assert.equal(parsed.operations[0].amount,'-0.0000001');
- const hash=parsed.hash().toString('hex');
+ const hash=Buffer.from(parsed.hash()).toString('hex');
  assert.equal(validate({...intent,hash,amountStroops:'1'},{...record,hash,envelope_xdr:envelope}),null);
 });

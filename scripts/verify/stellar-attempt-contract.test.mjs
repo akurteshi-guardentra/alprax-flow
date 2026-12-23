@@ -81,13 +81,13 @@ test('confirmation role is isolated from browser/reservation roles and has no di
 });
 
 test('installed SDK validator and adapter compose with SQL; lost committed reply never grants retry',async()=>{
- const sdk=createRequire(import.meta.url)('stellar-sdk');
+ const sdk=createRequire(import.meta.url)('@stellar/stellar-sdk');
  async function load(relative,imports){
   const code=await readFile(new URL(relative,import.meta.url),'utf8'),exports={};
   const output=ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   vm.runInNewContext(output,{exports,require(name){assert.ok(Object.hasOwn(imports,name));return imports[name];}},{timeout:1000});return exports;
  }
- const validator=await load('../../src/services/stellar/reservation-intent.ts',{'stellar-sdk':sdk});
+ const validator=await load('../../src/services/stellar/reservation-intent.ts',{'@stellar/stellar-sdk':sdk});
  const {reserveDurableTestnetPayment}=await load('../../src/services/stellar/durable-reservation.ts',{'./reservation-intent':validator});
  const authModule=await load('../../supabase/functions/_shared/payment-identity-adapter.ts',{});
  const {createStellarIdentityVerifier}=await load('../../supabase/functions/_shared/stellar-identity-adapter.ts',{'./payment-identity-adapter.ts':authModule});
@@ -122,7 +122,7 @@ test('installed SDK validator and adapter compose with SQL; lost committed reply
   const first=await reserveDurableTestnetPayment(input,deps);assert.equal(first.kind,lost?'recovery-required':'reserved');assert.equal(writes,1);
   const second=await reserveDurableTestnetPayment(input,deps);assert.equal(second.kind,'recovery-required');assert.equal(typeof second.attemptId,'string');assert.equal(writes,2);
   const rows=(await db.query('SELECT hash,amount_stroops::text AS amount FROM stellar_attempt_contract.attempts')).rows;
-  assert.equal(rows.length,1);assert.equal(rows[0].hash,tx.hash().toString('hex'));assert.equal(rows[0].amount,'10000001');
+  assert.equal(rows.length,1);assert.equal(rows[0].hash,Buffer.from(tx.hash()).toString('hex'));assert.equal(rows[0].amount,'10000001');
  }
 });
 

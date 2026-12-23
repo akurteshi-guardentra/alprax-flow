@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 const mocks = vi.hoisted(() => ({ publicKey: 'address-a' as string | undefined, qr: vi.fn() }));
 vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => ({ publicKey: mocks.publicKey, isLoading: false }) }));
-vi.mock('stellar-sdk', () => ({ StrKey: { isValidEd25519PublicKey: (key: string) => ['address-a', 'address-b'].includes(key) } }));
+vi.mock('@stellar/stellar-sdk', () => ({ StrKey: { isValidEd25519PublicKey: (key: string) => ['address-a', 'address-b'].includes(key) } }));
 vi.mock('qrcode', () => ({ default: { toDataURL: mocks.qr } }));
 import ReceiveMoney from '@/pages/ReceiveMoney';
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); mocks.qr.mockReset(); });

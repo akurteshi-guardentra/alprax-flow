@@ -1,4 +1,4 @@
-import { Keypair, Networks, StrKey, WebAuth } from 'stellar-sdk';
+import { Keypair, Networks, StrKey, WebAuth } from '@stellar/stellar-sdk';
 import { createVerifiedOwnerVerifier, type VerifiedAuthClient } from '../../../supabase/functions/_shared/payment-identity-adapter.ts';
 import type { AttemptRpc } from '../../../supabase/functions/_shared/payment-attempt-repository.ts';
 
@@ -35,7 +35,7 @@ export function createWalletChallengeIssuer(config: Configuration) {
         if (!ownerId) return unavailable();
         const envelope = WebAuth.buildChallengeTx(signer, source, homeDomain, 180, Networks.TESTNET, webAuthDomain);
         const { tx } = WebAuth.readChallengeTx(envelope, serverKey, Networks.TESTNET, homeDomain, webAuthDomain);
-        const hash = tx.hash().toString('hex');
+        const hash = Array.from(tx.hash(), byte => byte.toString(16).padStart(2, '0')).join('');
         const expiresMs = Number(tx.timeBounds?.maxTime) * 1000;
         const expiresAt = new Date(expiresMs).toISOString();
         current();

@@ -11,7 +11,7 @@ vi.mock('@/services/UserProfileService', () => ({ UserProfileService: {} }));
 vi.mock('@/lib/stellar/payment', () => ({ sendPayment: mocks.effect }));
 vi.mock('@/services/EnhancedPaymentService', () => ({ EnhancedPaymentService: { executePayment: mocks.effect } }));
 vi.mock('@/integrations/supabase/client', () => { throw new Error('Real client forbidden'); });
-vi.mock('stellar-sdk', () => { throw new Error('Real SDK forbidden'); });
+vi.mock('@stellar/stellar-sdk', () => { throw new Error('Real SDK forbidden'); });
 import { useTransactionSubmission } from '@/hooks/useTransactionSubmission';
 const deferred = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; };
 const response = (data: unknown, ok = true) => ({ ok, json: vi.fn(async () => data) });

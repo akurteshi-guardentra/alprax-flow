@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { StrKey } from 'stellar-sdk';
+import { StrKey } from '@stellar/stellar-sdk';
 import { useStellarAccount } from '@/hooks/useStellarAccount';
 import { StellarRecoveryStatus } from '@/components/transaction/StellarRecoveryStatus';
 import { StellarPaymentReview } from '@/components/transaction/StellarPaymentReview';

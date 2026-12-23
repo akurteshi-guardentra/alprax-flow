@@ -1,5 +1,5 @@
 
-import { Keypair, TransactionBuilder, Operation, Asset, Memo } from 'stellar-sdk';
+import { Keypair, TransactionBuilder, Operation, Asset, Memo } from '@stellar/stellar-sdk';
 import { toast } from "sonner";
 import { hapticFeedback } from "@/lib/haptics";
 import { server, network, config } from './config';

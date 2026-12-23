@@ -9,7 +9,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: 
 vi.mock('@/lib/stellar/enhanced-account', () => ({ captureCreationOwner: mocks.capture, createStellarAccountForUser: mocks.create }));
 vi.mock('@/lib/stellar/utils', () => ({ getBalance: mocks.balance }));
 vi.mock('@/lib/currency/abstractionLayer', () => ({ convertXLMToFiat: mocks.convert, generateAccountId: () => { throw new Error('Identifier generation forbidden'); } }));
-vi.mock('stellar-sdk', () => { throw new Error('Real SDK forbidden'); });
+vi.mock('@stellar/stellar-sdk', () => { throw new Error('Real SDK forbidden'); });
 vi.mock('@/lib/stellar/config', () => { throw new Error('Real network configuration forbidden'); });
 vi.mock('@/lib/security/encryption', () => { throw new Error('Real encryption forbidden'); });
 import { AbstractAccountService } from '@/services/account/AbstractAccountService';

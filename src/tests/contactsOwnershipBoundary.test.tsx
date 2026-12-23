@@ -13,7 +13,7 @@ vi.mock('@/components/ui/button', () => ({ Button: ({ onClick, children, 'aria-l
   return <button aria-label={label} onClick={run}>{children}</button>;
 } }));
 vi.mock('@/integrations/supabase/client', () => { throw new Error('Real client forbidden'); });
-vi.mock('stellar-sdk', () => { throw new Error('Real SDK forbidden'); });
+vi.mock('@stellar/stellar-sdk', () => { throw new Error('Real SDK forbidden'); });
 vi.mock('@/lib/haptics', () => { throw new Error('Device effect forbidden'); });
 import Contacts from '@/pages/Contacts';
 const recipient = (owner = 'A', name = 'Alice'): FavoriteRecipient => ({ id: 'saved-' + owner, user_id: owner, recipient_name: name, stellar_address: 'saved-address', country: 'AT', currency: 'EUR' });

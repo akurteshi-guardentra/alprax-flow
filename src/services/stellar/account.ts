@@ -1,5 +1,5 @@
 
-import { Keypair } from 'stellar-sdk';
+import { Keypair } from '@stellar/stellar-sdk';
 import { toast } from "sonner";
 import { hapticFeedback } from "@/lib/haptics";
 import { server } from './config';

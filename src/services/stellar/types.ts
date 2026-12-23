@@ -1,4 +1,4 @@
-import type { Asset } from 'stellar-sdk';
+import type { Asset } from '@stellar/stellar-sdk';
 
 // Types for the Stellar service
 export interface StellarKeypair {

@@ -9,6 +9,11 @@ export function safeErrorField(error: unknown, key: 'message' | 'name'): string 
   }
 }
 
+/** Horizon answers 404 only when the account is not on the ledger. */
+export function isAccountNotFound(error: unknown): boolean {
+  return (error as { response?: { status?: unknown } } | null | undefined)?.response?.status === 404;
+}
+
 export function resultCodeError(error: unknown): string | undefined {
   const field = (value: unknown, key: string): unknown => {
     if (value === null || typeof value !== 'object') return undefined;

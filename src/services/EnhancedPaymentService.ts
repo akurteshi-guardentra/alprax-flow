@@ -1,6 +1,7 @@
 import { sendPayment, PaymentResult } from '@/lib/stellar/payment';
 import { getAccount } from '@/lib/stellar/account';
 import { server } from '@/lib/stellar/config';
+import { accountExists, ACCOUNT_LOOKUP_UNAVAILABLE } from '@/lib/stellar/account-lookup';
 import { PaymentErrorService } from './PaymentErrorService';
 import { TransactionQueueService } from './TransactionQueueService';
 import { supabase } from '@/integrations/supabase/client';
@@ -74,9 +75,11 @@ export class EnhancedPaymentService {
 
         // Verify destination account exists
         try {
-          await server.loadAccount(params.destinationAddress);
-        } catch (error) {
-          errors.push('Recipient account does not exist on the Stellar network');
+          if (!await accountExists(params.destinationAddress)) {
+            errors.push('Recipient account does not exist on the Stellar network');
+          }
+        } catch {
+          errors.push(ACCOUNT_LOOKUP_UNAVAILABLE);
         }
       }
 
@@ -103,13 +106,15 @@ export class EnhancedPaymentService {
     
     if (!validationResult.isValid) {
       const errorMessage = validationResult.errors.join(', ');
+      const errorType = validationResult.errors.every(error => error === ACCOUNT_LOOKUP_UNAVAILABLE)
+        ? 'network' : 'validation';
       await PaymentErrorService.logError({
-        errorType: 'validation',
+        errorType,
         errorMessage,
         errorDetails: { validationErrors: validationResult.errors }
       });
       
-      PaymentErrorService.showUserFriendlyError('validation', errorMessage);
+      PaymentErrorService.showUserFriendlyError(errorType, errorMessage);
       return { success: false, error: errorMessage };
     }
 

@@ -12,8 +12,8 @@ export async function getBalance(publicKey: string): Promise<{ asset: string; ba
     const account = await server.loadAccount(publicKey);
     console.log('Account loaded successfully');
     
-    return account.balances.map((balance: any) => ({
-      asset: balance.asset_type === 'native' ? 'XLM' : balance.asset_code,
+    return account.balances.map(balance => ({
+      asset: 'asset_code' in balance ? balance.asset_code : balance.asset_type === 'native' ? 'XLM' : balance.asset_type,
       balance: balance.balance,
     }));
   } catch (error) {

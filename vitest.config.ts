@@ -133,6 +133,8 @@ export default defineConfig({
       'src/tests/schedulerAuth.test.ts',
       'src/tests/errorMessage.test.ts',
       'src/tests/performanceInfo.test.tsx',
+      'src/tests/supabaseConfig.test.ts',
+      'src/tests/LoginForm.test.tsx',
     ],
     exclude: [
       '**/node_modules/**',

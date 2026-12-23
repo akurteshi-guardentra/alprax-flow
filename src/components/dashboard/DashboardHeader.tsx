@@ -5,7 +5,7 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { AlpraxBrandHeader } from "@/components/brand/AlpraxLogo";
 import { useAuth } from "@/contexts/AuthContext";
-import { Bell, HelpCircle, Settings } from "lucide-react";
+import { HelpCircle, Settings } from "lucide-react";
 import { UserMenu } from "./UserMenu";
 
 export function DashboardHeader() {
@@ -69,17 +69,6 @@ export function DashboardHeader() {
               >
                 <HelpCircle className="w-4 h-4" />
                 <span className="hidden sm:inline sm:ml-2">Help</span>
-              </Button>
-              
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-white/70 hover:text-white hover:bg-white/10 transition-all duration-300 px-2 sm:px-3 relative"
-                onClick={() => navigate('/notifications')}
-              >
-                <Bell className="w-4 h-4" />
-                <span className="hidden sm:inline sm:ml-2">Alerts</span>
-                <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
               </Button>
             </div>
             

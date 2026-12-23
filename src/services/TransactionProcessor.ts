@@ -121,7 +121,7 @@ export class TransactionProcessor {
           // Log final failure
           await PaymentErrorService.logError({
             transactionId: transaction.id,
-            errorType: result.errorType as any || 'unknown',
+            errorType: (result.errorType as Parameters<typeof PaymentErrorService.logError>[0]['errorType'] | undefined) || 'unknown',
             errorMessage: `Transaction failed after ${transaction.max_attempts} attempts: ${result.error}`,
             errorDetails: {
               transaction,

@@ -123,8 +123,6 @@ const Login = () => {
             setPassword={loginHook.setPassword}
             isLoading={loginHook.isLoading}
             onSubmit={loginHook.handleLogin}
-            onFingerprint={async () => { invalidateReset(); await loginHook.handleFingerprint(); }}
-            onNumberAuth={() => { invalidateReset(); loginHook.handleNumberAuth(); }}
             onForgotPassword={handleForgotPassword}
           />
         </motion.div>

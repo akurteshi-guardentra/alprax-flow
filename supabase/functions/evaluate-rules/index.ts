@@ -34,12 +34,12 @@ serve(async (req) => {
       throw fetchError;
     }
 
-    const results: any[] = [];
+    const results: Record<string, unknown>[] = [];
 
     for (const rule of dueRules || []) {
       try {
-        const actionConfig = rule.action_config as any;
-        const triggerConfig = rule.trigger_config as any;
+        const actionConfig = rule.action_config as { recipient_email?: string; amount?: number; memo?: string; currency?: string };
+        const triggerConfig = rule.trigger_config as { frequency?: string };
 
         // Queue the payment
         const { data: txData, error: txError } = await supabase

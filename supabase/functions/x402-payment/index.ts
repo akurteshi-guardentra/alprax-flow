@@ -89,7 +89,7 @@ async function verifyPaymentOnStellar(txHash: string, expectedAmount: string, ex
   }
 }
 
-function validateTransaction(txData: any, expectedMemo: string): { valid: boolean; error?: string } {
+function validateTransaction(txData: { successful?: boolean; memo_type?: string; memo?: string }, expectedMemo: string): { valid: boolean; error?: string } {
   if (!txData.successful) {
     return { valid: false, error: "Transaction was not successful" };
   }
@@ -189,7 +189,7 @@ serve(async (req) => {
     }
 
     // === Process the paid action ===
-    let result: any;
+    let result: Record<string, unknown>;
 
     switch (action) {
       case "pay": {

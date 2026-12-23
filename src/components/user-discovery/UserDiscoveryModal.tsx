@@ -38,7 +38,7 @@ export function UserDiscoveryModal({ open, onOpenChange, onUserSelected }: UserD
 
       if (error) throw error;
 
-      const data = resp?.data as any[] | undefined;
+      const data = resp?.data as DiscoveredUser[] | undefined;
       if (data && data.length > 0) {
         setFoundUser(data[0]);
       } else {

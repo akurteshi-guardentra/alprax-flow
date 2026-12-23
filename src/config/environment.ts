@@ -1,3 +1,5 @@
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from './supabase';
+
 // Environment configuration for production readiness
 export const ENV = {
   // Environment flags
@@ -7,9 +9,9 @@ export const ENV = {
   // Application settings
   APP_VERSION: import.meta.env.VITE_APP_VERSION || '1.0.0',
   
-  // Supabase configuration (using direct values since VITE_ vars aren't supported)
-  SUPABASE_URL: 'https://vixpxmvsndusngxdmjuv.supabase.co',
-  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZpeHB4bXZzbmR1c25neGRtanV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Mzg2ODI4NjYsImV4cCI6MjA1NDI1ODg2Nn0.P4isRrXOmEkgcSAoI4iQFxKm0eX6Bk0Lk7hBlTyXsyI',
+  // Supabase configuration, per environment
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY: SUPABASE_PUBLISHABLE_KEY,
   
   // Feature flags
   FEATURES: {

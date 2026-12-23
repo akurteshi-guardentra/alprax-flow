@@ -138,14 +138,15 @@ export async function sendPayment({
       successful: true,
       hash: result.hash
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Payment error:', error);
       // Enhanced error handling
     let errorMessage = 'Your payment could not be processed. Please try again or contact support.';
     let errorCode = 'unknown_error';
     
-    if (error.response) {
-      const stellarResult = error.response.data.extras.result_codes;
+    const stellarResult = (error as { response?: { data?: { extras?: { result_codes?: { transaction?: string; operations?: string[] } } } } } | null)
+      ?.response?.data?.extras?.result_codes;
+    if (stellarResult) {
       
       if (stellarResult.transaction === 'tx_insufficient_fee') {
         errorMessage = 'Your payment couldn\'t be processed. Please try again later.';

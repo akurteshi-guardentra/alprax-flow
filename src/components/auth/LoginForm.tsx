@@ -1,7 +1,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Mail, KeyRound, Fingerprint, Hash, Eye, EyeOff, LogIn } from "lucide-react";
+import { Mail, KeyRound, Eye, EyeOff, LogIn } from "lucide-react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { useState } from "react";
@@ -14,8 +14,6 @@ interface LoginFormProps {
   setPassword: (password: string) => void;
   isLoading: boolean;
   onSubmit: (e: React.FormEvent) => Promise<void>;
-  onFingerprint: () => Promise<void>;
-  onNumberAuth: () => void;
   onForgotPassword: () => void;
 }
 
@@ -26,8 +24,6 @@ export const LoginForm = ({
   setPassword,
   isLoading,
   onSubmit,
-  onFingerprint,
-  onNumberAuth,
   onForgotPassword
 }: LoginFormProps) => {
   const navigate = useNavigate();
@@ -101,36 +97,6 @@ export const LoginForm = ({
               </span>
             )}
           </Button>
-
-          <div className="relative flex items-center justify-center">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-white/10" />
-            </div>
-            <span className="relative px-4 text-sm text-white/40 font-normal text-center">
-              Or continue with
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <Button 
-              type="button" 
-              onClick={onFingerprint} 
-              className="bg-white/10 hover:bg-white/20 text-white h-12 transition-all flex items-center justify-center" 
-              disabled={isLoading}
-            >
-              <Fingerprint className="mr-2 h-5 w-5" />
-              Fingerprint
-            </Button>
-            <Button 
-              type="button" 
-              onClick={onNumberAuth} 
-              className="bg-white/10 hover:bg-white/20 text-white h-12 transition-all flex items-center justify-center" 
-              disabled={isLoading}
-            >
-              <Hash className="mr-2 h-5 w-5" />
-              Number
-            </Button>
-          </div>
 
           <div className="text-center mt-6">
             <p className="text-sm text-white/60">

@@ -1,9 +1,9 @@
 import { StrictMode, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-interface FormProps { email: string; setEmail: (value: string) => void; onForgotPassword: () => Promise<void>; onNumberAuth: () => void; onFingerprint: () => Promise<void> }
-const mocks = vi.hoisted(() => ({ reset: vi.fn(), success: vi.fn(), error: vi.fn(), navigate: vi.fn(), setEmail: vi.fn(), number: vi.fn(), fingerprint: vi.fn(), email: 'owner-a@example.invalid', twoFactor: false, numberMode: false, loading: false, form: null as FormProps | null }));
-vi.mock('@/hooks/useLogin', () => ({ useLogin: () => ({ email: mocks.email, setEmail: mocks.setEmail, showTwoFactor: mocks.twoFactor, showNumberAuth: mocks.numberMode, isLoading: mocks.loading, handleNumberAuth: mocks.number, handleFingerprint: mocks.fingerprint, setShowNumberAuth: vi.fn() }) }));
+interface FormProps { email: string; setEmail: (value: string) => void; onForgotPassword: () => Promise<void> }
+const mocks = vi.hoisted(() => ({ reset: vi.fn(), success: vi.fn(), error: vi.fn(), navigate: vi.fn(), setEmail: vi.fn(), email: 'owner-a@example.invalid', twoFactor: false, numberMode: false, loading: false, form: null as FormProps | null }));
+vi.mock('@/hooks/useLogin', () => ({ useLogin: () => ({ email: mocks.email, setEmail: mocks.setEmail, showTwoFactor: mocks.twoFactor, showNumberAuth: mocks.numberMode, isLoading: mocks.loading, setShowNumberAuth: vi.fn() }) }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { resetPasswordForEmail: mocks.reset } } }));
 vi.mock('@supabase/supabase-js', () => { throw new Error('Real SDK forbidden'); });
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }));
@@ -20,7 +20,7 @@ function pending() { let resolve!: (result: { error: unknown }) => void; let rej
 beforeEach(() => {
   vi.clearAllMocks(); mocks.email = 'owner-a@example.invalid'; mocks.twoFactor = false; mocks.numberMode = false; mocks.loading = false; mocks.form = null;
   mocks.setEmail.mockImplementation((value: string) => { mocks.email = value; });
-  mocks.reset.mockResolvedValue({ error: null }); mocks.fingerprint.mockResolvedValue(undefined);
+  mocks.reset.mockResolvedValue({ error: null });
   vi.stubGlobal('fetch', vi.fn(() => { throw new Error('Network forbidden'); }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -46,12 +46,6 @@ describe('Login reset request lifecycle', () => {
     await act(async () => { await old.onForgotPassword(); });
     expect(mocks.reset).toHaveBeenCalledOnce(); expect(mocks.success).not.toHaveBeenCalled(); expect(mocks.error).not.toHaveBeenCalled();
     if (transition === 'back') expect(mocks.navigate).toHaveBeenCalledWith('/welcome');
-  });
-  it.each(['number', 'fingerprint'])('invalidates synchronously before the %s action', async action => {
-    const request = pending(); mocks.reset.mockReturnValue(request.promise); render(<Login />, { wrapper });
-    fireEvent.click(screen.getByText('Reset'));
-    await act(async () => { if (action === 'number') mocks.form!.onNumberAuth(); else await mocks.form!.onFingerprint(); request.resolve({ error: null }); await request.promise; });
-    expect(mocks.success).not.toHaveBeenCalled(); expect(action === 'number' ? mocks.number : mocks.fingerprint).toHaveBeenCalledOnce();
   });
   it.each(['rejected', 'returned'])('uses only a generic %s active-request error and permits retry', async mode => {
     if (mode === 'rejected') mocks.reset.mockRejectedValueOnce(new Error('private server details'));

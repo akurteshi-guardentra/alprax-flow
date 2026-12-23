@@ -57,7 +57,7 @@ export async function sendPaymentDirect(
       success: true,
       hash: result.hash
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error sending payment:', error);
     return {
       success: false,

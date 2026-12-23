@@ -1,3 +1,5 @@
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '@/config/supabase'
+
 interface HealthCheck {
   name: string
   status: 'healthy' | 'warning' | 'error'
@@ -40,9 +42,9 @@ class DeploymentHealthChecker {
 
   private async checkSupabaseConnection(checks: HealthCheck[]): Promise<void> {
     try {
-      const response = await fetch('https://vixpxmvsndusngxdmjuv.supabase.co/rest/v1/', {
+      const response = await fetch(`${SUPABASE_URL}/rest/v1/`, {
         headers: {
-          'apikey': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZpeHB4bXZzbmR1c25neGRtanV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Mzg2ODI4NjYsImV4cCI6MjA1NDI1ODg2Nn0.P4isRrXOmEkgcSAoI4iQFxKm0eX6Bk0Lk7hBlTyXsyI'
+          'apikey': SUPABASE_PUBLISHABLE_KEY
         }
       })
       

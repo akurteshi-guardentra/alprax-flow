@@ -22,8 +22,6 @@ describe('LoginForm', () => {
     setPassword: vi.fn(),
     isLoading: false,
     onSubmit: vi.fn(),
-    onFingerprint: vi.fn(),
-    onNumberAuth: vi.fn(),
     onForgotPassword: vi.fn(),
   };
 
@@ -35,13 +33,12 @@ describe('LoginForm', () => {
     );
 
     // Check for important elements
-    expect(screen.getByText('Welcome back')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Email')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Password')).toBeInTheDocument();
     expect(screen.getByText('Sign in')).toBeInTheDocument();
     expect(screen.getByText('Forgot password?')).toBeInTheDocument();
-    expect(screen.getByText('Fingerprint')).toBeInTheDocument();
-    expect(screen.getByText('Number')).toBeInTheDocument();
+    expect(screen.queryByText('Fingerprint')).not.toBeInTheDocument();
+    expect(screen.queryByText('Number')).not.toBeInTheDocument();
     expect(screen.getByText('Sign up')).toBeInTheDocument();
   });
 
@@ -50,13 +47,9 @@ describe('LoginForm', () => {
 
     render(
       <BrowserRouter>
-        <LoginForm {...defaultProps} onSubmit={mockSubmit} />
+        <LoginForm {...defaultProps} email="test@example.com" password="password123" onSubmit={mockSubmit} />
       </BrowserRouter>
     );
-
-    // Fill out form
-    fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'test@example.com' } });
-    fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'password123' } });
 
     // Submit form
     fireEvent.click(screen.getByText('Sign in'));
@@ -117,39 +110,5 @@ describe('LoginForm', () => {
 
     // Password field should be of type "password" again
     expect(passwordField).toHaveAttribute('type', 'password');
-  });
-
-  it('calls onFingerprint when fingerprint button is clicked', async () => {
-    const mockFingerprint = vi.fn();
-
-    render(
-      <BrowserRouter>
-        <LoginForm {...defaultProps} onFingerprint={mockFingerprint} />
-      </BrowserRouter>
-    );
-
-    // Click fingerprint button
-    fireEvent.click(screen.getByText('Fingerprint'));
-
-    await waitFor(() => {
-      expect(mockFingerprint).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  it('calls onNumberAuth when number button is clicked', async () => {
-    const mockNumberAuth = vi.fn();
-
-    render(
-      <BrowserRouter>
-        <LoginForm {...defaultProps} onNumberAuth={mockNumberAuth} />
-      </BrowserRouter>
-    );
-
-    // Click number button
-    fireEvent.click(screen.getByText('Number'));
-
-    await waitFor(() => {
-      expect(mockNumberAuth).toHaveBeenCalledTimes(1);
-    });
   });
 });

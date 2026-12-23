@@ -45,8 +45,8 @@ const Signup = () => {
       if (data.user) {
         toast.success('Sign up successful! Please check your email for verification.');
         const next = getNextParam();
-        if (data.session && next) navigate(next);
-        else navigate(next ? withNext('/verify', next) : '/verify', { state: { email } });
+        if (data.session) navigate(next ?? '/dashboard');
+        else navigate(next ? withNext('/login', next) : '/login');
       }
     } catch (error) {
       console.error('Signup error:', error);
@@ -61,7 +61,7 @@ const Signup = () => {
       showBackButton 
       onBack={() => navigate('/welcome')}
       title="Create Account"
-      subtitle="Join AlpraxFlow and start sending money globally"
+      subtitle="International payments on Stellar, now in testnet preview"
     >
       <div className="max-w-md mx-auto">
         <div className="glass-card modern-shadow p-8">
@@ -69,7 +69,7 @@ const Signup = () => {
             <div>
               <h2 className="unified-title">Create Account</h2>
               <p className="unified-subtitle">
-                Join AlpraxFlow and start sending money globally
+                International payments on Stellar, now in testnet preview
               </p>
             </div>
           </div>

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { AbstractPaymentService } from '../services/payment/AbstractPaymentService';
 import { supabase } from '../integrations/supabase/client';
 
@@ -38,11 +38,11 @@ describe('AbstractPaymentService', () => {
     vi.clearAllMocks();
     
     // Setup default mock responses
-    (supabase.auth.getUser as any).mockResolvedValue({
+    (supabase.auth.getUser as unknown as Mock).mockResolvedValue({
       data: { user: { id: 'test-user-id', email: 'test@example.com' } }
     });
 
-    (supabase.from as any).mockReturnValue({
+    (supabase.from as unknown as Mock).mockReturnValue({
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       single: vi.fn().mockResolvedValue({
@@ -72,7 +72,7 @@ describe('AbstractPaymentService', () => {
 
     it('should handle payment failure gracefully', async () => {
       const { StellarService } = await import('../services/stellar');
-      (StellarService.sendPayment as any).mockRejectedValueOnce(new Error('Network error'));
+      (StellarService.sendPayment as unknown as Mock).mockRejectedValueOnce(new Error('Network error'));
 
       const result = await AbstractPaymentService.sendPayment({
         recipientId: 'recipient-user-id',

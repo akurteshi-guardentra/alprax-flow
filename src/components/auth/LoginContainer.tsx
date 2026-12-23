@@ -4,7 +4,6 @@ import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, HelpCircle } from "lucide-react";
 import { ReactNode } from "react";
-import { SecurityBadge } from "./SecurityBadge";
 import { cn } from "@/lib/utils";
 import { ResponsiveAuthLayout } from "./ResponsiveAuthLayout";
 import { useMediaQuery } from "@/hooks/use-mobile";
@@ -78,7 +77,6 @@ export const LoginContainer = ({
               {/* Content */}
               <div className="relative z-10">
                 {children}
-                <SecurityBadge />
               </div>
             </div>
           </ResponsiveAuthLayout>

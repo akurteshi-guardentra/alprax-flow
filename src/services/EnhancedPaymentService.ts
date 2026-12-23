@@ -6,6 +6,7 @@ import { TransactionQueueService } from './TransactionQueueService';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { hapticFeedback } from '@/lib/haptics';
+import { getErrorMessage } from '@/utils/error-message';
 
 export interface EnhancedPaymentParams {
   destinationAddress: string;
@@ -182,17 +183,17 @@ export class EnhancedPaymentService {
       }
 
       return result;
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast.dismiss('payment-processing');
       console.error('Payment execution error:', error);
       
-      const errorMessage = error.message || 'Unexpected payment error';
+      const errorMessage = getErrorMessage(error, 'Unexpected payment error');
       await PaymentErrorService.logError({
         errorType: 'unknown',
         errorMessage,
         errorDetails: { 
           error: errorMessage,
-          stack: error.stack,
+          stack: error instanceof Error ? error.stack : undefined,
           amount: params.amount,
           recipient: params.destinationAddress
         }
@@ -249,16 +250,16 @@ export class EnhancedPaymentService {
             errorDetails: { queuedTransaction: transaction }
           });
         }
-      } catch (error: any) {
+      } catch (error: unknown) {
         await TransactionQueueService.updateTransactionStatus(transaction.id, 'failed', {
-          error_message: error.message || 'Unknown error'
+          error_message: getErrorMessage(error, 'Unknown error')
         });
         
         await PaymentErrorService.logError({
           transactionId: transaction.id,
           errorType: 'unknown',
-          errorMessage: error.message || 'Queued payment error',
-          errorDetails: { queuedTransaction: transaction, error: error.message }
+          errorMessage: getErrorMessage(error, 'Queued payment error'),
+          errorDetails: { queuedTransaction: transaction, error: getErrorMessage(error, 'Unknown error') }
         });
       }
     }
@@ -312,8 +313,8 @@ export class EnhancedPaymentService {
       // Process the retried transaction
       await this.processQueuedTransactions();
       return { success: true, txHash: `retry-${transactionId}` };
-    } catch (error: any) {
-      return { success: false, error: error.message || 'Failed to retry transaction' };
+    } catch (error: unknown) {
+      return { success: false, error: getErrorMessage(error, 'Failed to retry transaction') };
     }
   }
 }

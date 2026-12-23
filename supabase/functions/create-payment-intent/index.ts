@@ -12,7 +12,7 @@ const MAX_AMOUNT = 1000000; // $1M max
 const MAX_DESCRIPTION_LENGTH = 500;
 const MAX_METADATA_SIZE = 2000;
 
-const logStep = (step: string, details?: any) => {
+const logStep = (step: string, details?: unknown) => {
   const detailsStr = details ? ` - ${JSON.stringify(details)}` : '';
   console.log(`[CREATE-PAYMENT-INTENT] ${step}${detailsStr}`);
 };

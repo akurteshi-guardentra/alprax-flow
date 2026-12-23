@@ -12,7 +12,7 @@ const STRIPE_PI_REGEX = /^pi_[a-zA-Z0-9]{10,100}$/;
 // UUID v4 format
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-const logStep = (step: string, details?: any) => {
+const logStep = (step: string, details?: unknown) => {
   const detailsStr = details ? ` - ${JSON.stringify(details)}` : '';
   console.log(`[CONFIRM-PAYMENT] ${step}${detailsStr}`);
 };

@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/utils/error-message';
 import { useFiatQuote } from './useFiatQuote';
 
 import { useState, useEffect, useMemo } from "react";
@@ -271,8 +272,9 @@ export function useTransactionSubmission() {
         refreshBalance();
       }, 1000);
       
-    } catch (error: any) {
-      console.error("Payment execution error:", error);
+    } catch (caught: unknown) {
+      const error = { message: getErrorMessage(caught, "") };
+      console.error("Payment execution error:", caught);
       
       // Retry logic for network-related errors
       if (retryCount < MAX_RETRIES && 

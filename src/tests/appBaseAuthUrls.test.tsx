@@ -39,7 +39,7 @@ describe.each(['/', '/alprax-flow/'])('auth callback hosting %s', base => {
     fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
     await waitFor(() => expect(mocks.signup).toHaveBeenCalled());
     expect(mocks.signup.mock.calls[0][0].options.emailRedirectTo).toBe(`https://fixture.invalid${base}.lovable/oauth/consent?authorization_id=fixture`);
-    expect(mocks.navigate).toHaveBeenCalledWith('/verify?next=' + encodeURIComponent(next), { state: { email: 'fixture@example.invalid' } });
+    expect(mocks.navigate).toHaveBeenCalledWith('/login?next=' + encodeURIComponent(next));
   });
   it('unauthenticated consent redirects to hosted login with app-local next and no fragment transport', async () => {
     mocks.location.pathname = `${base}.lovable/oauth/consent`; mocks.location.search = '?authorization_id=fixture'; mocks.location.hash = '#private-fixture-fragment';

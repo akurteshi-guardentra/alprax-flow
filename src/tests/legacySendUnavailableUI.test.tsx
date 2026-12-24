@@ -6,7 +6,19 @@ const m = vi.hoisted(() => ({ send: vi.fn(), abstractSend: vi.fn(), fund: vi.fn(
 vi.mock('@/lib/stellar/payment', () => ({ sendPayment: m.send }));
 vi.mock('@/services/payment/AbstractPaymentService', () => ({ AbstractPaymentService: { sendPayment: m.abstractSend } }));
 vi.mock('@/services/TransactionQueueService', () => ({ TransactionQueueService: { queueTransaction: m.queue } }));
-vi.mock('@/hooks/useUserAccount', () => ({ useUserAccount: () => ({ currency: 'EUR' }) }));
+vi.mock('@/hooks/useUserAccount', () => ({ useUserAccount: () => ({ currency: 'EUR', account: { currency: 'EUR', balance: 100 } }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner' } }) }));
+vi.mock('@/hooks/useFavoriteRecipients', () => ({ useFavoriteRecipients: () => ({ recipientsError: null, isLoading: false, recipients: [
+  { id: 'saved', user_id: 'owner', recipient_name: 'Saved recipient', country: 'Kosovo' },
+  { id: 'foreign', user_id: 'someone-else', recipient_name: 'Foreign recipient', country: 'Kosovo' },
+] }) }));
+vi.mock('@/components/app/ui', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/components/app/ui')>();
+  return { ...actual, AppButton: (props: Parameters<typeof actual.AppButton>[0]) => {
+    if (props.disabled && props.onClick) m.handlers.push(props.onClick as unknown as () => void);
+    return <actual.AppButton {...props} />;
+  } };
+});
 vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => ({ balance: [{ balance: '0', asset: 'XLM' }], isFunding: false, fundAccount: m.fund, publicKey: 'fake' }) }));
 vi.mock('@/hooks/useRealTimeExchangeRates', () => ({ useRealTimeExchangeRates: () => ({ rates: { EUR: 1 }, isLoading: false }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
@@ -30,19 +42,44 @@ beforeEach(() => { vi.clearAllMocks(); m.handlers = []; });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 function noEffects() { expect(m.send).not.toHaveBeenCalled(); expect(m.abstractSend).not.toHaveBeenCalled(); expect(m.fund).not.toHaveBeenCalled(); expect(m.queue).not.toHaveBeenCalled(); expect(m.success).not.toHaveBeenCalled(); }
 
-it('shows unavailable immediately on SendMoney, preserves entered details and guards the handler', () => {
+it('walks through SendMoney to a disabled send, shows no made-up costs and guards the handler', () => {
   render(<SendMoney />, { wrapper });
-  expect(screen.getByRole('status')).toHaveTextContent('Sending is temporarily unavailable');
-  fireEvent.click(screen.getByRole('button', { name: 'Select saved recipient' }));
-  fireEvent.change(screen.getByLabelText('Amount (EUR)'), { target: { value: '12.50' } });
-  fireEvent.change(screen.getByLabelText('Memo (Optional)'), { target: { value: 'Keep this note' } });
-  expect(screen.getByRole('button', { name: 'Sending unavailable' })).toBeDisabled();
+  expect(screen.queryByText('Foreign recipient')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Saved recipient/ }));
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Amount in euros'), { target: { value: '12,50' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(screen.getByRole('status')).toHaveTextContent('Sending is not available yet');
+  expect(screen.getByText('Not set yet')).toBeInTheDocument();
+  const send = screen.getByRole('button', { name: 'Send €12.50' });
+  expect(send).toBeDisabled();
   // Invoke captured disabled handlers directly to test the guard independently of HTML.
+  m.error.mockClear();
   act(() => m.handlers.forEach(handler => handler()));
-  expect(screen.getByLabelText('Amount (EUR)')).toHaveValue(12.5);
-  expect(screen.getByLabelText('Memo (Optional)')).toHaveValue('Keep this note');
-  expect(screen.getByText('Saved recipient')).toBeInTheDocument();
+  expect(m.error).toHaveBeenCalledWith('Sending is not available yet. Nothing was sent.');
+  expect(screen.getByRole('button', { name: 'Send €12.50' })).toBeDisabled();
   noEffects();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByLabelText('Amount in euros')).toHaveValue('12.50');
+});
+
+it('stops at the amount step when the amount is over the balance', () => {
+  render(<SendMoney />, { wrapper });
+  fireEvent.click(screen.getByRole('button', { name: /Saved recipient/ }));
+  fireEvent.change(screen.getByLabelText('Amount in euros'), { target: { value: '100.01' } });
+  expect(screen.getByRole('alert')).toHaveTextContent("That's more than the €100.00 you have");
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+});
+
+it('uses only a saved person of this owner when one is passed in', () => {
+  const open = (id: string) => render(<MemoryRouter initialEntries={[{ pathname: '/send-money', state: { selectedContact: { id, recipient_name: 'Injected name' } } }]}><SendMoney /></MemoryRouter>);
+  open('foreign');
+  expect(screen.getByText('Who is it for?')).toBeInTheDocument();
+  cleanup();
+  open('saved');
+  expect(screen.getByLabelText('Amount in euros')).toBeInTheDocument();
+  expect(screen.getByText('Saved recipient')).toBeInTheDocument();
+  expect(screen.queryByText('Injected name')).not.toBeInTheDocument();
 });
 
 it('contains Quick Pay review and its embedded top-up while preserving input', () => {

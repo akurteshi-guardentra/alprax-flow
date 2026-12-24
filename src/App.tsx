@@ -22,7 +22,6 @@ import { errorTracker } from "@/utils/error-tracking";
 import { performanceMonitor } from "@/utils/performance";
 import { ENV } from "@/config/environment";
 import { useIsMobile } from "@/hooks/use-mobile";
-import Index from "./pages/Index";
 import Welcome from "./pages/Welcome";
 import Splash from "./pages/Splash";
 import Login from "./pages/Login";
@@ -32,6 +31,8 @@ import Profile from "./pages/Profile";
 import ModernPayments from "./pages/ModernPayments"; // The actual send money form
 import Payments from "./pages/Payments"; // Payment methods management
 import SendMoney from "./pages/SendMoney"; // Simple send money page
+import History from "./pages/History";
+import Receipt from "./pages/Receipt";
 import ReceiveMoney from "./pages/ReceiveMoney"; // Simple receive money page
 import RequestMoney from "./pages/RequestMoney";
 import AddFunds from "./pages/AddFunds";
@@ -64,8 +65,10 @@ const queryClient = new QueryClient({
 const RouteAwareMobileNav: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
   const location = useLocation();
   const { user } = useAuth();
-  if (!isMobile || !user) return null;
-  const hideOn = ['/payments', '/request', '/add-funds'];
+  // The redesigned tabs rely on this bar at every screen size.
+  const redesigned = ['/dashboard', '/history'].includes(location.pathname);
+  if (!user || (!isMobile && !redesigned)) return null;
+  const hideOn = ['/payments', '/send-money', '/history/', '/request', '/add-funds'];
   const shouldHide = hideOn.some((p) => location.pathname.startsWith(p));
   return shouldHide ? null : <MobileBottomNav />;
 };
@@ -99,13 +102,13 @@ const AppContent = () => {
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
             <TooltipProvider>
-              <Toaster />
+              <Toaster position="top-center" />
               <ConnectionStatus />
               <BrowserRouter basename={appBasePath().slice(0, -1) || "/"}>
                 <Routes>
                   <Route path="/" element={
                     <AuthGuard requireAuth={false}>
-                      <Index />
+                      <Welcome />
                     </AuthGuard>
                   } />
                   <Route path="/welcome" element={
@@ -144,6 +147,16 @@ const AppContent = () => {
                   <Route path="/send-money" element={
                     <AuthGuard requireAuth={true}>
                       <SendMoney />
+                    </AuthGuard>
+                  } />
+                  <Route path="/history" element={
+                    <AuthGuard requireAuth={true}>
+                      <History />
+                    </AuthGuard>
+                  } />
+                  <Route path="/history/:id" element={
+                    <AuthGuard requireAuth={true}>
+                      <Receipt />
                     </AuthGuard>
                   } />
                   <Route path="/receive-money" element={
@@ -240,8 +253,8 @@ const AppContent = () => {
                 <RouteAwareMobileNav isMobile={isMobile} />
                 {ENV.FEATURES.ENABLE_DEBUG_PANEL && (
                   <>
-                    <PerformanceInfo />
-                    <DeviceInfoPanel />
+                    {import.meta.env.DEV && <PerformanceInfo />}
+                    {import.meta.env.DEV && <DeviceInfoPanel />}
                     <ProductionDebugPanel />
                   </>
                 )}

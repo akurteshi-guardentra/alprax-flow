@@ -42,7 +42,7 @@ const Contacts = () => {
     const current = committed.current;
     if (current?.scope !== scope || !current.available) return;
     const contact = current.contacts.find(candidate => candidate.id === id && candidate.user_id === ownerId);
-    if (contact) navigate('/payments', { state: { selectedContact: contact } });
+    if (contact) navigate('/send-money', { state: { selectedContact: contact } });
   };
   const retry = async () => {
     if (!ownerId || committed.current?.scope !== scope) return;

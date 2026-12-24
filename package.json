@@ -38,7 +38,8 @@
     "test:identity-records": "node --test scripts/verify/identity-records.test.mjs",
     "build:functions": "esbuild src/services/stellar/payments-function.ts --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=supabase/functions/stellar-payments/index.js",
     "test:testnet": "vitest run -c scripts/verify/testnet-payments.config.mts",
-    "test:stellar": "node --test scripts/verify/stellar-*.test.mjs scripts/verify/stellar-*.test.cjs && vitest run -c scripts/verify/vitest-stellar-receive.config.mts && npm run build:functions"
+    "test:stellar": "node --test scripts/verify/stellar-*.test.mjs scripts/verify/stellar-*.test.cjs && vitest run -c scripts/verify/vitest-stellar-receive.config.mts && npm run build:functions",
+    "test:find-person": "node --experimental-strip-types --test scripts/verify/find-person.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.2.0",

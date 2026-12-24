@@ -35,7 +35,7 @@
     "test:payment-postgres": "node scripts/verify/payment-postgres.mjs",
     "test:payment-recovery": "node --experimental-strip-types --test scripts/verify/payment-recovery-integration.test.mjs",
     "test:e2e": "playwright test",
-    "test:identity-records": "node --test scripts/verify/identity-records.test.mjs"
+    "test:identity-records": "node --test scripts/verify/identity-records.test.mjs scripts/verify/account-records.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.2.0",

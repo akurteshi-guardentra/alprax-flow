@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { waitForRemoval } from './container-cleanup.mjs';
 
 // Local, disposable, offline only. No database URLs, image pulls or hosted credentials.
 const image='postgres@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984';
@@ -93,7 +94,7 @@ try{
  if(creationAttempted){
   const ids=(await command(['ps','-aq','--no-trunc','--filter',`label=${label}=${runId}`])).split(/\s+/).filter(Boolean);
   for(const id of ids){assert.match(id,/^[a-f0-9]{64}$/);const owned=JSON.parse(await command(['inspect',id]))[0];assert.equal(owned.Config.Labels[label],runId);await command(['stop','--time','2',id]);}
-  assert.equal(await command(['ps','-aq','--filter',`label=${label}=${runId}`]),'');
+  assert.equal(await waitForRemoval(() => command(['ps','-aq','--filter',`label=${label}=${runId}`])),'');
   console.log('Removed owned disposable Stellar containers; image retained');
  }
 }

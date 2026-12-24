@@ -139,6 +139,14 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx wrangler preview delete --env dev --name "pr-${{ github.event.pull_request.number }}" --skip-confirmation
+      - name: Delete the preview
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PREVIEW: pr-${{ github.event.pull_request.number }}
+        run: |
+          if output=$(npx wrangler preview delete --env dev --name "$PREVIEW" --skip-confirmation 2>&1); then
+            echo "$output"; exit 0
+          fi
+          echo "$output"
+          # A pull request that never had a preview leaves nothing to remove.
+          grep -q 'code: 10025' <<< "$output"

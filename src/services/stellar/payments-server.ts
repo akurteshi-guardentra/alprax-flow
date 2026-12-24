@@ -1,5 +1,6 @@
 import { Keypair } from '@stellar/stellar-sdk';
 import type { VerifiedAuthClient } from '../../../supabase/functions/_shared/payment-identity-adapter.ts';
+import { secondStepMissing } from '../../../supabase/functions/_shared/second-step.ts';
 import type { AttemptRpc } from '../../../supabase/functions/_shared/payment-attempt-repository.ts';
 import { createWalletChallengeIssuer } from './ownership-issuance';
 import { createWalletOwnershipRuntime } from './ownership-runtime';
@@ -21,9 +22,19 @@ type Configuration = {
   fetcher?: typeof fetch;
 };
 
+/** An account with an authenticator app counts as signed in only after its code. */
+function requireSecondStep(client: VerifiedAuthClient): VerifiedAuthClient {
+  return { auth: { getUser: async token => {
+    const result = await client.auth.getUser(token) as { data?: { user?: Parameters<typeof secondStepMissing>[1] | null } } | null;
+    const user = result?.data?.user;
+    return user && secondStepMissing(token, user) ? { data: { user: null }, error: null } : result;
+  } } };
+}
+
 /** HTTP routes of the stellar-payments Edge Function. Testnet only. */
 export function createStellarPaymentsServer(config: Configuration) {
-  const { auth, rpc, homeDomain, webAuthDomain, fetcher } = config;
+  const { rpc, homeDomain, webAuthDomain, fetcher } = config;
+  const auth = requireSecondStep(config.auth);
   const signer = Keypair.fromSecret(config.authSecret);
   const routes: Record<string, (request: Request) => Promise<Response>> = {
     '/ownership/challenge': createWalletOwnershipHandler({ mode: 'issue',

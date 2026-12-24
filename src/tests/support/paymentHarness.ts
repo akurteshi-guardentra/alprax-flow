@@ -45,9 +45,10 @@ export async function createPaymentHarness(ledgerFetch: typeof fetch) {
     } finally { await db.exec('reset role'); }
   });
   const authKey = Keypair.random();
+  const factors: { status: string }[] = []; // Authenticator apps of every account.
   const server = createStellarPaymentsServer({ rpc, authSecret: authKey.secret(), ...domains, allowedOrigins: [origin],
     fetcher: ledgerFetch,
-    auth: { auth: { getUser: async (token: string) => ({ data: { user: { id: token.replace('token-', '') } }, error: null }) } } });
+    auth: { auth: { getUser: async (token: string) => ({ data: { user: { id: token.replace('token-', '').split('.')[0], factors } }, error: null }) } } });
 
   /** One signed-in browser with its own storage. Tabs share a browser. */
   const createBrowser = (ownerId: string, signer: Keypair) => {
@@ -91,5 +92,5 @@ export async function createPaymentHarness(ledgerFetch: typeof fetch) {
       check: () => settleSavedPayment(ownerId, source, { ...wallet, transport }, signal),
     };
   };
-  return { db, server, origin, base, createBrowser, close: () => db.close() };
+  return { db, server, factors, origin, base, createBrowser, close: () => db.close() };
 }

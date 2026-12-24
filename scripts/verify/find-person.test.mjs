@@ -22,7 +22,7 @@ before(async () => {
     insert into public.profiles values ('${drita}','  Drita Maria Krasniqi ','Drita',null,'XK'),
       ('${unverified}','Fake',null,'38344123456',null), ('${twinA}','A B','twin',null,null), ('${twinB}','C D','TWIN',null,null);
     insert into public.stellar_accounts values ('${drita}'), ('${drita}');`);
-  const sql = await readFile(new URL('../../supabase/migrations/20261225100000_find_person.sql', import.meta.url), 'utf8');
+  const sql = await readFile(new URL('../../supabase/migrations/20261225120000_find_person.sql', import.meta.url), 'utf8');
   await db.exec(sql);
   await db.exec(sql); // Applying twice must be harmless.
 });

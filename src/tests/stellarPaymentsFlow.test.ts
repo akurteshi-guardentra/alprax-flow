@@ -167,3 +167,14 @@ it('answers only the allowed sites and known routes', async () => {
   expect((await call('/reserve', { method: 'POST' })).status).toBe(401);
   expect(Networks.TESTNET).toBe('Test SDF Network ; September 2015');
 });
+
+it('asks accounts with an authenticator app for their code first', async () => {
+  const challenged = async (level: string) => 'envelope' in await (await harness.server(new Request(`${harness.base}/ownership/challenge`, { method: 'POST',
+    headers: { Authorization: `Bearer token-${alice}.${btoa(JSON.stringify({ aal: level }))}.x`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ source: signer.publicKey() }) }))).json();
+  const withoutApp = await challenged('aal1');
+  harness.factors.push({ status: 'verified' });
+  expect([withoutApp, await challenged('aal1'), await challenged('aal2')]).toEqual([true, false, true]);
+  expect((await harness.createBrowser(alice, signer).pay(destination, '1')).status).toBe('unresolved');
+  expect(applied.size).toBe(0);
+});

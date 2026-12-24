@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { parsePersonSearch } from '../_shared/person-search.ts';
+import { secondStepMissing } from '../_shared/second-step.ts';
 
 const reply = (status: number, body: object) => new Response(JSON.stringify(body), {
   status, headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -14,6 +15,7 @@ Deno.serve(async (req) => {
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
     const { data: caller, error: callerError } = await admin.auth.getUser(token);
     if (callerError || !caller?.user) return reply(401, { error: 'Unauthorized' });
+    if (secondStepMissing(token, caller.user)) return reply(403, { error: 'Finish signing in with your code first' });
 
     const search = parsePersonSearch(await req.json().catch(() => null));
     if (!search) return reply(400, { error: 'Invalid search' });

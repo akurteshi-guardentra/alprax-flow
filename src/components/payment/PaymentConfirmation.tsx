@@ -131,7 +131,7 @@ export function PaymentConfirmation({
             </Button>
             <Button
               onClick={onConfirm}
-              disabled={isProcessing || (!validationPassed && needsFunding)}
+              disabled={isProcessing || !validationPassed}
               className="flex-1 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white"
             >
               {isProcessing ? (

@@ -133,6 +133,7 @@ export default defineConfig({
       'src/tests/errorMessage.test.ts',
       'src/tests/performanceInfo.test.tsx',
       'src/tests/supabaseConfig.test.ts',
+      'src/tests/accountLookup.test.tsx',
       'src/tests/LoginForm.test.tsx',
     ],
     exclude: [

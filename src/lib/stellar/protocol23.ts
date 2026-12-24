@@ -1,3 +1,4 @@
+import { accountExists } from './account-lookup';
 import { server } from './config';
 
 // Protocol 23 specific utilities and helpers
@@ -72,16 +73,10 @@ export class Protocol23Handler {
   }
 
   /**
-   * Enhanced account validation for post-reset scenarios
+   * Enhanced account validation for post-reset scenarios. Rejects if the network can't answer.
    */
   static async validateAccountExists(publicKey: string): Promise<boolean> {
-    try {
-      await server.loadAccount(publicKey);
-      return true;
-    } catch (error) {
-      // Account doesn't exist or network error
-      return false;
-    }
+    return accountExists(publicKey);
   }
 
   /**

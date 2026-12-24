@@ -1,4 +1,6 @@
 
+import { isAccountNotFound } from '@/services/stellar/result-code-error';
+import { accountExists } from './account-lookup';
 import { server } from './config';
 
 /**
@@ -19,7 +21,7 @@ export async function getBalance(publicKey: string): Promise<{ asset: string; ba
   } catch (error) {
     console.error('Error getting balance:', error);
     // Check if the error is because the account doesn't exist on the network
-    if (error instanceof Error && error.message.includes('does not exist')) {
+    if (isAccountNotFound(error)) {
       console.log('Account not found on network, likely needs funding');
     }
     return [];
@@ -29,14 +31,8 @@ export async function getBalance(publicKey: string): Promise<{ asset: string; ba
 /**
  * Check if a Stellar address exists on the network
  * @param address - Stellar public key to verify
- * @returns true if account exists, false otherwise
+ * @returns true if account exists, false if it doesn't; rejects if the network can't answer
  */
 export async function checkAddressExists(address: string): Promise<boolean> {
-  try {
-    await server.loadAccount(address);
-    return true;
-  } catch (error) {
-    // If we get a 404, the account doesn't exist
-    return false;
-  }
+  return accountExists(address);
 }

@@ -1,7 +1,7 @@
 import { Asset, Horizon, Keypair, Operation, Transaction, TransactionBuilder, Memo } from '@stellar/stellar-sdk';
 import { captureError } from '@/utils/error-tracking';
 import { server, networkPassphrase } from '@/lib/stellar/config';
-import { resultCodeError, safeErrorField } from './result-code-error';
+import { isAccountNotFound, resultCodeError, safeErrorField } from './result-code-error';
 import type { StellarAttempt } from './attempt-journal';
 
 export interface TransactionOptions {
@@ -318,8 +318,10 @@ export class EnhancedStellarTransaction {
       // Check if destination account exists
       try {
         await this.server.loadAccount(options.destination);
-      } catch {
-        errors.push('Destination account does not exist');
+      } catch (error) {
+        errors.push(isAccountNotFound(error)
+          ? 'Destination account does not exist'
+          : "Couldn't check the destination account");
       }
 
       // Validate amount

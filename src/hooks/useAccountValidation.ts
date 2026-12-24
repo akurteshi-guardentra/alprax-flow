@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { server } from '@/lib/stellar/config';
+import { accountExists } from '@/lib/stellar/account-lookup';
 import { fundTestAccount } from '@/lib/stellar/payment';
 import { toast } from 'sonner';
 
@@ -40,26 +40,16 @@ export const useAccountValidation = (): UseAccountValidationReturn => {
       }
 
       // Check if account exists on Stellar network
-      try {
-        await server.loadAccount(stellarAddress);
-        const result = {
-          isValid: true,
-          exists: true,
-          needsFunding: false
-        };
-        setValidationResult(result);
-        return result;
-      } catch (error) {
-        // Account doesn't exist, needs funding
-        const result = {
-          isValid: false,
-          exists: false,
-          needsFunding: true,
-          error: 'Account needs to be activated on the Stellar network'
-        };
-        setValidationResult(result);
-        return result;
-      }
+      const result = await accountExists(stellarAddress)
+        ? { isValid: true, exists: true, needsFunding: false }
+        : {
+            isValid: false,
+            exists: false,
+            needsFunding: true,
+            error: 'Account needs to be activated on the Stellar network'
+          };
+      setValidationResult(result);
+      return result;
     } catch (error) {
       const result = {
         isValid: false,

@@ -2,6 +2,7 @@
 import { Keypair, TransactionBuilder, Operation, Asset, Memo } from '@stellar/stellar-sdk';
 import { toast } from "sonner";
 import { hapticFeedback } from "@/lib/haptics";
+import { accountExists } from '@/lib/stellar/account-lookup';
 import { server, network, config } from './config';
 import { PaymentParams, TransactionResult } from './types';
 import { supabase } from '@/integrations/supabase/client';
@@ -27,10 +28,9 @@ export async function sendPayment({
     const sourceKeypair = Keypair.fromSecret(sourceSecretKey);
     const sourcePublicKey = sourceKeypair.publicKey();
     
-    // Check if destination account exists, if not try to fund it
-    try {
-      await server.loadAccount(destinationPublicKey);
-    } catch (error) {
+    // Fund the destination only when the network confirms it doesn't exist;
+    // a failed lookup stops the payment here.
+    if (!await accountExists(destinationPublicKey)) {
       console.log('Destination account does not exist, attempting to fund...');
       try {
         const response = await fetch(

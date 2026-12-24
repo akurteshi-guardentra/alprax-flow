@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle, AlertCircle, Loader2, Users } from 'lucide-react';
-import { server } from '@/lib/stellar/config';
+import { accountExists, ACCOUNT_LOOKUP_UNAVAILABLE } from '@/lib/stellar/account-lookup';
 import { fundTestAccount } from '@/lib/stellar/payment';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -17,7 +17,7 @@ export const RecipientAccountValidator: React.FC<RecipientAccountValidatorProps>
   className = ''
 }) => {
   const [validationState, setValidationState] = useState<{
-    status: 'idle' | 'validating' | 'valid' | 'invalid' | 'needs_funding';
+    status: 'idle' | 'validating' | 'valid' | 'invalid' | 'needs_funding' | 'unavailable';
     message: string;
     canAutoFund: boolean;
   }>({
@@ -50,22 +50,28 @@ export const RecipientAccountValidator: React.FC<RecipientAccountValidatorProps>
     });
 
     try {
-      await server.loadAccount(stellarAddress);
-      const newState = {
-        status: 'valid' as const,
-        message: 'Account exists and ready to receive payments',
+      if (await accountExists(stellarAddress)) {
+        setValidationState({
+          status: 'valid',
+          message: 'Account exists and ready to receive payments',
+          canAutoFund: false
+        });
+        onValidationChange(true, false);
+      } else {
+        setValidationState({
+          status: 'needs_funding',
+          message: 'Account needs to be activated with initial funds',
+          canAutoFund: true
+        });
+        onValidationChange(false, true);
+      }
+    } catch {
+      setValidationState({
+        status: 'unavailable',
+        message: ACCOUNT_LOOKUP_UNAVAILABLE,
         canAutoFund: false
-      };
-      setValidationState(newState);
-      onValidationChange(true, false);
-    } catch (error) {
-      const newState = {
-        status: 'needs_funding' as const,
-        message: 'Account needs to be activated with initial funds',
-        canAutoFund: true
-      };
-      setValidationState(newState);
-      onValidationChange(false, true);
+      });
+      onValidationChange(false, false);
     }
   };
 
@@ -95,6 +101,7 @@ export const RecipientAccountValidator: React.FC<RecipientAccountValidatorProps>
         return <CheckCircle className="h-4 w-4 text-green-500" />;
       case 'invalid':
       case 'needs_funding':
+      case 'unavailable':
         return <AlertCircle className="h-4 w-4 text-amber-500" />;
       default:
         return null;
@@ -108,6 +115,7 @@ export const RecipientAccountValidator: React.FC<RecipientAccountValidatorProps>
       case 'invalid':
         return 'text-red-600';
       case 'needs_funding':
+      case 'unavailable':
         return 'text-amber-600';
       default:
         return 'text-muted-foreground';
@@ -144,6 +152,12 @@ export const RecipientAccountValidator: React.FC<RecipientAccountValidatorProps>
               Activate Account
             </>
           )}
+        </Button>
+      )}
+
+      {validationState.status === 'unavailable' && (
+        <Button size="sm" variant="outline" onClick={validateAccount} className="ml-2">
+          Try again
         </Button>
       )}
     </div>

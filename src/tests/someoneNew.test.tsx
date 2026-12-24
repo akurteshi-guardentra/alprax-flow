@@ -54,6 +54,22 @@ it.each([
   expect(screen.queryByText("They're not on Alprax yet")).not.toBeInTheDocument();
 });
 
+it('shows the short name and country when the server shares them', async () => {
+  m.invoke.mockResolvedValue(answer({ email: friend, display_name: 'Test P.', country: 'XK', has_stellar_account: true }));
+  open(); fireEvent.click(screen.getByRole('button', { name: 'Send to someone new' }));
+  await search();
+  expect(screen.getByText('Test P.')).toBeInTheDocument();
+  expect(screen.getByText('Kosovo')).toBeInTheDocument();
+  expect(screen.getByText(friend)).toBeInTheDocument();
+});
+
+it('says to wait after too many searches', async () => {
+  m.invoke.mockResolvedValue({ data: null, error: Object.assign(new Error('limited'), { context: { status: 429 } }) });
+  open(); fireEvent.click(screen.getByRole('button', { name: 'Send to someone new' }));
+  await search();
+  expect(screen.getByRole('alert')).toHaveTextContent('Please try again later');
+});
+
 it('stops at a person who has not finished setting up', async () => {
   m.invoke.mockResolvedValue(answer({ email: friend, has_stellar_account: false }));
   open(); fireEvent.click(screen.getByRole('button', { name: 'Send to someone new' }));

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { absoluteAppUrl } from '@/lib/app-base';
 import { shareText } from '@/lib/share';
-import { findPersonByEmail, isEmail, type FoundPerson } from '@/services/recipient/findPerson';
+import { findPersonByEmail, isEmail, TooManySearches, type FoundPerson } from '@/services/recipient/findPerson';
 import { AppButton, Avatar, Column, Screen, TextField, TopBar } from './ui';
 
 type Result = { kind: 'found'; person: FoundPerson } | { kind: 'missing'; email: string };
@@ -38,8 +38,10 @@ export function SomeoneNew({ initialEmail = '', onBack, onConfirm }: {
     try {
       const person = await findPersonByEmail(wanted);
       if (current === attempt.current) setResult(person ? { kind: 'found', person } : { kind: 'missing', email: wanted });
-    } catch {
-      if (current === attempt.current) setProblem("We can't search right now. Please try again in a moment.");
+    } catch (reason) {
+      if (current === attempt.current) setProblem(reason instanceof TooManySearches
+        ? "You've searched many times. Please try again later."
+        : "We can't search right now. Please try again in a moment.");
     } finally {
       if (current === attempt.current) setSearching(false);
     }

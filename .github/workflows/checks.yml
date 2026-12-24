@@ -1,16 +1,17 @@
-# filepath: c:\Users\a.kurteshi\Repo\alprax-flow\.github\workflows\pull-request.yml
-name: Pull Request Checks
+name: Checks
 
+# The one list of checks. Pull requests and deployments all call it.
 on:
-  pull_request:
-    branches:
-      - main
-      - deployment-updates
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   validate:
-    name: 🔍 Validate PR
+    name: Tests and build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -53,6 +54,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run test:payment-recovery
 
+      - name: Identity-check record tests
+        if: ${{ !cancelled() }}
+        run: npm run test:identity-records
+
       - name: Isolated account privilege tests
         if: ${{ !cancelled() }}
         run: npm run test:account-privileges
@@ -77,6 +82,23 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run build
 
+      - name: Install browser
+        if: ${{ !cancelled() }}
+        run: npx playwright install --with-deps chromium
+
+      - name: Smoke test in a browser
+        if: ${{ !cancelled() }}
+        run: npm run test:e2e
+
+      - name: Keep the browser report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Build Pages target
         if: ${{ !cancelled() }}
         run: npm run build:github-pages
@@ -84,48 +106,3 @@ jobs:
       - name: Verify Pages artifact
         if: ${{ !cancelled() }}
         run: npm run test:pages-artifact
-
-      - name: Verify Build Output
-        run: |
-          if [ ! -d "dist" ]; then
-            echo "::error::Build failed - dist directory not created"
-            exit 1
-          fi
-          echo "✅ Build successful"
-
-  check-404-page:
-    name: 🔄 Check SPA Routing
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Verify 404.html
-        run: |
-          if [ ! -f "public/404.html" ]; then
-            echo "::warning::Missing 404.html file needed for SPA routing on GitHub Pages"
-          else
-            echo "✅ 404.html file present for SPA routing"
-          fi
-
-      - name: Check Base Path
-        run: |
-          if ! grep -q "base.*alprax-flow" vite.config.ts; then
-            echo "::warning::vite.config.ts may not have proper base path configured for GitHub Pages"
-          else
-            echo "✅ Base path properly configured in vite.config.ts"
-          fi
-
-  summarize:
-    name: 📝 PR Summary
-    needs: [validate, check-404-page]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Generate Summary
-        run: |
-          echo "## Pull Request Check Results" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "✅ Code builds successfully" >> $GITHUB_STEP_SUMMARY
-          echo "✅ SPA routing configuration checked" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "This PR is ready for review and can be merged once approved." >> $GITHUB_STEP_SUMMARY

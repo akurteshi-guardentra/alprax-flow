@@ -18,12 +18,13 @@ Repository, under Settings > Secrets and variables > Actions:
 - Variable `CLOUDFLARE_ACCOUNT_ID`
 - Variable `PROD_URL`, the address of the prod site. This starts the hourly test.
 
-Environments `dev` and `prod`, under Settings > Environments, each with its own variables:
+Environment `prod`, under Settings > Environments, with its own variables:
 
 - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PROJECT_ID`
 
 These three are public values. Never store a Supabase service-role key here. A
-deployment stops if they are missing, so it can't use another environment's data.
+prod deployment stops if one is missing, so prod can't use dev's data. The `dev`
+environment uses the project in `.env` unless it has the same variables.
 
 Push `develop` first: previews need the `alprax-dev` site to exist.
 

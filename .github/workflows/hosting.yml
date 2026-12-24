@@ -47,11 +47,13 @@ jobs:
       VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
       VITE_SUPABASE_PROJECT_ID: ${{ vars.SUPABASE_PROJECT_ID }}
     steps:
-      - name: Check the environment's settings
+      - name: Require prod's own settings
+        if: env.TARGET == 'prod'
         run: |
-          for name in VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Set ${name#VITE_} in the GitHub environment '$TARGET'"
+          for name in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_PROJECT_ID; do
+            value="VITE_$name"
+            if [ -z "${!value}" ]; then
+              echo "::error::Set $name in the GitHub environment 'prod'"
               exit 1
             fi
           done
@@ -65,6 +67,10 @@ jobs:
 
       - name: Build
         run: |
+          # Without settings of its own, dev uses the project in .env.
+          if [ -z "$VITE_SUPABASE_URL" ]; then
+            unset VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_SUPABASE_PROJECT_ID
+          fi
           npm run build
           echo "{\"commit\":\"$GITHUB_SHA\"}" > dist/version.json
           if [ "$TARGET" != prod ]; then

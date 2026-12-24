@@ -38,6 +38,14 @@ describe('OAuth consent lifecycle', () => {
     expect(await screen.findByRole('heading', { name: 'Authorization error' })).toBeInTheDocument();
     expect(auth.oauth.getAuthorizationDetails).not.toHaveBeenCalled();
   });
+  it('does not load the request before the sign-in code was entered', async () => {
+    const user = { id: 'synthetic', factors: [{ id: 'f', status: 'verified', factor_type: 'totp' }] };
+    auth.getSession.mockResolvedValue({ data: { session: { access_token: `h.${btoa('{"aal":"aal1"}')}.s`, user } }, error: null });
+    mount();
+    await act(async () => { await Promise.resolve(); });
+    expect(auth.getSession).toHaveBeenCalled();
+    expect(auth.oauth.getAuthorizationDetails).not.toHaveBeenCalled();
+  });
   it('ignores a session lookup after unmount', async () => {
     let resolve!: (value: typeof session) => void;
     auth.getSession.mockReturnValue(new Promise(done => { resolve = done; }));

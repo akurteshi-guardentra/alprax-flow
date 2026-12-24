@@ -3,13 +3,17 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
+import { authenticatorFactorId, needsSecondStep } from "@/lib/auth/second-step";
 
 export function useLogin() {
   const navigate = useNavigate();
+  const { session } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [showTwoFactor, setShowTwoFactor] = useState(false);
+  // Read from the session, so a reload in the middle of signing in still asks for the code.
+  const showTwoFactor = needsSecondStep(session);
   const [showNumberAuth, setShowNumberAuth] = useState(false);
   const [twoFactorCode, setTwoFactorCode] = useState('');
 
@@ -50,21 +54,8 @@ export function useLogin() {
       if (error) throw error;
 
       if (data.user) {
-        // Check if 2FA is enabled (only check status, never fetch secret)
-        const { data: twoFactorData, error: twoFactorError } = await supabase
-          .from('two_factor_auth')
-          .select('status')
-          .eq('user_id', data.user.id)
-          .eq('type', 'app')
-          .maybeSingle();
-
-        if (twoFactorError) throw twoFactorError;
-
-        if (twoFactorData?.status === 'verified') {
-          setShowTwoFactor(true);
-          setIsLoading(false);
-          return;
-        }
+        // The code screen takes over once the auth context has this session.
+        if (needsSecondStep(data.session)) return;
 
         toast.success('Logged in successfully!');
         navigate((await import("@/lib/next-redirect")).consumeNextOr("/dashboard"));
@@ -81,32 +72,36 @@ export function useLogin() {
     setIsLoading(true);
 
     try {
-      // Verify TOTP server-side via edge function
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData?.session?.access_token;
-      
-      if (!token) {
-        toast.error('Session expired. Please log in again.');
-        setShowTwoFactor(false);
+      const factorId = authenticatorFactorId(session);
+      if (!factorId) {
+        toast.error('This account needs a sign-in method the app does not support yet.');
         return;
       }
 
-      const response = await supabase.functions.invoke('verify-totp', {
-        body: { code: twoFactorCode },
-      });
-
-      if (response.error || !response.data?.verified) {
-        toast.error('Invalid 2FA code');
+      const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code: twoFactorCode });
+      if (error) {
+        setTwoFactorCode('');
+        toast.error(error.code === 'mfa_verification_failed'
+          ? 'That code is not right. Check your authenticator app and try again.'
+          : 'We could not check your code. Please try again.');
         return;
       }
 
       toast.success('Logged in successfully!');
       navigate((await import("@/lib/next-redirect")).consumeNextOr("/dashboard"));
     } catch (error) {
-      toast.error('Failed to verify 2FA code');
+      toast.error('We could not check your code. Please try again.');
     } finally {
       setIsLoading(false);
     }
+  };
+
+  /** Leaves the code screen by ending the half-finished sign-in on this device only. */
+  const cancelTwoFactor = async () => {
+    setTwoFactorCode('');
+    setPassword('');
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) toast.error('Failed to sign out');
   };
 
   return {
@@ -124,6 +119,7 @@ export function useLogin() {
     handleFingerprint,
     handleNumberAuth,
     handleNumberSubmit,
-    handleTwoFactorSubmit
+    handleTwoFactorSubmit,
+    cancelTwoFactor
   };
 }

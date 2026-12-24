@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@12.18.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3?target=deno";
+import { secondStepMissing } from "../_shared/second-step.ts";
 import { orderPaymentArgs, PaymentMismatchError } from "../_shared/order-payment-evidence.ts";
 
 const corsHeaders = {
@@ -56,6 +57,12 @@ serve(async (req) => {
     }
 
     const user = userData.user;
+    if (secondStepMissing(token, user)) {
+      return new Response(JSON.stringify({ error: "Finish signing in with your code first" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 403,
+      });
+    }
     logStep("User authenticated", { userId: user.id });
 
     // Parse and validate request body

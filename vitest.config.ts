@@ -66,6 +66,7 @@ export default defineConfig({
       'src/tests/userAccountIsolation.test.tsx',
       'src/tests/currencyRateBoundary.test.ts',
       'src/tests/authGuardIsolation.test.tsx',
+      'src/tests/secondSignInStep.test.tsx',
       'src/tests/transferTemplateIsolation.test.tsx',
       'src/tests/legacySendContainment.test.ts',
       'src/tests/favoriteRecipientIsolation.test.tsx',

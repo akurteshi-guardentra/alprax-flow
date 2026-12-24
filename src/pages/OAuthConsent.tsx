@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { OAuthAuthorizationDetails } from '@supabase/supabase-js';
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { needsSecondStep } from "@/lib/auth/second-step";
 import { UnifiedLayout } from "@/components/layout/UnifiedLayout";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
@@ -30,7 +31,7 @@ export default function OAuthConsent() {
         const { data: sess, error: sessionError } = await supabase.auth.getSession();
         if (!active()) return;
         if (sessionError) throw sessionError;
-        if (!sess.session) {
+        if (!sess.session || needsSecondStep(sess.session)) {
           const next = appLocalPath(window.location.pathname + window.location.search);
           window.location.href = hostedAppPath("/login?next=" + encodeURIComponent(next));
           return;

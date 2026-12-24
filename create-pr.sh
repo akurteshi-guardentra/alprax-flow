@@ -23,8 +23,8 @@ PR_DESCRIPTION="This PR adds:
 - gh-pages package for easy deployment from local environments
 - Comprehensive deployment scripts (PowerShell and Batch) for different workflows
 - SPA routing support with 404.html for GitHub Pages
-- Extensive documentation for deployment, PR processes, and Lovable integration
-- Configuration for cross-environment compatibility (Lovable, local, GitHub Pages)
+- Extensive documentation for deployment and PR processes
+- Configuration for cross-environment compatibility (local, GitHub Pages)
 - Environment-aware settings that adapt to different deployment contexts
 
 After merging, the site will be automatically deployed to GitHub Pages and will be available at:

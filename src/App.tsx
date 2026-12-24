@@ -232,7 +232,7 @@ const AppContent = () => {
                       <AutoPay />
                     </AuthGuard>
                   } />
-                  <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
+                  <Route path="/oauth/consent" element={<OAuthConsent />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
                 <InstallPrompt />

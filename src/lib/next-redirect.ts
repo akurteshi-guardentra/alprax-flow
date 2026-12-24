@@ -1,6 +1,6 @@
 // Helpers for preserving and consuming a same-origin `?next=` redirect target.
 // Used so OAuth consent flows can bounce through /login and return to the
-// original consent URL (e.g. /.lovable/oauth/consent?authorization_id=...).
+// original consent URL (e.g. /oauth/consent?authorization_id=...).
 
 function canonicalNext(value: unknown): string | null {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return null;

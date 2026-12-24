@@ -1,5 +1,5 @@
-import { useEffect, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
-import { ChevronDown, ChevronLeft } from 'lucide-react';
+import { useEffect, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { ChevronDown, ChevronLeft, Eye, EyeOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /** Shared parts of the approved app design. Each screen is one phone-width column. */
@@ -64,6 +64,19 @@ export function TextField({ label, hint, trailing, className, ...props }: InputH
       </div>
       {hint && <p id={`${id}-hint`} className="mt-1.5 text-sm text-app-muted">{hint}</p>}
     </div>
+  );
+}
+
+export function PasswordField(props: Omit<Parameters<typeof TextField>[0], 'type' | 'trailing'>) {
+  const [shown, setShown] = useState(false);
+  const Icon = shown ? EyeOff : Eye;
+  return (
+    <TextField {...props} type={shown ? 'text' : 'password'} trailing={
+      <button type="button" aria-label={shown ? 'Hide characters' : 'Show characters'} onClick={() => setShown(value => !value)}
+        className="flex h-11 w-11 items-center justify-center rounded-lg text-app-muted hover:text-app-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-blue">
+        <Icon aria-hidden className="h-5 w-5" />
+      </button>
+    } />
   );
 }
 

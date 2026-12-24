@@ -68,7 +68,7 @@ const RouteAwareMobileNav: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
   // The redesigned tabs rely on this bar at every screen size.
   const redesigned = ['/dashboard', '/history'].includes(location.pathname);
   if (!user || (!isMobile && !redesigned)) return null;
-  const hideOn = ['/payments', '/send-money', '/history/', '/request', '/add-funds'];
+  const hideOn = ['/payments', '/send-money', '/receive-money', '/history/', '/request', '/add-funds'];
   const shouldHide = hideOn.some((p) => location.pathname.startsWith(p));
   return shouldHide ? null : <MobileBottomNav />;
 };

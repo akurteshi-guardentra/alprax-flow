@@ -1,8 +1,8 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { toast } from 'sonner';
 import { AppButton, Column, CostList, Screen, TopBar } from '@/components/app/ui';
 import { RouteLine } from '@/components/app/RouteLine';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
+import { shareText } from '@/lib/share';
 import { formatMoney, transferMoney, transferState, type TransferRow } from '@/lib/transfer-display';
 
 function headline(row: TransferRow): string {
@@ -45,12 +45,7 @@ const Receipt = () => {
 
   const share = async () => {
     const text = [`Alprax receipt ${number}`, headline(row), amount && `${money?.approximate ? 'About ' : ''}${amount}`, when, 'Test money with no real value'].filter(Boolean).join('\n');
-    try {
-      if (navigator.share) await navigator.share({ title: 'Alprax receipt', text });
-      else { await navigator.clipboard.writeText(text); toast.success('Receipt copied'); }
-    } catch (reason) {
-      if (!(reason instanceof DOMException && reason.name === 'AbortError')) toast.error("The receipt couldn't be shared");
-    }
+    await shareText('Alprax receipt', text, 'Receipt copied');
   };
 
   return (

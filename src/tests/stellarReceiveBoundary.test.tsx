@@ -1,35 +1,57 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-const mocks = vi.hoisted(() => ({ publicKey: 'address-a' as string | undefined, qr: vi.fn() }));
-vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => ({ publicKey: mocks.publicKey, isLoading: false }) }));
-vi.mock('@stellar/stellar-sdk', () => ({ StrKey: { isValidEd25519PublicKey: (key: string) => ['address-a', 'address-b'].includes(key) } }));
-vi.mock('qrcode', () => ({ default: { toDataURL: mocks.qr } }));
+import { payLinkEmail } from '@/lib/pay-link';
+
+const mocks = vi.hoisted(() => ({
+  user: { email: 'ana@example.invalid', user_metadata: { first_name: 'Ana', last_name: 'Test' } } as { email: string; user_metadata: Record<string, string> } | null,
+  publicKey: 'public-address' as string | undefined, unavailable: false, copy: vi.fn(),
+}));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }));
+vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => ({ publicKey: mocks.publicKey, isLoading: false, accountsUnavailable: mocks.unavailable }) }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import ReceiveMoney from '@/pages/ReceiveMoney';
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); mocks.qr.mockReset(); });
+
+const account = (email: string) => ({ email, user_metadata: {} });
 const view = () => <MemoryRouter><ReceiveMoney /></MemoryRouter>;
-it('encodes the validated public address and labels test funds', async () => {
+const link = () => screen.getByRole('img', { name: 'Your code' }).getAttribute('data-link') ?? '';
+beforeEach(() => {
+  mocks.user = { email: 'ana@example.invalid', user_metadata: { first_name: 'Ana', last_name: 'Test' } };
+  mocks.publicKey = 'public-address'; mocks.unavailable = false; mocks.copy.mockResolvedValue(undefined);
   vi.stubGlobal('fetch', () => { throw Error('Network forbidden'); });
-  mocks.publicKey = 'address-a'; mocks.qr.mockResolvedValue('data:image/png;base64,AA');
-  render(view());
-  await waitFor(() => expect(screen.getByAltText('Payment QR Code')).toBeTruthy());
-  expect(mocks.qr.mock.calls[0][0]).toBe('address-a');
-  expect(screen.getByText(/Test funds have no monetary value/)).toBeTruthy();
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: mocks.copy } });
 });
-it('does not encode an internal account identifier', () => {
-  mocks.publicKey = 'ALF-12345678'; render(view());
-  expect(mocks.qr).not.toHaveBeenCalled();
-  expect(screen.queryByAltText('Payment QR Code')).toBeNull();
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+
+it('encodes a link to this person, keeps the email out of server requests and labels test money', () => {
+  const { container } = render(view());
+  const url = new URL(link());
+  expect(url.pathname + url.search).toBe('/send-money');
+  expect(payLinkEmail(url.hash)).toBe('ana@example.invalid');
+  expect(screen.getByText(/Test money only for now/)).toBeInTheDocument();
+  expect(container.innerHTML).not.toContain('public-address');
+  expect(container.textContent).not.toMatch(/stellar|xlm|crypto|wallet/i);
 });
-it('rejects a late QR completion after the address changes and hides it on logout', async () => {
-  let finishA!: (value: string) => void;
-  mocks.publicKey = 'address-a';
-  mocks.qr.mockImplementation((address: string) => address === 'address-a' ? new Promise<string>(resolve => { finishA = resolve; }) : Promise.resolve('data:image/png;base64,BB'));
+it('shows only the current account after a switch, and nothing after sign-out', () => {
   const rendered = render(view());
-  mocks.publicKey = 'address-b'; rendered.rerender(view());
-  await waitFor(() => expect(screen.getByAltText('Payment QR Code').getAttribute('src')).toBe('data:image/png;base64,BB'));
-  await act(async () => { finishA('data:image/png;base64,AA'); });
-  expect(screen.getByAltText('Payment QR Code').getAttribute('src')).toBe('data:image/png;base64,BB');
-  mocks.publicKey = undefined; rendered.rerender(view());
-  expect(screen.queryByAltText('Payment QR Code')).toBeNull();
+  mocks.user = account('bea@example.invalid'); rendered.rerender(view());
+  expect(payLinkEmail(new URL(link()).hash)).toBe('bea@example.invalid');
+  expect(screen.queryByText('ana@example.invalid')).not.toBeInTheDocument();
+  mocks.user = null; mocks.publicKey = undefined; rendered.rerender(view());
+  expect(screen.queryByRole('img')).not.toBeInTheDocument();
+});
+it('shows no code when the account is not set up or cannot be loaded', () => {
+  mocks.publicKey = undefined;
+  const rendered = render(view());
+  expect(screen.getByText(/isn't ready to get money yet/)).toBeInTheDocument();
+  mocks.unavailable = true; rendered.rerender(view());
+  expect(screen.getByRole('alert')).toHaveTextContent("We can't show your code right now");
+  expect(screen.queryByRole('img')).not.toBeInTheDocument();
+});
+it('copies the email and the link', async () => {
+  render(view());
+  fireEvent.click(screen.getByRole('button', { name: 'Copy my email' }));
+  await waitFor(() => expect(mocks.copy).toHaveBeenCalledWith('ana@example.invalid'));
+  fireEvent.click(screen.getByRole('button', { name: 'Share my link' }));
+  await waitFor(() => expect(mocks.copy).toHaveBeenCalledWith(link()));
 });

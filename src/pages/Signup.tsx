@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
-import { AppButton, Column, Screen, SelectField, TextField, TopBar } from '@/components/app/ui';
+import { AppButton, Column, PasswordField, Screen, SelectField, TextField, TopBar } from '@/components/app/ui';
 import { supabase } from '@/integrations/supabase/client';
 import { absoluteAppUrl } from '@/lib/app-base';
 import { SIGNUP_COUNTRIES } from '@/lib/constants/countries';
@@ -13,7 +12,6 @@ const MIN_PASSWORD = 10;
 const Signup = () => {
   const navigate = useNavigate();
   const [form, setForm] = useState({ country: '', firstName: '', lastName: '', email: '', password: '' });
-  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const set = (field: keyof typeof form) => (event: { target: { value: string } }) => setForm(current => ({ ...current, [field]: event.target.value }));
   const toLogin = () => {
@@ -71,16 +69,8 @@ const Signup = () => {
               <TextField label="Last name" value={form.lastName} onChange={set('lastName')} autoComplete="family-name" required />
             </div>
             <TextField label="Email" type="email" value={form.email} onChange={set('email')} autoComplete="email" required />
-            <TextField
-              label="Password" type={showPassword ? 'text' : 'password'} value={form.password} onChange={set('password')}
-              hint={`At least ${MIN_PASSWORD} characters`} minLength={MIN_PASSWORD} autoComplete="new-password" required
-              trailing={
-                <button type="button" aria-label={showPassword ? 'Hide characters' : 'Show characters'} onClick={() => setShowPassword(shown => !shown)}
-                  className="flex h-11 w-11 items-center justify-center rounded-lg text-app-muted hover:text-app-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-blue">
-                  {showPassword ? <EyeOff aria-hidden className="h-5 w-5" /> : <Eye aria-hidden className="h-5 w-5" />}
-                </button>
-              }
-            />
+            <PasswordField label="Password" value={form.password} onChange={set('password')} hint={`At least ${MIN_PASSWORD} characters`}
+              minLength={MIN_PASSWORD} autoComplete="new-password" required />
           </div>
           <div className="space-y-3.5">
             <p className="text-sm text-app-muted">You'll need a passport or ID card before your first transfer.</p>

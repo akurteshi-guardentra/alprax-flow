@@ -39,7 +39,7 @@ describe('Login reset request lifecycle', () => {
     const request = pending(); mocks.reset.mockReturnValue(request.promise); const view = render(<Login />, { wrapper });
     const old = mocks.form!; fireEvent.click(screen.getByText('Reset'));
     if (transition === 'unmount') view.unmount();
-    else if (transition === 'back') fireEvent.click(screen.getByText('Back'));
+    else if (transition === 'back') fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     else if (transition === 'email ABA') act(() => { old.setEmail('owner-b@example.invalid'); old.setEmail('owner-a@example.invalid'); });
     else { if (transition === 'two factor') mocks.twoFactor = true; if (transition === 'number') mocks.numberMode = true; if (transition === 'login loading') mocks.loading = true; view.rerender(<Login />); }
     await act(async () => { request.resolve({ error: null }); await request.promise; });

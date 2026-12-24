@@ -9,9 +9,11 @@ import { useFavoriteRecipients } from '@/hooks/useFavoriteRecipients';
 import { useUserAccount } from '@/hooks/useUserAccount';
 import { formatMoney } from '@/lib/transfer-display';
 import { cn } from '@/lib/utils';
-import type { FavoriteRecipient } from '@/types/favoriteRecipient';
+import { SomeoneNew } from '@/components/app/SomeoneNew';
+import { payLinkEmail } from '@/lib/pay-link';
 
 type SendCurrency = 'EUR' | 'USD';
+type Recipient = { name: string; detail?: string };
 const quickAmounts = [50, 100, 200, 500];
 const waysToArrive = [
   { name: 'Alprax balance', detail: 'Straight to their Alprax account', icon: Smartphone, available: true },
@@ -26,7 +28,7 @@ function toCents(text: string): number {
   return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
 
-function PersonStep({ onBack, onSelect }: { onBack: () => void; onSelect: (id: string) => void }) {
+function PersonStep({ onBack, onSelect, onNew }: { onBack: () => void; onSelect: (id: string) => void; onNew: () => void }) {
   const { user } = useAuth();
   const { recipients, isLoading, recipientsError, refetchRecipients } = useFavoriteRecipients();
   const [search, setSearch] = useState('');
@@ -35,7 +37,7 @@ function PersonStep({ onBack, onSelect }: { onBack: () => void; onSelect: (id: s
   return (
     <Screen>
       <TopBar title="Send money" onBack={onBack} />
-      <Column className="space-y-6 pb-8 pt-2">
+      <Column className="flex flex-1 flex-col gap-6 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-2">
         {people.length > 0 && (
           <div className="relative">
             <Search aria-hidden className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-app-muted" />
@@ -43,11 +45,11 @@ function PersonStep({ onBack, onSelect }: { onBack: () => void; onSelect: (id: s
               className="h-[52px] w-full rounded-xl border border-app-control bg-white pl-12 pr-4 text-base placeholder:text-app-muted focus:border-app-blue focus:outline-none focus:ring-2 focus:ring-app-blue/30" />
           </div>
         )}
-        <section aria-labelledby="who">
+        <section aria-labelledby="who" className="flex-1">
           <h2 id="who" className="mb-1 text-lg font-semibold tracking-tight">Who is it for?</h2>
           {isLoading ? <p role="status" className="py-3 text-app-muted">Loading your people…</p>
             : recipientsError ? <div role="alert" className="py-3"><p>We can't show your saved people right now.</p><button type="button" onClick={() => void refetchRecipients()} className="min-h-11 font-semibold text-app-blue underline">Try again</button></div>
-            : people.length === 0 ? <p className="py-3 text-app-muted">You have no saved people yet. Adding someone new isn't available yet.</p>
+            : people.length === 0 ? <p className="py-3 text-app-muted">You have no saved people yet.</p>
             : visible.length === 0 ? <p role="status" className="py-3 text-app-muted">Nobody saved matches “{search.trim()}”.</p>
             : <ul>{visible.map(person => (
               <li key={person.id}>
@@ -62,13 +64,14 @@ function PersonStep({ onBack, onSelect }: { onBack: () => void; onSelect: (id: s
               </li>
             ))}</ul>}
         </section>
+        <AppButton tone="secondary" onClick={onNew}>Send to someone new</AppButton>
       </Column>
     </Screen>
   );
 }
 
 function AmountStep({ person, amount, currency, onAmount, onCurrency, onBack, onContinue }: {
-  person: FavoriteRecipient; amount: string; currency: SendCurrency;
+  person: Recipient; amount: string; currency: SendCurrency;
   onAmount: (value: string) => void; onCurrency: (value: SendCurrency) => void; onBack: () => void; onContinue: () => void;
 }) {
   const { account } = useUserAccount();
@@ -85,8 +88,8 @@ function AmountStep({ person, amount, currency, onAmount, onCurrency, onBack, on
       <Column className="flex flex-1 flex-col justify-between gap-6 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-1">
         <div className="space-y-[18px]">
           <div className="flex items-center gap-3">
-            <Avatar large name={person.recipient_name} />
-            <div className="min-w-0"><p className="truncate font-semibold">{person.recipient_name}</p><p className="text-sm text-app-muted">{person.country}</p></div>
+            <Avatar large name={person.name} />
+            <div className="min-w-0"><p className="truncate font-semibold">{person.name}</p>{person.detail && <p className="text-sm text-app-muted">{person.detail}</p>}</div>
           </div>
           <div>
             <div className="flex items-center gap-3">
@@ -145,18 +148,30 @@ const SendMoney = () => {
     const id: unknown = (location.state as { selectedContact?: { id?: unknown } } | null)?.selectedContact?.id;
     return typeof id === 'string' ? id : null;
   });
+  const [linkEmail] = useState(() => payLinkEmail(location.hash));
+  const [addingNew, setAddingNew] = useState(!!linkEmail);
+  const [newPerson, setNewPerson] = useState<Recipient | null>(null);
   const [amount, setAmount] = useState('');
   const [chosenCurrency, setCurrency] = useState<SendCurrency | null>(null);
   const [checking, setChecking] = useState(false);
   const currency = chosenCurrency ?? (preferred === 'USD' ? 'USD' : 'EUR');
-  const person = recipientsError ? undefined : recipients?.find(candidate => candidate.id === personId && candidate.user_id === user?.id);
+  const saved = recipientsError ? undefined : recipients?.find(candidate => candidate.id === personId && candidate.user_id === user?.id);
 
-  if (!person) return <PersonStep onBack={() => navigate('/dashboard')} onSelect={id => { setChecking(false); setPersonId(id); }} />;
+  const person: Recipient | null = newPerson ?? (saved ? { name: saved.recipient_name, detail: saved.country } : null);
+
+  if (addingNew) {
+    return <SomeoneNew initialEmail={linkEmail} onBack={() => setAddingNew(false)} onConfirm={found => {
+      setNewPerson({ name: found.name ?? found.email, detail: found.country ?? undefined });
+      setChecking(false);
+      setAddingNew(false);
+    }} />;
+  }
+  if (!person) return <PersonStep onBack={() => navigate('/dashboard')} onNew={() => setAddingNew(true)} onSelect={id => { setChecking(false); setPersonId(id); }} />;
 
   const cents = toCents(amount);
   if (!checking || cents === 0) {
     return <AmountStep person={person} amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency}
-      onBack={() => setPersonId(null)} onContinue={() => setChecking(true)} />;
+      onBack={() => { setPersonId(null); setNewPerson(null); }} onContinue={() => setChecking(true)} />;
   }
 
   // Independent of the disabled control: this handler cannot start a transfer.
@@ -171,7 +186,7 @@ const SendMoney = () => {
             <p className="text-app-muted">You're sending</p>
             <p className="break-words text-[52px] font-bold leading-[58px] tracking-[-0.035em] tabular-nums">{formatMoney(cents / 100, currency)}</p>
           </div>
-          <RouteLine state="ready" from={{ name: 'You' }} to={{ name: person.recipient_name, detail: person.country }} />
+          <RouteLine state="ready" from={{ name: 'You' }} to={person} />
           <CostList lines={[{ label: 'How', value: 'Alprax balance' }, { label: 'Fee', value: 'Not set yet' }]} />
         </div>
         <div className="space-y-3.5">

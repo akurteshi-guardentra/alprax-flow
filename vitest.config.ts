@@ -126,6 +126,7 @@ export default defineConfig({
       'src/tests/contactsOwnershipBoundary.test.tsx',
       'src/tests/performanceMetricsBoundary.test.tsx',
       'src/tests/appScreens.test.tsx',
+      'src/tests/someoneNew.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',
       'src/tests/legacyPayment.test.ts',

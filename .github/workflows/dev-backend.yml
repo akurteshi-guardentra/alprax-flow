@@ -101,9 +101,9 @@ jobs:
       - name: Deploy the functions
         if: steps.token.outputs.ready
         run: |
-          remote=(--workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT" --use-api --yes)
-          # stellar-payments checks the sign-in itself, on every route.
-          supabase functions deploy stellar-payments "${remote[@]}" --no-verify-jwt
+          remote=(--workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT" --use-api --yes --no-verify-jwt)
+          # Both check the sign-in themselves, before anything else.
+          supabase functions deploy stellar-payments "${remote[@]}"
           supabase functions deploy find-user-by-email "${remote[@]}"
 
       - name: Check that both refuse strangers

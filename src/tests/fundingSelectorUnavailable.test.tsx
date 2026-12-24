@@ -32,7 +32,7 @@ it.each(['', 'card', 'apple_pay', 'bank_transfer', 'unsupported'])('keeps select
 });
 
 it('shows Add Funds unavailable upfront without collecting an amount or starting funding', () => {
-  render(<StrictMode><MemoryRouter initialEntries={['/add-funds']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+  render(<StrictMode><MemoryRouter initialEntries={['/add-funds']}>
     <Routes><Route path="/add-funds" element={<AddFunds />} /><Route path="/dashboard" element={<h1>Dashboard fixture</h1>} /></Routes>
   </MemoryRouter></StrictMode>);
   expect(screen.getByRole('heading', { name: 'Add Funds' })).toBeInTheDocument();

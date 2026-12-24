@@ -1,93 +1,25 @@
-# filepath: c:\Users\a.kurteshi\Repo\alprax-flow\.github\workflows\deploy.yml
 name: Deploy to GitHub Pages
 
+# Manual only. The dev and prod sites are deployed by hosting.yml.
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
 concurrency:
-  group: "pages"
+  group: pages
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: 🧪 Test
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        if: ${{ !cancelled() }}
-        run: npm run typecheck
-
-      - name: Offline regression tests
-        if: ${{ !cancelled() }}
-        run: npm run test:smoke
-
-      - name: Isolated service worker tests
-        if: ${{ !cancelled() }}
-        run: npm run test:pwa-worker
-
-      - name: Backend preflight scanner tests
-        if: ${{ !cancelled() }}
-        run: npm run test:preflight
-
-      - name: Isolated payment SQL contract tests
-        if: ${{ !cancelled() }}
-        run: npm run test:payment-contract
-
-      - name: Payment recovery adapter integration
-        if: ${{ !cancelled() }}
-        run: npm run test:payment-recovery
-
-      - name: Isolated account privilege tests
-        if: ${{ !cancelled() }}
-        run: npm run test:account-privileges
-
-      - name: PostgreSQL multi-session contract tests
-        if: ${{ !cancelled() }}
-        run: npm run test:payment-postgres
-
-      - name: PostgreSQL account privilege tests
-        if: ${{ !cancelled() }}
-        run: npm run test:account-privileges-postgres
-
-      - name: Verify synthetic assurance policies
-        if: ${{ !cancelled() }}
-        run: npm run test:assurance-policy
-
-      - name: Verify assurance policies on isolated PostgreSQL
-        if: ${{ !cancelled() }}
-        run: npm run test:assurance-postgres
+  checks:
+    uses: ./.github/workflows/checks.yml
 
   build:
     name: 🏗️ Build
-    needs: test
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

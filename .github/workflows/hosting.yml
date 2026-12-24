@@ -1,0 +1,140 @@
+name: Checks and hosting
+
+# Pull request -> checks, plus a preview site for branches in this repository.
+# develop      -> checks, then the dev site, then the smoke test on it.
+# main         -> checks, then the prod site, then the smoke test on it.
+#
+# Sites are deployed only once the repository variable CLOUDFLARE_ACCOUNT_ID
+# exists. See docs/HOSTING.md for the settings.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosting-${{ github.event.pull_request.number || github.ref }}
+  # A newer push replaces a pull request's run, but never stops a deployment.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+  WRANGLER_HIDE_BANNER: 'true'
+
+jobs:
+  checks:
+    if: github.event.action != 'closed'
+    uses: ./.github/workflows/checks.yml
+
+  site:
+    name: Deploy and smoke test
+    needs: checks
+    if: >-
+      vars.CLOUDFLARE_ACCOUNT_ID != '' && (github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: ${{ github.event_name == 'push' && github.ref_name == 'main' && 'prod' || 'dev' }}
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      TARGET: ${{ github.event_name == 'push' && github.ref_name == 'main' && 'prod' || 'dev' }}
+      VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+      VITE_SUPABASE_PROJECT_ID: ${{ vars.SUPABASE_PROJECT_ID }}
+    steps:
+      - name: Require prod's own settings
+        if: env.TARGET == 'prod'
+        run: |
+          for name in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_PROJECT_ID; do
+            value="VITE_$name"
+            if [ -z "${!value}" ]; then
+              echo "::error::Set $name in the GitHub environment 'prod'"
+              exit 1
+            fi
+          done
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+
+      - name: Build
+        run: |
+          # Without settings of its own, dev uses the project in .env.
+          if [ -z "$VITE_SUPABASE_URL" ]; then
+            unset VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_SUPABASE_PROJECT_ID
+          fi
+          npm run build
+          echo "{\"commit\":\"$GITHUB_SHA\"}" > dist/version.json
+          if [ "$TARGET" != prod ]; then
+            printf '  X-Robots-Tag: noindex\n' >> dist/_headers
+          fi
+
+      - name: Deploy
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.ndjson
+          PREVIEW: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "$PREVIEW" ]; then
+            npx wrangler preview --env dev --name "pr-$PREVIEW" --ignore-base-config
+          else
+            npx wrangler deploy --env "$TARGET"
+          fi
+          url=$(jq -r 'select(.type == "deploy" or .type == "preview") | (.targets // .preview_urls)[0]' "$WRANGLER_OUTPUT_FILE_PATH" | tail -1)
+          case "$url" in
+            https://*) ;;
+            *) echo "::error::The deployment did not report an address"; exit 1 ;;
+          esac
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for this version to be live
+        env:
+          SITE: ${{ steps.deploy.outputs.url }}
+        run: |
+          for _ in $(seq 30); do
+            if curl -fsS "$SITE/version.json" | grep -q "$GITHUB_SHA"; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::$SITE does not serve commit $GITHUB_SHA"
+          exit 1
+
+      - run: npx playwright install --with-deps chromium
+      - name: Smoke test
+        env:
+          SMOKE_URL: ${{ steps.deploy.outputs.url }}
+        run: npm run test:e2e
+
+      - name: Keep the browser report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-smoke-report
+          path: playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+  remove-preview:
+    name: Remove the preview site
+    if: >-
+      github.event.action == 'closed' && vars.CLOUDFLARE_ACCOUNT_ID != '' &&
+      github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx wrangler preview delete --env dev --name "pr-${{ github.event.pull_request.number }}" --skip-confirmation
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

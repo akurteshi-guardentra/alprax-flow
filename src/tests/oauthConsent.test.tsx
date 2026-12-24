@@ -16,7 +16,7 @@ function Page() {
   return <><button onClick={() => navigate('/consent?authorization_id=two')}>Next request</button><OAuthConsent /></>;
 }
 function mount(path = '/consent?authorization_id=one') {
-  return render(<MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Page /></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[path]}><Page /></MemoryRouter>);
 }
 beforeEach(() => {
   window.history.replaceState(null, '', window.location.pathname + window.location.search);

@@ -7,7 +7,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const ALLOWED_CURRENCIES = ['usd', 'eur', 'gbp', 'cad', 'aud', 'jpy', 'chf', 'zar', 'ngn', 'kes', 'ghs'];
+// Funding is recorded in USD, so do not take money in a currency we cannot record.
+const ALLOWED_CURRENCIES = ['usd'];
 const MAX_AMOUNT = 1000000; // $1M max
 const MAX_DESCRIPTION_LENGTH = 500;
 const MAX_METADATA_SIZE = 2000;

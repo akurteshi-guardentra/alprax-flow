@@ -24,7 +24,7 @@ export const useOptimizedAnimations = () => {
       return { duration: 0 };
     }
 
-    const transition: any = {
+    const transition: AnimationConfig = {
       duration: config.duration || 0.3,
       delay: config.delay || 0,
       type: config.type || 'tween' as const,

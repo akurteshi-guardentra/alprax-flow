@@ -2,7 +2,7 @@
 import { Button } from "@/components/ui/button";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, ChevronRight, Smartphone, Globe, FileText, AlertCircle, Bitcoin, Lock, Shield } from "lucide-react";
+import { ArrowLeft, ChevronRight, Smartphone, Globe, FileText, AlertCircle, Bitcoin, Lock, Shield, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,7 +14,7 @@ const VerificationStep = ({
   onClick,
   badgeText 
 }: { 
-  icon: any, 
+  icon: LucideIcon,
   title: string, 
   description: string, 
   onClick: () => void,

@@ -1,10 +1,12 @@
+import { appBasePath } from '@/lib/app-base';
+import ResetPassword from './pages/ResetPassword';
 
 import React, { useEffect } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
-import { AuthProvider } from "@/contexts/AuthContext";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import GlobalErrorBoundary from "@/components/error/GlobalErrorBoundary";
 import { LoadingProvider } from "@/components/ui/LoadingManager";
@@ -15,7 +17,6 @@ import { DeviceInfoPanel } from "@/components/mobile/DeviceInfoPanel";
 import { ProductionDebugPanel } from "@/components/debug/ProductionDebugPanel";
 import { InstallPrompt } from "@/components/ui/InstallPrompt";
 import { UpdatePrompt } from "@/components/ui/UpdatePrompt";
-import { OfflineIndicator } from "@/components/ui/offline-indicator";
 import { authService } from "@/services/AuthService";
 import { errorTracker } from "@/utils/error-tracking";
 import { performanceMonitor } from "@/utils/performance";
@@ -46,6 +47,7 @@ import TestDashboard from "./pages/TestDashboard";
 import MultiUserTesting from "./pages/MultiUserTesting";
 import AutoPay from "./pages/AutoPay";
 import NotFound from "./pages/NotFound";
+import Wallet from "./pages/Wallet";
 import OAuthConsent from "./pages/OAuthConsent";
 
 const queryClient = new QueryClient({
@@ -61,7 +63,8 @@ const queryClient = new QueryClient({
 
 const RouteAwareMobileNav: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
   const location = useLocation();
-  if (!isMobile) return null;
+  const { user } = useAuth();
+  if (!isMobile || !user) return null;
   const hideOn = ['/payments', '/request', '/add-funds'];
   const shouldHide = hideOn.some((p) => location.pathname.startsWith(p));
   return shouldHide ? null : <MobileBottomNav />;
@@ -98,7 +101,7 @@ const AppContent = () => {
             <TooltipProvider>
               <Toaster />
               <ConnectionStatus />
-              <BrowserRouter>
+              <BrowserRouter basename={appBasePath().slice(0, -1) || "/"}>
                 <Routes>
                   <Route path="/" element={
                     <AuthGuard requireAuth={false}>
@@ -115,6 +118,7 @@ const AppContent = () => {
                       <Splash />
                     </AuthGuard>
                   } />
+                  <Route path="/reset-password" element={<ResetPassword />} />
                   <Route path="/login" element={
                     <AuthGuard requireAuth={false}>
                       <Login />
@@ -130,6 +134,8 @@ const AppContent = () => {
                       <Dashboard />
                     </AuthGuard>
                   } />
+                  <Route path="/wallet" element={<AuthGuard requireAuth={true}><Wallet /></AuthGuard>} />
+                  <Route path="/cards" element={<AuthGuard requireAuth={true}><Wallet /></AuthGuard>} />
                   <Route path="/profile" element={
                     <AuthGuard requireAuth={true}>
                       <Profile />
@@ -200,21 +206,27 @@ const AppContent = () => {
                       <Analytics />
                     </AuthGuard>
                   } />
-                  <Route path="/system-health" element={
-                    <AuthGuard requireAuth={true}>
-                      <SystemHealth />
-                    </AuthGuard>
-                  } />
-                  <Route path="/test-dashboard" element={
-                    <AuthGuard requireAuth={true}>
-                      <TestDashboard />
-                    </AuthGuard>
-                  } />
-                  <Route path="/multi-user-testing" element={
-                    <AuthGuard requireAuth={true}>
-                      <MultiUserTesting />
-                    </AuthGuard>
-                  } />
+                  {ENV.isDevelopment && (
+                    <Route path="/system-health" element={
+                      <AuthGuard requireAuth={true}>
+                        <SystemHealth />
+                      </AuthGuard>
+                    } />
+                  )}
+                  {ENV.isDevelopment && (
+                    <Route path="/test-dashboard" element={
+                      <AuthGuard requireAuth={true}>
+                        <TestDashboard />
+                      </AuthGuard>
+                    } />
+                  )}
+                  {ENV.isDevelopment && (
+                    <Route path="/multi-user-testing" element={
+                      <AuthGuard requireAuth={true}>
+                        <MultiUserTesting />
+                      </AuthGuard>
+                    } />
+                  )}
                   <Route path="/autopay" element={
                     <AuthGuard requireAuth={true}>
                       <AutoPay />
@@ -225,11 +237,14 @@ const AppContent = () => {
                 </Routes>
                 <InstallPrompt />
                 <UpdatePrompt />
-                <OfflineIndicator />
                 <RouteAwareMobileNav isMobile={isMobile} />
-                <PerformanceInfo />
-                <DeviceInfoPanel />
-                <ProductionDebugPanel />
+                {ENV.FEATURES.ENABLE_DEBUG_PANEL && (
+                  <>
+                    <PerformanceInfo />
+                    <DeviceInfoPanel />
+                    <ProductionDebugPanel />
+                  </>
+                )}
               </BrowserRouter>
             </TooltipProvider>
           </AuthProvider>

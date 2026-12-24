@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Home, Wallet, Bell, User, Send } from "lucide-react";
+import { Home, Wallet, User, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function MobileBottomNav() {
@@ -12,8 +12,7 @@ export function MobileBottomNav() {
   const navItems = [
     { icon: Home, path: "/dashboard", label: "Home" },
     { icon: Send, path: "/payments", label: "Send" },
-    { icon: Wallet, path: "/cards", label: "Wallet" },
-    { icon: Bell, path: "/notifications", label: "Alerts" },
+    { icon: Wallet, path: "/wallet", label: "Wallet" },
     { icon: User, path: "/profile", label: "Profile" },
   ];
 

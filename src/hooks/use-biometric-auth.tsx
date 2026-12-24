@@ -1,6 +1,4 @@
-
 import { useState, useEffect } from 'react';
-import { toast } from 'sonner';
 
 interface BiometricAuthState {
   isBiometricAvailable: boolean;
@@ -22,113 +20,45 @@ export const useBiometricAuth = () => {
     isRegistered: false,
     isSupported: false,
     loading: true,
-    error: null
+    error: null,
   });
 
-  // Check if the browser supports WebAuthn
-  const checkBiometricSupport = async (): Promise<boolean> => {
-    if (typeof window === 'undefined' || !window.PublicKeyCredential) {
-      return false;
-    }
-    
-    try {
-      // Check if the platform authenticator is available
-      return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-    } catch (error) {
-      console.error('Error checking biometric support:', error);
-      return false;
-    }
-  };
-
-  // Initialize biometric authentication on component mount
   useEffect(() => {
-    const initBiometricAuth = async () => {
+    let active = true;
+    const initialize = async () => {
+      let supported = false;
+      let error: string | null = 'Biometric authentication is not supported on this device';
       try {
-        setState(prev => ({ ...prev, loading: true }));
-        
-        const isSupported = await checkBiometricSupport();
-        
-        setState({
-          isBiometricAvailable: isSupported,
-          isRegistered: false, // Simplified - would need database check
-          isSupported,
-          loading: false,
-          error: isSupported ? null : 'Biometric authentication is not supported on this device'
-        });
-      } catch (error: any) {
-        setState({
-          isBiometricAvailable: false,
-          isRegistered: false,
-          isSupported: false,
-          loading: false,
-          error: error.message || 'Failed to initialize biometric authentication'
-        });
+        const credential = typeof window === 'undefined' ? undefined : window.PublicKeyCredential;
+        if (credential && typeof credential.isUserVerifyingPlatformAuthenticatorAvailable === 'function') {
+          supported = (await credential.isUserVerifyingPlatformAuthenticatorAvailable()) === true;
+          if (supported) error = null;
+        }
+      } catch {
+        if (!active) return;
+        console.error('Unable to check biometric support');
+        error = 'Unable to check biometric support';
       }
+      if (!active) return;
+      setState({ isBiometricAvailable: supported, isRegistered: false, isSupported: supported, loading: false, error });
     };
-    
-    initBiometricAuth();
+    void initialize();
+    return () => { active = false; };
   }, []);
 
-  // Register a new biometric credential
-  const register = async (): Promise<BiometricAuthResult> => {
-    try {
-      // Simplified registration - would need backend integration
-      return { 
-        success: false, 
-        message: 'Biometric registration requires backend setup' 
-      };
-    } catch (error: any) {
-      console.error('Biometric registration error:', error);
-      return { 
-        success: false, 
-        message: 'Failed to register biometric authentication',
-        error 
-      };
-    }
-  };
+  // Capability detection does not implement credential management or verification.
+  const register = async (): Promise<BiometricAuthResult> => ({
+    success: false,
+    message: 'Biometric registration requires backend setup',
+  });
+  const authenticate = async (): Promise<BiometricAuthResult> => ({
+    success: false,
+    message: 'Biometric authentication requires backend setup',
+  });
+  const deregister = async (): Promise<BiometricAuthResult> => ({
+    success: false,
+    message: 'Removing biometric credentials requires backend setup',
+  });
 
-  // Authenticate using biometric credentials
-  const authenticate = async (): Promise<BiometricAuthResult> => {
-    try {
-      // Simplified authentication - would need backend integration
-      return { 
-        success: false, 
-        message: 'Biometric authentication requires backend setup' 
-      };
-    } catch (error: any) {
-      console.error('Biometric authentication error:', error);
-      return { 
-        success: false, 
-        message: 'Biometric authentication failed',
-        error 
-      };
-    }
-  };
-  
-  // Deregister biometric credentials
-  const deregister = async (): Promise<BiometricAuthResult> => {
-    try {
-      // Simplified deregistration - would need backend integration
-      setState(prev => ({ ...prev, isRegistered: false }));
-      
-      return { 
-        success: true, 
-        message: 'Biometric credentials removed successfully' 
-      };
-    } catch (error: any) {
-      console.error('Deregistration error:', error);
-      return { 
-        success: false, 
-        message: 'Failed to remove biometric credentials',
-        error 
-      };
-    }
-  };
-  
-  return {
-    ...state,
-    register,
-    authenticate,
-    deregister
-  };
+  return { ...state, register, authenticate, deregister };
 };

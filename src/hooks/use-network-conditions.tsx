@@ -1,3 +1,4 @@
+import type { CapabilityNavigator } from '@/types/browser-capabilities';
 import { useState, useEffect } from 'react';
 
 /**
@@ -35,21 +36,17 @@ export function useNetworkConditions(): NetworkConditions {  const [networkCondi
   });
 
   useEffect(() => {
+    const connection = (navigator as CapabilityNavigator).connection;
+
     // Function to determine connection quality based on available metrics
     const determineConnectionQuality = (): ConnectionQuality => {
-      // @ts-ignore - Navigator connection API
-      if (!navigator.onLine || (navigator.connection && navigator.connection.saveData)) {
+      if (!navigator.onLine || (connection && connection.saveData)) {
         return 'poor';
       }
 
-      // @ts-ignore - Navigator connection API
-      const connection = navigator.connection;
-      
       if (!connection) {
         return navigator.onLine ? 'moderate' : 'poor';
       }
-
-      // @ts-ignore
       const { effectiveType, downlink, rtt } = connection;
 
       // High speed connection
@@ -79,10 +76,8 @@ export function useNetworkConditions(): NetworkConditions {  const [networkCondi
         // Set offline status
         const isOffline = !navigator.onLine;
         const isOnline = navigator.onLine;
-          // @ts-ignore - Navigator connection API
-        if ('connection' in navigator && navigator.connection) {
-          // @ts-ignore
-          const { effectiveType, type, saveData, downlink, rtt } = navigator.connection;
+        if ('connection' in navigator && connection) {
+          const { effectiveType, type, saveData, downlink, rtt } = connection;
           setNetworkConditions({
             connectionQuality: determineConnectionQuality(),
             isDataSaverEnabled: !!saveData,
@@ -110,15 +105,8 @@ export function useNetworkConditions(): NetworkConditions {  const [networkCondi
     // Initial status check
     updateConnectionStatus();
 
-    // Listen for connection changes
-    // @ts-ignore - Navigator connection API
-    if ('connection' in navigator && navigator.connection) {
-      // @ts-ignore
-      if ('addEventListener' in navigator.connection) {
-        // @ts-ignore
-        navigator.connection.addEventListener('change', updateConnectionStatus);
-      }
-    }
+    // Capture the subscribed object so cleanup removes the same listener.
+    connection?.addEventListener?.('change', updateConnectionStatus);
 
     // Listen for online/offline events
     window.addEventListener('online', updateConnectionStatus);
@@ -126,15 +114,7 @@ export function useNetworkConditions(): NetworkConditions {  const [networkCondi
 
     // Cleanup
     return () => {
-      // @ts-ignore - Navigator connection API
-      if ('connection' in navigator && navigator.connection) {
-        // @ts-ignore
-        if ('removeEventListener' in navigator.connection) {
-          // @ts-ignore
-          navigator.connection.removeEventListener('change', updateConnectionStatus);
-        }
-      }
-      
+      connection?.removeEventListener?.('change', updateConnectionStatus);
       window.removeEventListener('online', updateConnectionStatus);
       window.removeEventListener('offline', updateConnectionStatus);
     };

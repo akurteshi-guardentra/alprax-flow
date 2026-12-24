@@ -77,7 +77,7 @@ export function StepWizardPaymentFlow({ onBack }: StepWizardPaymentFlowProps) {
       origin: { y: 0.7 }
     };
 
-    function fire(particleRatio: number, opts: any) {
+    function fire(particleRatio: number, opts: NonNullable<Parameters<typeof confetti>[0]>) {
       confetti({
         ...defaults,
         ...opts,

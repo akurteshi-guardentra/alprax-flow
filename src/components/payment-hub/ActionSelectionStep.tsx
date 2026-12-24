@@ -1,3 +1,4 @@
+import type { PaymentHubDraft } from './types';
 import { memo } from "react";
 import { motion } from "framer-motion";
 import { Send, RefreshCw, QrCode, CreditCard } from "lucide-react";
@@ -5,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export interface ActionSelectionStepProps {
-  data: Record<string, any>;
-  onNext: (data?: any) => void;
+  data: PaymentHubDraft;
+  onNext: (data?: PaymentHubDraft) => void;
   onBack: () => void;
 }
 

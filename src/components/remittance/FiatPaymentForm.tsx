@@ -1,5 +1,5 @@
-import { useState, useEffect, memo, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useState, memo, useMemo } from "react";
+import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,9 +10,6 @@ import {
   User, 
   Euro,
   MessageSquare,
-  Loader2,
-  CheckCircle,
-  AlertCircle,
   Wallet,
   Plus
 } from "lucide-react";
@@ -24,10 +21,9 @@ import { toast } from "sonner";
 import { FavoriteRecipient } from "@/types/favoriteRecipient";
 import { ContactPicker } from "@/components/contacts/ContactPicker";
 import { CountrySelector } from "@/components/CountrySelector";
-import { sendPayment } from "@/lib/stellar/payment";
+
 import { useIsMobile } from "@/hooks/use-mobile";
 
-type PaymentStep = 'form' | 'confirmation' | 'processing' | 'success' | 'error';
 
 interface PaymentData {
   recipient: FavoriteRecipient | null;
@@ -39,7 +35,7 @@ interface PaymentData {
 export const FiatPaymentForm = memo(function FiatPaymentForm() {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
-  const { balance, isFunding, fundAccount, publicKey } = useStellarAccount();
+  const { balance } = useStellarAccount();
   const { rates, isLoading: ratesLoading } = useRealTimeExchangeRates();
   
   // Form state
@@ -51,11 +47,8 @@ export const FiatPaymentForm = memo(function FiatPaymentForm() {
   });
   
   // UI state
-  const [currentStep, setCurrentStep] = useState<PaymentStep>('form');
+
   const [showContactPicker, setShowContactPicker] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [transactionId, setTransactionId] = useState<string>('');
-  const [errorMessage, setErrorMessage] = useState<string>('');
 
   // Hide blockchain complexity - only show fiat values
   const xlmBalance = useMemo(() => 
@@ -73,40 +66,7 @@ export const FiatPaymentForm = memo(function FiatPaymentForm() {
     hapticFeedback('light');
   };
 
-  const validateForm = () => {
-    if (!formData.recipient) {
-      return { valid: false, message: "Please select a recipient" };
-    }
-    
-    if (!formData.amount || parseFloat(formData.amount) <= 0) {
-      return { valid: false, message: "Please enter a valid amount" };
-    }
-    
-    const amountNum = parseFloat(formData.amount);
-    if (amountNum > fiatBalance) {
-      return { valid: false, message: `Insufficient funds. Available: €${fiatBalance.toFixed(2)}` };
-    }
-    
-    if (!formData.memo.trim()) {
-      return { valid: false, message: "Please enter a purpose for this transfer" };
-    }
-    
-    if (!formData.country) {
-      return { valid: false, message: "Please select a country" };
-    }
-    
-    return { valid: true, message: "" };
-  };
-
-  const handleBack = () => {
-    if (currentStep === 'form') {
-      navigate(-1);
-    } else {
-      setCurrentStep('form');
-      setErrorMessage('');
-    }
-    hapticFeedback('light');
-  };
+  const handleBack = () => { navigate(-1); };
 
   const handleContactSelect = (contact: FavoriteRecipient) => {
     updateFormField('recipient', contact);
@@ -116,91 +76,11 @@ export const FiatPaymentForm = memo(function FiatPaymentForm() {
     setShowContactPicker(false);
   };
 
-  const handleSubmit = async () => {
-    const validation = validateForm();
-    if (!validation.valid) {
-      toast.error(validation.message);
-      hapticFeedback('error');
-      return;
-    }
-    
-    setCurrentStep('confirmation');
-    hapticFeedback('medium');
-  };
+  // All send-flow entrypoints are contained independently of disabled controls.
+  const showUnavailable = () => { toast.error('Sending is temporarily unavailable. Your details remain in this form.'); };
+  const handleSubmit = showUnavailable;
 
-  const executeTransaction = async () => {
-    if (!formData.recipient) return;
-    
-    setCurrentStep('processing');
-    setIsProcessing(true);
-    hapticFeedback('medium');
-    
-    try {
-      const amountNum = parseFloat(formData.amount);
-      // Convert EUR to XLM behind the scenes
-      const xlmAmount = currentRate > 0 ? (amountNum / currentRate).toFixed(7) : '0';
-      
-      const result = await sendPayment(
-        formData.recipient.stellar_address,
-        xlmAmount,
-        'XLM',
-        formData.recipient.recipient_name,
-        formData.recipient.id,
-        formData.memo,
-        {
-          recipient_country: formData.country,
-          transfer_purpose: 'personal',
-          transfer_category: 'money_transfer'
-        }
-      );
-      
-      if (result.success) {
-        setTransactionId(result.txHash || `tx_${Date.now()}`);
-        setCurrentStep('success');
-        hapticFeedback('success');
-        toast.success('Money sent successfully!');
-      } else {
-        throw new Error(result.error || 'Transfer failed');
-      }
-    } catch (error) {
-      console.error('Transfer error:', error);
-      const message = error instanceof Error ? error.message : 'Transfer failed';
-      setErrorMessage(message);
-      setCurrentStep('error');
-      hapticFeedback('error');
-      toast.error(message);
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  const handleFundAccount = async () => {
-    if (!publicKey) {
-      toast.error('Account not found');
-      return;
-    }
-    
-    try {
-      await fundAccount();
-      toast.success('Account topped up successfully!');
-    } catch (error) {
-      console.error('Funding error:', error);
-      toast.error('Failed to add funds');
-    }
-  };
-
-  const resetForm = () => {
-    setFormData({
-      recipient: null,
-      amount: '',
-      memo: '',
-      country: ''
-    });
-    setCurrentStep('form');
-    setTransactionId('');
-    setErrorMessage('');
-  };
-
+  const handleFundAccount = showUnavailable;
   return (
     <div className={`min-h-screen mobile-viewport ${isMobile ? 'mobile-nav-spacing' : ''} relative`}>
       <div className="mobile-container pt-safe">
@@ -220,24 +100,16 @@ export const FiatPaymentForm = memo(function FiatPaymentForm() {
           </Button>
           <div>
             <h1 className="mobile-title text-white">
-              {currentStep === 'form' && 'Send Money'}
-              {currentStep === 'confirmation' && 'Confirm Transfer'}
-              {currentStep === 'processing' && 'Sending...'}
-              {currentStep === 'success' && 'Money Sent!'}
-              {currentStep === 'error' && 'Transfer Failed'}
+              Send Money
             </h1>
             <p className="mobile-subtitle text-white/70">
-              {currentStep === 'form' && 'Send money to family and friends worldwide'}
-              {currentStep === 'confirmation' && 'Review your transfer details'}
-              {currentStep === 'processing' && 'Your money is on its way'}
-              {currentStep === 'success' && 'Your money was sent successfully'}
-              {currentStep === 'error' && 'Something went wrong'}
+              Transfer details
             </p>
           </div>
         </motion.div>
 
+        <p role="status" className="mb-6 text-white/80">Sending is temporarily unavailable. Your details remain in this form; no transfer or top-up can be started from this form.</p>
         {/* Balance Card - Only show EUR amount */}
-        {currentStep === 'form' && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -256,31 +128,20 @@ export const FiatPaymentForm = memo(function FiatPaymentForm() {
                 {fiatBalance === 0 && (
                   <div className="mt-3 space-y-2">
                     <div className="text-xs text-red-400">
-                      ⚠️ Add money to start sending
+                      Sending is unavailable regardless of your balance.
                     </div>
                     <Button
                       onClick={handleFundAccount}
-                      disabled={isFunding || !publicKey}
+                      disabled
                       className="btn-mobile-primary h-8 text-sm"
                     >
-                      {isFunding ? (
-                        <>
-                          <Loader2 className="w-3 h-3 mr-2 animate-spin" />
-                          Adding Money...
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="w-3 h-3 mr-2" />
-                          Add Money
-                        </>
-                      )}
+                      <Plus className="w-3 h-3 mr-2" /> Add Money
                     </Button>
                   </div>
                 )}
               </CardContent>
             </Card>
           </motion.div>
-        )}
 
         {/* Contact Picker Modal */}
         {showContactPicker && (
@@ -291,9 +152,7 @@ export const FiatPaymentForm = memo(function FiatPaymentForm() {
         )}
 
         {/* Main Content */}
-        <AnimatePresence mode="wait">
-          {currentStep === 'form' && (
-            <motion.div
+              <motion.div
               key="form"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -367,7 +226,7 @@ export const FiatPaymentForm = memo(function FiatPaymentForm() {
                     </div>
                     {formData.amount && (
                       <div className="text-xs text-white/60">
-                        {formData.recipient?.recipient_name} will receive €{formData.amount}
+                        Draft amount: €{formData.amount}
                       </div>
                     )}
                   </div>
@@ -390,169 +249,12 @@ export const FiatPaymentForm = memo(function FiatPaymentForm() {
 
               <Button
                 onClick={handleSubmit}
-                disabled={!validateForm().valid || isProcessing}
+                disabled
                 className="btn-mobile-primary w-full"
               >
-                Continue
+                Sending unavailable
               </Button>
             </motion.div>
-          )}
-
-          {currentStep === 'confirmation' && (
-            <motion.div
-              key="confirmation"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="space-y-6"
-            >
-              <Card className="card-mobile">
-                <CardHeader>
-                  <CardTitle className="text-white">Transfer Summary</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex justify-between">
-                    <span className="text-white/70">To:</span>
-                    <span className="font-medium text-white">{formData.recipient?.recipient_name}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-white/70">Country:</span>
-                    <span className="font-medium text-white">{formData.country}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-white/70">Amount:</span>
-                    <span className="font-medium text-white">€{formData.amount}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-white/70">Purpose:</span>
-                    <span className="font-medium text-white">{formData.memo}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-white/70">They receive:</span>
-                    <span className="font-bold text-white text-lg">€{formData.amount}</span>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <div className="space-y-3">
-                <Button
-                  onClick={executeTransaction}
-                  disabled={isProcessing}
-                  className="btn-mobile-primary w-full"
-                >
-                  {isProcessing ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Sending Money...
-                    </>
-                  ) : (
-                    'Send Money'
-                  )}
-                </Button>
-                <Button
-                  onClick={() => setCurrentStep('form')}
-                  variant="outline"
-                  className="w-full border-white/20 bg-transparent hover:bg-white/10 text-white"
-                >
-                  Go Back
-                </Button>
-              </div>
-            </motion.div>
-          )}
-
-          {currentStep === 'processing' && (
-            <motion.div
-              key="processing"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="text-center space-y-6"
-            >
-              <Card className="card-mobile">
-                <CardContent className="text-center py-12">
-                  <Loader2 className="w-12 h-12 animate-spin mx-auto mb-4 text-white" />
-                  <h3 className="text-lg font-semibold text-white mb-2">Sending your money</h3>
-                  <p className="text-white/70">This usually takes a few seconds...</p>
-                </CardContent>
-              </Card>
-            </motion.div>
-          )}
-
-          {currentStep === 'success' && (
-            <motion.div
-              key="success"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="text-center space-y-6"
-            >
-              <Card className="card-mobile">
-                <CardContent className="text-center py-12">
-                  <CheckCircle className="w-12 h-12 mx-auto mb-4 text-green-400" />
-                  <h3 className="text-lg font-semibold text-white mb-2">Money sent successfully!</h3>
-                  <p className="text-white/70 mb-4">
-                    €{formData.amount} was sent to {formData.recipient?.recipient_name}
-                  </p>
-                  {transactionId && (
-                    <p className="text-xs text-white/50 font-mono">
-                      ID: {transactionId.slice(0, 16)}...
-                    </p>
-                  )}
-                </CardContent>
-              </Card>
-
-              <div className="space-y-3">
-                <Button
-                  onClick={resetForm}
-                  className="btn-mobile-primary w-full"
-                >
-                  Send More Money
-                </Button>
-                <Button
-                  onClick={() => navigate('/dashboard')}
-                  variant="outline"
-                  className="w-full border-white/20 bg-transparent hover:bg-white/10 text-white"
-                >
-                  Back to Home
-                </Button>
-              </div>
-            </motion.div>
-          )}
-
-          {currentStep === 'error' && (
-            <motion.div
-              key="error"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="text-center space-y-6"
-            >
-              <Card className="card-mobile">
-                <CardContent className="text-center py-12">
-                  <AlertCircle className="w-12 h-12 mx-auto mb-4 text-red-400" />
-                  <h3 className="text-lg font-semibold text-white mb-2">Transfer failed</h3>
-                  <p className="text-white/70 mb-4">{errorMessage}</p>
-                </CardContent>
-              </Card>
-
-              <div className="space-y-3">
-                <Button
-                  onClick={() => setCurrentStep('form')}
-                  className="btn-mobile-primary w-full"
-                >
-                  Try Again
-                </Button>
-                <Button
-                  onClick={() => navigate('/dashboard')}
-                  variant="outline"
-                  className="w-full border-white/20 bg-transparent hover:bg-white/10 text-white"
-                >
-                  Back to Home
-                </Button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
     </div>
   );

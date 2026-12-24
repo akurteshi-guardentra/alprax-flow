@@ -4,13 +4,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { Bot, Brain, Eye, Zap, Shield, AlertTriangle, CheckCircle, Clock, Play, Pause } from 'lucide-react';
+import { Bot, Brain, Eye, Zap, Shield, AlertTriangle, CheckCircle, Clock, Play, Pause, type LucideIcon } from 'lucide-react';
 
 interface AIAgent {
   id: string;
   name: string;
   description: string;
-  icon: React.ComponentType<any>;
+  icon: LucideIcon;
   status: 'idle' | 'running' | 'completed' | 'failed';
   progress: number;
   findings: number;

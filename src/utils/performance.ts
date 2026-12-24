@@ -5,7 +5,7 @@ interface PerformanceMetric {
   name: string;
   value: number;
   timestamp: number;
-  context?: Record<string, any>;
+  context?: Record<string, unknown>;
 }
 
 interface WebVitals {
@@ -98,7 +98,9 @@ class PerformanceMonitor {
     try {
       const observer = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
-          this.webVitals.FID = (entry as any).processingStart - entry.startTime;
+          if (!('processingStart' in entry) || typeof entry.processingStart !== 'number'
+            || !Number.isFinite(entry.processingStart) || entry.processingStart < entry.startTime) continue;
+          this.webVitals.FID = entry.processingStart - entry.startTime;
           this.recordMetric('FID', this.webVitals.FID, { type: 'web-vital' });
         }
       });
@@ -116,8 +118,10 @@ class PerformanceMonitor {
       let clsValue = 0;
       const observer = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
-          if (!(entry as any).hadRecentInput) {
-            clsValue += (entry as any).value;
+          if ('hadRecentInput' in entry && entry.hadRecentInput === false
+            && 'value' in entry && typeof entry.value === 'number'
+            && Number.isFinite(entry.value) && entry.value >= 0) {
+            clsValue += entry.value;
           }
         }
         this.webVitals.CLS = clsValue;
@@ -163,7 +167,7 @@ class PerformanceMonitor {
     }
   }
 
-  public recordMetric(name: string, value: number, context?: Record<string, any>): void {
+  public recordMetric(name: string, value: number, context?: Record<string, unknown>): void {
     const metric: PerformanceMetric = {
       name,
       value,
@@ -269,7 +273,7 @@ class PerformanceMonitor {
 export const performanceMonitor = PerformanceMonitor.getInstance();
 
 // Convenience functions
-export const recordMetric = (name: string, value: number, context?: Record<string, any>) =>
+export const recordMetric = (name: string, value: number, context?: Record<string, unknown>) =>
   performanceMonitor.recordMetric(name, value, context);
 
 export const measureFunction = <T>(name: string, fn: () => T): T =>

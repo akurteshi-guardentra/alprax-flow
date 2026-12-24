@@ -1,3 +1,4 @@
+import type { Json } from '@/integrations/supabase/types';
 
 export type KYCStatus = "pending" | "verified" | "basic" | "rejected";
 
@@ -13,7 +14,7 @@ export interface Profile {
   onboarding_completed: boolean;
   onboarding_step?: string;
   preferred_language?: string;
-  notification_preferences?: any;
+  notification_preferences?: Json;
   reward_tier_id?: number;
   created_at?: string;
   updated_at?: string;
@@ -30,6 +31,6 @@ export interface KYCVerification {
   rejection_reason?: string;
   notes?: string;
   verification_type?: string;
-  additional_documents?: any;
+  additional_documents?: Json;
   profiles?: Profile;
 }

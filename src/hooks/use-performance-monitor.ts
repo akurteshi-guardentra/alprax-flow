@@ -91,7 +91,8 @@ export function usePerformanceMonitor(componentName?: string) {
     try {
       const lcpObserver = new PerformanceObserver((list) => {
         const entries = list.getEntries()
-        const lastEntry = entries[entries.length - 1] as any
+        const lastEntry = entries[entries.length - 1]
+        if (!lastEntry) return
         
         const lcp = lastEntry.startTime
         setMetrics(prev => ({ ...prev, largestContentfulPaint: lcp }))
@@ -116,7 +117,8 @@ export function usePerformanceMonitor(componentName?: string) {
     try {
       const fidObserver = new PerformanceObserver((list) => {
         const entries = list.getEntries()
-        entries.forEach((entry: any) => {
+        entries.forEach((entry) => {
+          if (!('processingStart' in entry) || typeof entry.processingStart !== 'number' || !Number.isFinite(entry.processingStart)) return
           const fid = entry.processingStart - entry.startTime
           setMetrics(prev => ({ ...prev, firstInputDelay: fid }))
           
@@ -142,11 +144,11 @@ export function usePerformanceMonitor(componentName?: string) {
       let clsValue = 0
       const clsObserver = new PerformanceObserver((list) => {
         const entries = list.getEntries()
-        entries.forEach((entry: any) => {
-          if (!entry.hadRecentInput) {
-            clsValue += entry.value
-            setMetrics(prev => ({ ...prev, cumulativeLayoutShift: clsValue }))
-          }
+        entries.forEach((entry) => {
+          if (!('hadRecentInput' in entry) || entry.hadRecentInput !== false) return
+          if (!('value' in entry) || typeof entry.value !== 'number' || !Number.isFinite(entry.value) || entry.value < 0) return
+          clsValue += entry.value
+          setMetrics(prev => ({ ...prev, cumulativeLayoutShift: clsValue }))
         })
         
         if (clsValue > thresholds.current.cumulativeLayoutShift) {
@@ -206,10 +208,10 @@ export function usePerformanceMonitor(componentName?: string) {
   }
 
   const measureMemoryUsage = () => {
-    // @ts-ignore - performance.memory is not in all browsers
-    if ('memory' in performance) {
-      // @ts-ignore
-      const memoryUsage = performance.memory.usedJSHeapSize / 1024 / 1024 // MB
+    const memory = 'memory' in performance ? performance.memory : undefined
+    if (memory && typeof memory === 'object' && 'usedJSHeapSize' in memory &&
+        typeof memory.usedJSHeapSize === 'number' && Number.isFinite(memory.usedJSHeapSize) && memory.usedJSHeapSize >= 0) {
+      const memoryUsage = memory.usedJSHeapSize / 1024 / 1024 // MB
       setMetrics(prev => ({ ...prev, memoryUsage }))
       
       // Warn if memory usage is high (> 100MB)

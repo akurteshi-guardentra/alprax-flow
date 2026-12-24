@@ -104,19 +104,22 @@ class PerformanceProfiler {
   getMemoryUsage(): Record<string, number> {
     const memory: Record<string, number> = {}
     
-    if ('memory' in performance) {
-      const perfMemory = (performance as any).memory
-      memory.usedJSHeapSize = perfMemory.usedJSHeapSize
-      memory.totalJSHeapSize = perfMemory.totalJSHeapSize
-      memory.jsHeapSizeLimit = perfMemory.jsHeapSizeLimit
-      memory.memoryUsagePercent = (perfMemory.usedJSHeapSize / perfMemory.jsHeapSizeLimit) * 100
+    const perfMemory = 'memory' in performance ? performance.memory : undefined
+    if (perfMemory && typeof perfMemory === 'object') {
+      for (const key of ['usedJSHeapSize', 'totalJSHeapSize', 'jsHeapSizeLimit']) {
+        const value: unknown = Reflect.get(perfMemory, key)
+        if (typeof value === 'number' && Number.isFinite(value) && value >= 0) memory[key] = value
+      }
+      if (memory.usedJSHeapSize !== undefined && memory.jsHeapSizeLimit > 0) {
+        memory.memoryUsagePercent = (memory.usedJSHeapSize / memory.jsHeapSizeLimit) * 100
+      }
     }
     
     return memory
   }
 
   // Get performance summary
-  getPerformanceSummary(): Record<string, any> {
+  getPerformanceSummary() {
     const now = performance.now()
     const memory = this.getMemoryUsage()
     

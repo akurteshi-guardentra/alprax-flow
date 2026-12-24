@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useLayoutEffect, useCallback, useRef } from 'react';
 
 export interface DeviceOrientation {
   alpha: number | null; // Z-axis rotation (0-360)
@@ -15,7 +15,14 @@ export interface OrientationState {
   landscape: boolean;
 }
 
+type PermissionOrientationConstructor = typeof DeviceOrientationEvent & {
+  requestPermission?: () => Promise<unknown>;
+};
+
 export function useDeviceOrientation() {
+  const session = useRef<object | null>(null);
+  const generation = useRef(0);
+  const pendingPermission = useRef<Promise<boolean> | null>(null);
   const [state, setState] = useState<OrientationState>({
     orientation: null,
     isSupported: typeof DeviceOrientationEvent !== 'undefined',
@@ -25,6 +32,7 @@ export function useDeviceOrientation() {
   });
 
   const handleOrientationChange = useCallback((event: DeviceOrientationEvent) => {
+    if (!session.current) return;
     setState(prev => ({
       ...prev,
       orientation: {
@@ -37,6 +45,7 @@ export function useDeviceOrientation() {
   }, []);
 
   const handleScreenOrientationChange = useCallback(() => {
+    if (!session.current) return;
     setState(prev => ({
       ...prev,
       portrait: window.innerHeight > window.innerWidth,
@@ -44,50 +53,67 @@ export function useDeviceOrientation() {
     }));
   }, []);
 
-  const requestPermission = useCallback(async () => {
-    if (!state.isSupported) return false;
+  const requestPermission = useCallback((): Promise<boolean> => {
+    const activeSession = session.current;
+    const activeGeneration = generation.current;
+    if (!state.isSupported || !activeSession) return Promise.resolve(false);
+    if (pendingPermission.current) return pendingPermission.current;
+    const current = () => session.current === activeSession && generation.current === activeGeneration;
 
-    try {
-      // Request permission for iOS 13+
-      if (typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
-        const permission = await (DeviceOrientationEvent as any).requestPermission();
-        const granted = permission === 'granted';
-        
-        setState(prev => ({ ...prev, isPermissionGranted: granted }));
-        return granted;
-      } else {
-        // Android and older iOS versions
-        setState(prev => ({ ...prev, isPermissionGranted: true }));
-        return true;
+    const operation = (async () => {
+      try {
+        // Request permission for iOS 13+
+        const orientationApi = DeviceOrientationEvent as PermissionOrientationConstructor;
+        if (typeof orientationApi.requestPermission === 'function') {
+          const permission = await orientationApi.requestPermission();
+          if (!current()) return false;
+          const granted = permission === 'granted';
+
+          setState(prev => ({ ...prev, isPermissionGranted: granted }));
+          return granted;
+        } else {
+          // Android and older iOS versions
+          setState(prev => ({ ...prev, isPermissionGranted: true }));
+          return true;
+        }
+      } catch {
+        if (current()) console.error('Unable to request device orientation permission');
+        return false;
       }
-    } catch (error) {
-      console.error('Error requesting device orientation permission:', error);
-      return false;
-    }
+    })();
+    pendingPermission.current = operation;
+    void operation.then(() => { if (pendingPermission.current === operation) pendingPermission.current = null; });
+    return operation;
   }, [state.isSupported]);
 
   const startListening = useCallback(async () => {
-    if (!state.isSupported) return false;
+    const activeSession = session.current;
+    const activeGeneration = generation.current;
+    if (!state.isSupported || !activeSession) return false;
 
     const hasPermission = await requestPermission();
-    if (!hasPermission) return false;
+    if (!hasPermission || session.current !== activeSession || generation.current !== activeGeneration) return false;
 
     window.addEventListener('deviceorientation', handleOrientationChange);
     window.addEventListener('resize', handleScreenOrientationChange);
-    
+
     return true;
   }, [state.isSupported, requestPermission, handleOrientationChange, handleScreenOrientationChange]);
 
   const stopListening = useCallback(() => {
+    generation.current += 1;
+    pendingPermission.current = null;
     window.removeEventListener('deviceorientation', handleOrientationChange);
     window.removeEventListener('resize', handleScreenOrientationChange);
   }, [handleOrientationChange, handleScreenOrientationChange]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    session.current = {};
     // Listen for screen orientation changes
     window.addEventListener('resize', handleScreenOrientationChange);
-    
+
     return () => {
+      session.current = null;
       stopListening();
     };
   }, [handleScreenOrientationChange, stopListening]);

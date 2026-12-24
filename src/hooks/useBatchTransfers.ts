@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { stellar } from '@/lib/stellar';
 import { createBatchTransferRecord, createBatchTransferItems, updateBatchStatus } from '@/services/batchTransferService';
 import type { CreateBatchTransferInput } from '@/types/batchTransfers';
+import { getErrorMessage } from '@/utils/error-message';
 
 export function useBatchTransfers() {
   const queryClient = useQueryClient();
@@ -36,8 +37,8 @@ export function useBatchTransfers() {
       queryClient.invalidateQueries({ queryKey: ['batch-transfers'] });
       toast.success('Batch transfer created successfully');
     },
-    onError: (error: any) => {
-      toast.error(`Failed to create batch transfer: ${error.message || 'Unknown error'}`);
+    onError: (error) => {
+      toast.error(`Failed to create batch transfer: ${getErrorMessage(error, 'Unknown error')}`);
       console.error('Create batch transfer error:', error);
     },
   });
@@ -64,10 +65,11 @@ export function useBatchTransfers() {
           setBatchSuccessCount((prev) => prev + 1);
         }
         toast.success('Batch payments sent successfully');
-      } catch (error: any) {
+      } catch (error: unknown) {
         console.error('Batch Payment error:', error);
-        setBatchError(error.message || 'Failed to send batch payments');
-        toast.error(`Batch payment failed: ${error.message || 'Unknown error'}`);
+        const message = getErrorMessage(error, '');
+        setBatchError(message || 'Failed to send batch payments');
+        toast.error(`Batch payment failed: ${message || 'Unknown error'}`);
         throw error; // Re-throw to let useMutation handle the error state
       } finally {
         setIsBatchSending(false);
@@ -76,9 +78,9 @@ export function useBatchTransfers() {
     onSuccess: () => {
       // No need to invalidate queries here, as individual sendPayment calls already do that
     },
-    onError: (error: any) => {
+    onError: (error) => {
       console.error('Batch Payment error:', error);
-      toast.error(`Batch payment failed: ${error.message || 'Unknown error'}`);
+      toast.error(`Batch payment failed: ${getErrorMessage(error, 'Unknown error')}`);
     },
   });
 

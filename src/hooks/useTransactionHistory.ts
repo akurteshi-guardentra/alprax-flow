@@ -1,68 +1,68 @@
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useQuery, useQueryClient, type QueryObserverResult } from '@tanstack/react-query';
+import { getEnhancedTransactionHistory } from '@/services/stellar/history';
+import { useAuth } from '@/contexts/AuthContext';
+import { useStellarAccount } from './useStellarAccount';
+import { useFiatQuote } from './useFiatQuote';
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getEnhancedTransactionHistory } from "@/services/stellar/history";
-import { useStellarAccount } from "./useStellarAccount";
-import { toast } from "sonner";
-import { useTransactionSubmission } from './useTransactionSubmission';
+type HistoryRows = Awaited<ReturnType<typeof getEnhancedTransactionHistory>>;
 
 export function useTransactionHistory() {
   const queryClient = useQueryClient();
-  const { publicKey } = useStellarAccount(); // Use publicKey instead of account
-  const { fiatRate, defaultFiat } = useTransactionSubmission();
-    const {
-    data: transactions,
-    isLoading,
-    error,
-    refetch: refreshTransactions
-  } = useQuery({
-    queryKey: ["transaction-history", publicKey],
+  const { user, loading } = useAuth();
+  const { publicKey } = useStellarAccount();
+  const { fiatRate, defaultFiat } = useFiatQuote();
+  const ownerId = !loading ? user?.id ?? null : null;
+  const scope = useMemo(() => ({ ownerId, publicKey }), [ownerId, publicKey]);
+  const committed = useRef<typeof scope | null>(null);
+  useLayoutEffect(() => {
+    committed.current = scope;
+    return () => { committed.current = null; };
+  }, [scope]);
+  const current = () => !!ownerId && !!publicKey && committed.current === scope;
+  const assertCurrent = () => { if (!current()) throw new Error('Account changed'); };
+  const queryKey = ['transaction-history', ownerId, publicKey];
+  const query = useQuery({
+    queryKey,
+    enabled: !!ownerId && !!publicKey,
     queryFn: async () => {
-      if (!publicKey) {
-        return Promise.resolve([]);
-      }
-      
-      console.log("Fetching transaction history for:", publicKey);
-      try {
-        return await getEnhancedTransactionHistory(publicKey);
-      } catch (error) {
-        console.error("Error in transaction history query:", error);
-        // Return empty array instead of throwing to avoid breaking UI
-        return [];
-      }
+      assertCurrent();
+      const transactions = await getEnhancedTransactionHistory(publicKey, ownerId);
+      assertCurrent();
+      return { ownerId, publicKey, transactions };
     },
-    enabled: !!publicKey,
-    // Refresh transaction data regularly
-    refetchInterval: 15000, // Refresh every 15 seconds
-    refetchIntervalInBackground: false, // Only refetch when tab is focused
-    staleTime: 5000, // Consider data stale after 5 seconds
-    retry: 2, // Retry failed queries twice
-    retryDelay: 1000, // Wait 1 second between retries
+    refetchInterval: 15000,
+    refetchIntervalInBackground: false,
+    staleTime: 5000,
+    retry: 2,
+    retryDelay: 1000,
   });
-  
-  // Check for and handle errors
-  if (error) {
-    console.error("Error fetching transaction history:", error);
-    toast.error("Failed to load transaction history");
-  }
-    // Define a more robust refetch function
-  const refetch = () => {
-    console.log("Manually refreshing transaction history");
-    toast.info("Refreshing transaction history...");
-    
-    // Invalidate related queries to ensure fresh data
-    queryClient.invalidateQueries({ queryKey: ["transaction-history"] });
-    queryClient.invalidateQueries({ queryKey: ["stellar-balance"] });
-    
-    // Call the refetch function returned by useQuery
-    return refreshTransactions();
+  const owned = !!ownerId && !!publicKey && !query.isError
+    && query.data?.ownerId === ownerId && query.data.publicKey === publicKey;
+  const refetch = (): Promise<QueryObserverResult<HistoryRows, Error>> => {
+    const operation = (async (): Promise<QueryObserverResult<HistoryRows, Error>> => {
+      assertCurrent();
+      await queryClient.invalidateQueries({ queryKey, exact: true, refetchType: 'none' });
+      assertCurrent();
+      await queryClient.invalidateQueries({ queryKey: ['stellar', 'account', ownerId, publicKey, 'balance'], exact: true });
+      assertCurrent();
+      const result = await query.refetch({ throwOnError: true });
+      assertCurrent();
+      if (!result.isSuccess || !result.data || result.data.ownerId !== ownerId || result.data.publicKey !== publicKey) {
+        throw new Error('Unable to refresh transaction history');
+      }
+      return { ...result, data: result.data.transactions, promise: Promise.resolve(result.data.transactions), refetch };
+    })();
+    // Button callers may ignore the promise; awaiters still receive a rejection on failure.
+    void operation.catch(() => {});
+    return operation;
   };
-
   return {
-    transactions: transactions || [],
-    isLoading,
-    error: error ? true : false,
+    transactions: owned ? query.data.transactions : [],
+    isLoading: loading || (!!ownerId && !!publicKey && (query.isLoading || (!owned && query.isFetching))),
+    error: !!ownerId && !!publicKey && query.isError,
     refetch,
     fiatRate,
-    defaultFiat
+    defaultFiat,
   };
 }

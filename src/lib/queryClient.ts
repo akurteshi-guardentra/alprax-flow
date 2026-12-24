@@ -40,7 +40,7 @@ export const queryKeys = {
   },
   transactions: {
     all: ['transactions'] as const,
-    list: (filters?: Record<string, any>) => [...queryKeys.transactions.all, 'list', filters] as const,
+    list: (filters?: Record<string, unknown>) => [...queryKeys.transactions.all, 'list', filters] as const,
     detail: (id: string) => [...queryKeys.transactions.all, 'detail', id] as const,
     history: (publicKey: string) => [...queryKeys.transactions.all, 'history', publicKey] as const,
   },

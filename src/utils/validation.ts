@@ -52,14 +52,14 @@ export const paymentFormSchema = z.object({
   recipientName: z.string()
     .min(1, 'Recipient name is required')
     .max(100, 'Recipient name is too long')
-    .regex(/^[a-zA-Z0-9\s\-\.]+$/, 'Recipient name contains invalid characters')
+    .regex(/^[a-zA-Z0-9\s\-.]+$/, 'Recipient name contains invalid characters')
 });
 
 export const profileFormSchema = z.object({
   fullName: z.string()
     .min(2, 'Full name must be at least 2 characters')
     .max(100, 'Full name is too long')
-    .regex(/^[a-zA-Z\s\-\.]+$/, 'Full name contains invalid characters'),
+    .regex(/^[a-zA-Z\s\-.]+$/, 'Full name contains invalid characters'),
   phoneNumber: z.string()
     .regex(/^\+?[1-9]\d{1,14}$/, 'Please enter a valid phone number')
     .optional()
@@ -93,7 +93,7 @@ export const sanitizeEmail = (email: string): string => {
 };
 
 export const sanitizePhoneNumber = (phone: string): string => {
-  return phone.replace(/[^\d+\-\s\(\)]/g, '').trim();
+  return phone.replace(/[^\d+\-\s()]/g, '').trim();
 };
 
 // Rate limiting for forms

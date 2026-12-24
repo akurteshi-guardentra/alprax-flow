@@ -119,7 +119,7 @@ export function useFamilyGroups() {
       queryClient.invalidateQueries({ queryKey: ['family-groups'] });
       toast.success('Successfully joined family group');
     },
-    onError: (error: any) => {
+    onError: (error) => {
       toast.error(error.message || 'Failed to join family group');
     },
   });

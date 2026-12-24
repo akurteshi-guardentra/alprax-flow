@@ -23,7 +23,7 @@ export interface MonitoringRule {
   name: string;
   type: 'amount_threshold' | 'frequency_limit' | 'recipient_verification' | 'time_restriction';
   enabled: boolean;
-  config: Record<string, any>;
+  config: { threshold?: number; currency?: string; maxTransactions?: number; timeWindow?: number; requireVerification?: boolean; [key: string]: unknown };
 }
 
 export interface TransactionMonitoringData {

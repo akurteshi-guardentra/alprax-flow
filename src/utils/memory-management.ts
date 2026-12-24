@@ -2,6 +2,12 @@
  * Memory management utilities for production
  */
 
+export interface MemoryInfo {
+  usedJSHeapSize: number;
+  totalJSHeapSize: number;
+  jsHeapSizeLimit: number;
+}
+
 export class MemoryManager {
   private static observers = new Set<PerformanceObserver>();
   private static memoryThreshold = 50 * 1024 * 1024; // 50MB
@@ -42,11 +48,18 @@ export class MemoryManager {
     }
   }
 
-  static getMemoryInfo(): any {
-    if ('memory' in performance) {
-      return (performance as any).memory;
-    }
-    return null;
+  static getMemoryInfo(): MemoryInfo | null {
+    if (typeof performance === 'undefined' || !('memory' in performance)) return null;
+    const memory = performance.memory;
+    if (!memory || typeof memory !== 'object'
+      || !('usedJSHeapSize' in memory) || typeof memory.usedJSHeapSize !== 'number'
+      || !Number.isFinite(memory.usedJSHeapSize) || memory.usedJSHeapSize < 0
+      || !('totalJSHeapSize' in memory) || typeof memory.totalJSHeapSize !== 'number'
+      || !Number.isFinite(memory.totalJSHeapSize) || memory.totalJSHeapSize < 0
+      || !('jsHeapSizeLimit' in memory) || typeof memory.jsHeapSizeLimit !== 'number'
+      || !Number.isFinite(memory.jsHeapSizeLimit) || memory.jsHeapSizeLimit < 0) return null;
+    return { usedJSHeapSize: memory.usedJSHeapSize, totalJSHeapSize: memory.totalJSHeapSize,
+      jsHeapSizeLimit: memory.jsHeapSizeLimit };
   }
 
   static isMemoryPressure(): boolean {
@@ -62,14 +75,14 @@ export class MemoryManager {
       console.log('Memory pressure detected, performing cleanup');
       
       // Clear transaction cache
-      if ((window as any).transactionCache) {
-        (window as any).transactionCache.clearAllCaches();
+      if ('transactionCache' in window) {
+        const cache = window.transactionCache;
+        if (cache && typeof cache === 'object' && 'clearAllCaches' in cache
+          && typeof cache.clearAllCaches === 'function') cache.clearAllCaches();
       }
 
       // Force garbage collection if available
-      if ((window as any).gc) {
-        (window as any).gc();
-      }
+      if ('gc' in window && typeof window.gc === 'function') window.gc();
     }
   }
 

@@ -1,18 +1,36 @@
-import React, { useMemo } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import React from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { TransactionTimeline } from './TransactionTimeline';
-import { format, formatRelative } from 'date-fns';
+import { TransactionTimeline, type TransactionTimelineEvent } from './TransactionTimeline';
+import { format } from 'date-fns';
 import { ExternalLink, ArrowDownLeft, ArrowUpRight, Star, Copy, Check, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import { hapticFeedback } from '@/lib/haptics';
 import { useTransactionSubmission } from '@/hooks/useTransactionSubmission'; // Import for fiat rate
-import { CurrencySymbol } from "@/components/CurrencyDisplay"; // Import CurrencySymbol
+
+interface DetailTransaction {
+  amount: string | number;
+  timestamp?: string;
+  created_at?: string;
+  transaction_type?: string;
+  from?: string;
+  status?: string;
+  timeline?: TransactionTimelineEvent[];
+  hash?: string;
+  recipient_name?: string;
+  from_address?: string;
+  to_address?: string;
+  equivalent_fiat?: string | number;
+  memo?: string;
+  transfer_purpose?: string;
+  transfer_category?: string;
+  recipient_country?: string;
+}
 
 interface TransactionDetailProps {
-  transaction: any;
+  transaction: DetailTransaction | null;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -20,63 +38,45 @@ interface TransactionDetailProps {
 export function TransactionDetail({ transaction, isOpen, onClose }: TransactionDetailProps) {
   const { fiatRate, defaultFiat } = useTransactionSubmission(); // Get fiat rate and default currency
   const [copied, setCopied] = React.useState(false);
-  
+
   if (!transaction) return null;
-  
+
   // Format the transaction date nicely
-  const formattedDate = formatRelative(new Date(transaction.timestamp || transaction.created_at), new Date());
-  const exactDate = format(new Date(transaction.timestamp || transaction.created_at), 'PPP pp');
-  
+  const timestamp = transaction.timestamp || transaction.created_at;
+  const date = timestamp ? new Date(timestamp) : null;
+  const exactDate = date && Number.isFinite(date.getTime()) ? format(date, 'PPP pp') : 'Date unavailable';
+
   // Determine transaction type for the timeline view
-  const transactionType = transaction.transaction_type || 
+  const transactionType = transaction.transaction_type ||
     (transaction.from === 'me' ? 'sent' : 'received');
-    
+
   // Create timeline events if they don't exist
-  const timeline = transaction.timeline || [
-    { status: 'initiated', timestamp: transaction.timestamp || transaction.created_at },
-    ...(transaction.status === 'completed' ? [{ status: 'completed', timestamp: transaction.timestamp || transaction.created_at }] : []),
-  ];
+  const timeline: TransactionTimelineEvent[] = transaction.timeline ?? (date && Number.isFinite(date.getTime()) ? [
+    { id: 'initiated', title: 'Initiated', status: 'pending', timestamp: date.toISOString() },
+    ...(transaction.status === 'completed' ? [{ id: 'completed', title: 'Completed', status: 'completed' as const, timestamp: date.toISOString() }] : []),
+  ] : []);
     // Generate a view URL for transaction details (using Stellar Explorer behind the scenes)
-  const transactionDetailsUrl = transaction.hash ? 
+  const transactionDetailsUrl = transaction.hash ?
     `https://stellar.expert/explorer/testnet/tx/${transaction.hash}` : null;
-    
+
   // Format transaction amount with plus/minus sign and styling
-  const fiatAmount = (parseFloat(transaction.amount) * fiatRate).toFixed(2);
+  const fiatAmount = (Number.parseFloat(String(transaction.amount)) * fiatRate).toFixed(2);
   const formattedAmount = `${transactionType === 'sent' ? '-' : '+'} ${fiatAmount} ${defaultFiat}`;
-  
+
   // Get appropriate transaction icon
-  const TransactionIcon = 
+  const TransactionIcon =
     transactionType === 'sent' ? ArrowUpRight :
     transactionType === 'received' ? ArrowDownLeft : Star;
-    
+
   // Determine sender and recipient information based on transaction type
-  const senderInfo = useMemo(() => {
-    if (transactionType === 'received') {
-      return {
-        name: transaction.recipient_name || 'Sender',
-        address: transaction.from_address || ''
-      };
-    } else {
-      return {
-        name: 'My Account',
-        address: transaction.from_address || ''
-      };
-    }
-  }, [transaction, transactionType]);
-  
-  const recipientInfo = useMemo(() => {
-    if (transactionType === 'sent') {
-      return {
-        name: transaction.recipient_name || 'Recipient',
-        address: transaction.to_address || ''
-      };
-    } else {
-      return {
-        name: 'My Account',
-        address: transaction.to_address || ''
-      };
-    }
-  }, [transaction, transactionType]);
+  const senderInfo = {
+    name: transactionType === 'received' ? transaction.recipient_name || 'Sender' : 'My Account',
+    address: transaction.from_address || '',
+  };
+  const recipientInfo = {
+    name: transactionType === 'sent' ? transaction.recipient_name || 'Recipient' : 'My Account',
+    address: transaction.to_address || '',
+  };
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -92,16 +92,17 @@ export function TransactionDetail({ transaction, isOpen, onClose }: TransactionD
         <DialogHeader>
           <DialogTitle className="text-xl font-semibold text-white flex items-center">
             <TransactionIcon className={`h-5 w-5 mr-2 ${
-              transactionType === 'sent' ? 'text-blue-500' : 
+              transactionType === 'sent' ? 'text-blue-500' :
               transactionType === 'received' ? 'text-green-500' : 'text-yellow-500'
             }`} />
-            {transactionType === 'sent' ? 'Payment Sent' : 
-             transactionType === 'received' ? 'Payment Received' : 
-             transactionType === 'funding' ? 'Account Funding' : 
+            {transactionType === 'sent' ? 'Payment Sent' :
+             transactionType === 'received' ? 'Payment Received' :
+             transactionType === 'funding' ? 'Account Funding' :
              'Transaction Details'}
           </DialogTitle>
+          <DialogDescription className="sr-only">Transaction amount, participants, status and timeline.</DialogDescription>
         </DialogHeader>
-        
+
         <div className="space-y-4 pt-2">
           {/* Transaction status with time */}
           <div className="flex items-center justify-between bg-slate-700/50 p-3 rounded-lg">
@@ -117,15 +118,15 @@ export function TransactionDetail({ transaction, isOpen, onClose }: TransactionD
               )}
               <div>
                 <div className="font-medium text-white">
-                  {transaction.status === 'completed' ? 'Completed' : 'Processing'}
+                  {transaction.status === 'completed' ? 'Completed' : transaction.status === 'failed' ? 'Failed' : ['canceled', 'cancelled'].includes(transaction.status) ? 'Canceled' : 'Processing'}
                 </div>
                 <div className="text-xs text-white/60">{exactDate}</div>
               </div>
             </div>
-            
-            <Badge 
+
+            <Badge
               className={`${
-                transaction.status === 'completed' ? 'bg-green-500/20 text-green-400 border-green-500/30' : 
+                transaction.status === 'completed' ? 'bg-green-500/20 text-green-400 border-green-500/30' :
                 transaction.status === 'pending' ? 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30' :
                 'bg-red-500/20 text-red-400 border-red-500/30'
               }`}
@@ -133,9 +134,9 @@ export function TransactionDetail({ transaction, isOpen, onClose }: TransactionD
               {transaction.status || 'unknown'}
             </Badge>
           </div>
-          
+
           <Separator className="bg-white/10" />
-          
+
           {/* Transaction amount */}
           <div className="text-center py-3">
             <div className={`text-3xl font-bold ${
@@ -152,7 +153,7 @@ export function TransactionDetail({ transaction, isOpen, onClose }: TransactionD
               </div>
             )}
           </div>
-          
+
           {/* From/To section */}
           <div className="bg-slate-700/30 rounded-lg p-3 space-y-3">
             <div>
@@ -164,7 +165,7 @@ export function TransactionDetail({ transaction, isOpen, onClose }: TransactionD
                 </div>
               </div>
             </div>
-            
+
             <div>
               <div className="text-sm text-white/70">To</div>
               <div className="flex justify-between items-center mt-1">
@@ -175,7 +176,7 @@ export function TransactionDetail({ transaction, isOpen, onClose }: TransactionD
               </div>
             </div>
           </div>
-          
+
           {/* Additional metadata */}
           <div className="space-y-2">
             {transaction.memo && (
@@ -184,7 +185,7 @@ export function TransactionDetail({ transaction, isOpen, onClose }: TransactionD
                 <div className="text-white mt-1">{transaction.memo}</div>
               </div>
             )}
-            
+
             {/* Show purpose, category, country if available */}
             {(transaction.transfer_purpose || transaction.transfer_category || transaction.recipient_country) && (
               <div className="bg-slate-700/30 p-3 rounded-lg space-y-2">
@@ -226,7 +227,7 @@ export function TransactionDetail({ transaction, isOpen, onClose }: TransactionD
               </Button>
             </div>
           </div>
-          
+
           {/* Transaction timeline */}
           <div>
             <div className="text-sm text-white/70 mb-2">Transaction Timeline</div>
@@ -235,10 +236,10 @@ export function TransactionDetail({ transaction, isOpen, onClose }: TransactionD
             </div>
           </div>
         </div>
-        
+
         <DialogFooter className="flex flex-col sm:flex-row gap-2 sm:gap-4 justify-end mt-4">          {transactionDetailsUrl && (
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               className="bg-blue-800/50 border-blue-700 text-blue-300 hover:bg-blue-800"
               onClick={() => window.open(transactionDetailsUrl, '_blank')}
             >
@@ -246,7 +247,7 @@ export function TransactionDetail({ transaction, isOpen, onClose }: TransactionD
               View Transaction Details
             </Button>
           )}
-          <Button 
+          <Button
             variant="default"
             className="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2 rounded-lg"
             onClick={onClose}

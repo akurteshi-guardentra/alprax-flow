@@ -1,3 +1,5 @@
+import type { UserRecipient } from '@/services/recipient/AbstractRecipientService';
+import type { PaymentHubDraft } from './types';
 import { memo, useState } from "react";
 import { motion } from "framer-motion";
 import { QrCode } from "lucide-react";
@@ -6,8 +8,8 @@ import { SimplifiedRecipientFinder } from "./SimplifiedRecipientFinder";
 import { QRCodeScanner } from "../mobile/QRCodeScanner";
 
 export interface RecipientSelectionStepProps {
-  data: Record<string, any>;
-  onNext: (data?: any) => void;
+  data: PaymentHubDraft;
+  onNext: (data?: PaymentHubDraft) => void;
   onBack: () => void;
 }
 
@@ -17,7 +19,7 @@ export const RecipientSelectionStep = memo(function RecipientSelectionStep({
 }: RecipientSelectionStepProps) {
   const [showQRScanner, setShowQRScanner] = useState(false);
 
-  const handleRecipientSelect = (recipient: any) => {
+  const handleRecipientSelect = (recipient: UserRecipient) => {
     onNext({ 
       recipient: {
         id: recipient.id,

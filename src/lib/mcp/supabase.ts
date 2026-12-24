@@ -39,7 +39,7 @@ function supabasePublishableKey(): string {
         if (key) return key;
       }
     } catch {
-      // A legacy key can coexist with an invalid key dictionary.
+      /* @preserve A legacy key can coexist with an invalid key dictionary. */
     }
   }
   const legacy = configuredEnv(["SUPABASE_ANON_KEY", "VITE_SUPABASE_ANON_KEY"]);

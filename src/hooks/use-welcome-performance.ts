@@ -1,3 +1,4 @@
+import type { CapabilityNavigator } from '@/types/browser-capabilities';
 import { useEffect, useState, useRef } from 'react';
 
 export function useWelcomePerformance() {
@@ -8,10 +9,8 @@ export function useWelcomePerformance() {
     // Detect device capabilities for feature adjustments
     const detectPerformance = () => {
       // Check if device has limited memory
-      const limitedMemory = 
-        'deviceMemory' in navigator && 
-        // @ts-ignore - deviceMemory is not in TS standard lib
-        (navigator.deviceMemory as number) < 4;
+      const memory = (navigator as CapabilityNavigator).deviceMemory;
+      const limitedMemory = typeof memory === 'number' && memory > 0 && memory < 4;
       
       // Check if device has reduced motion preference
       const prefersReducedMotion = 

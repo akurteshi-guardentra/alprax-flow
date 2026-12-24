@@ -1,3 +1,5 @@
+import { getErrorMessage } from '@/utils/error-message';
+import { useFiatQuote } from './useFiatQuote';
 
 import { useState, useEffect, useMemo } from "react";
 import { useTransactions, Transaction } from "@/hooks/useTransactions";
@@ -21,6 +23,13 @@ export interface TransactionFormState {
   threatLevel: "low" | "medium" | "high";
   transferPurpose: string;
   transferCategory: string;
+}
+
+function decimalAmount(value: string): number | null {
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) return null;
+  const amount = Number(value);
+  if (amount === 0 && /[1-9]/.test(value)) return null;
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
 }
 
 export function useTransactionSubmission() {
@@ -47,27 +56,16 @@ export function useTransactionSubmission() {
   const [isExecuting, setIsExecuting] = useState(false);
 
   // Fiat currency conversion logic
-  const DEFAULT_FIAT = "EUR";
-  const [fiatRate, setFiatRate] = useState(0.0);
+  const { fiatRate, defaultFiat } = useFiatQuote();
   const [fiatAmount, setFiatAmount] = useState("");
 
-  // Fetch XLM to EUR rate
-  useEffect(() => {
-    async function fetchRate() {
-      try {
-        const res = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=stellar&vs_currencies=eur,usd");
-        const data = await res.json();
-        setFiatRate(data.stellar[DEFAULT_FIAT.toLowerCase()]);
-      } catch (e) {
-        console.error("Failed to fetch fiat rate:", e);
-        setFiatRate(0.0);
-      }
-    }
-    fetchRate();
-  }, []);
+  const [conversionSource, setConversionSource] = useState<'fiat' | 'xlm'>('xlm');
 
   // Update form state handlers
-  const setAmount = (amount: string) => setFormState(prev => ({ ...prev, amount }));
+  const setAmount = (amount: string) => {
+    setConversionSource('xlm');
+    setFormState(prev => ({ ...prev, amount }));
+  };
   const setDescription = (description: string) => setFormState(prev => ({ ...prev, description }));
   const setSelectedRecipient = (selectedRecipient: FavoriteRecipient | null) => 
     setFormState(prev => ({ ...prev, selectedRecipient }));
@@ -82,33 +80,27 @@ export function useTransactionSubmission() {
   const setTransferCategory = (transferCategory: string) =>
     setFormState(prev => ({ ...prev, transferCategory }));
 
-  // Fiat amount handling with proper conversion
   const setFiatAmountAndUpdate = (value: string) => {
+    setConversionSource('fiat');
     setFiatAmount(value);
-    const fiatNum = parseFloat(value);
-    if (!isNaN(fiatNum) && fiatRate > 0) {
-      // Convert fiat to XLM for the actual transaction
-      const xlmAmount = (fiatNum / fiatRate).toFixed(7);
-      setAmount(xlmAmount);
-      console.log(`Converting ${fiatNum} ${DEFAULT_FIAT} to ${xlmAmount} XLM at rate ${fiatRate}`);
-    } else {
-      setAmount("");
-    }
   };
 
-  // Update fiat amount when XLM amount changes (but avoid loops)
+  // Preserve the user's source input; an unavailable conversion is an empty result.
   useEffect(() => {
-    const xlm = parseFloat(formState.amount);
-    if (!isNaN(xlm) && fiatRate > 0) {
-      const fiatValue = (xlm * fiatRate).toFixed(2);
-      // Only update if it's significantly different to avoid loops
-      if (Math.abs(parseFloat(fiatAmount) - parseFloat(fiatValue)) > 0.01) {
-        setFiatAmount(fiatValue);
-      }
-    } else if (formState.amount === "") {
-      setFiatAmount("");
+    // toFixed emits exponent notation at 1e21; this decimal UI does not support it.
+    // Floating-point display conversion is not financial precision certification.
+    if (conversionSource === 'fiat') {
+      const input = decimalAmount(fiatAmount);
+      const output = input !== null && fiatRate > 0 ? input / fiatRate : NaN;
+      const converted = Number.isFinite(output) && output >= 0 && output < 1e21 ? output.toFixed(7) : '';
+      const amount = input !== null && input > 0 && Number(converted) === 0 ? '' : converted;
+      setFormState(previous => previous.amount === amount ? previous : { ...previous, amount });
+    } else {
+      const input = decimalAmount(formState.amount);
+      const output = input !== null && fiatRate > 0 ? input * fiatRate : NaN;
+      setFiatAmount(Number.isFinite(output) && output >= 0 && output < 1e21 ? output.toFixed(2) : '');
     }
-  }, [formState.amount, fiatRate]);
+  }, [formState.amount, fiatAmount, fiatRate, conversionSource]);
 
   // Use security analysis hook
   const { securityResult, isAnalyzing } = useSecurityAnalysis(
@@ -280,8 +272,9 @@ export function useTransactionSubmission() {
         refreshBalance();
       }, 1000);
       
-    } catch (error: any) {
-      console.error("Payment execution error:", error);
+    } catch (caught: unknown) {
+      const error = { message: getErrorMessage(caught, "") };
+      console.error("Payment execution error:", caught);
       
       // Retry logic for network-related errors
       if (retryCount < MAX_RETRIES && 
@@ -360,7 +353,7 @@ export function useTransactionSubmission() {
     fiatAmount,
     setFiatAmount: setFiatAmountAndUpdate,
     fiatRate,
-    defaultFiat: DEFAULT_FIAT,
+    defaultFiat,
     setAmount,
     setDescription,
     setSelectedRecipient,

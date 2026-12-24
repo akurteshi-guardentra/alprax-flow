@@ -2,6 +2,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { FavoriteRecipient } from '@/types/favoriteRecipient';
+import type { Tables } from '@/integrations/supabase/types';
 
 export interface UserProfile {
   id: string;
@@ -38,13 +39,13 @@ export class UserProfileService {
         )
       );
 
-      const merged = new Map<string, any>();
+      const merged = new Map<string, Tables<'profiles'>>();
       for (const r of results) {
         if (r.error) {
           console.error('Error searching profiles:', r.error);
           continue;
         }
-        for (const row of r.data || []) merged.set((row as any).id, row);
+        for (const row of r.data || []) merged.set(row.id, row);
       }
       return Array.from(merged.values()) as UserProfile[];
     } catch (error) {

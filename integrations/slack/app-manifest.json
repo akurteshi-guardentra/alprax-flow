@@ -1,0 +1,20 @@
+{
+  "display_information": {
+    "name": "Alprax Updates",
+    "description": "Verified Alprax development checkpoints and blockers",
+    "background_color": "#172554"
+  },
+  "features": {
+    "bot_user": {
+      "display_name": "Alprax Updates",
+      "always_online": false
+    }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": [
+        "chat:write"
+      ]
+    }
+  }
+}

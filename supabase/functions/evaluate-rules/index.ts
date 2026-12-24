@@ -1,34 +1,20 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.48.1";
 
+import { withSchedulerAuthorization } from "../_shared/scheduler-auth.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-cron-secret",
+    "authorization, x-client-info, apikey, content-type",
 };
 
 serve(async (req) => {
   if (req.method === "OPTIONS")
     return new Response(null, { headers: corsHeaders });
 
+  return withSchedulerAuthorization(req, Deno.env.get("AUTOPAY_CRON_SECRET"), async () => {
   try {
-    // Authenticate: require a valid cron secret, service role key, or anon key (for pg_cron internal calls)
-    const cronSecret = Deno.env.get("CRON_SECRET");
-    const reqCronSecret = req.headers.get("x-cron-secret");
-    const authHeader = req.headers.get("Authorization") || "";
-
-    const isAuthorizedViaCron = cronSecret && reqCronSecret === cronSecret;
-    const isAuthorizedViaServiceRole = authHeader.includes(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "NONE");
-    // pg_cron + pg_net sends the anon key — accept it as a valid internal caller
-    const isAuthorizedViaAnonKey = authHeader.includes(Deno.env.get("SUPABASE_ANON_KEY") || "NONE");
-
-    if (!isAuthorizedViaCron && !isAuthorizedViaServiceRole && !isAuthorizedViaAnonKey) {
-      return new Response(
-        JSON.stringify({ error: "Unauthorized" }),
-        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
     // Use service role for backend processing
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -48,12 +34,12 @@ serve(async (req) => {
       throw fetchError;
     }
 
-    const results: any[] = [];
+    const results: Record<string, unknown>[] = [];
 
     for (const rule of dueRules || []) {
       try {
-        const actionConfig = rule.action_config as any;
-        const triggerConfig = rule.trigger_config as any;
+        const actionConfig = rule.action_config as { recipient_email?: string; amount?: number; memo?: string; currency?: string };
+        const triggerConfig = rule.trigger_config as { frequency?: string };
 
         // Queue the payment
         const { data: txData, error: txError } = await supabase
@@ -147,4 +133,5 @@ serve(async (req) => {
       }
     );
   }
+  });
 });

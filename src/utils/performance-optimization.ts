@@ -1,14 +1,20 @@
-import { useCallback, useRef, useMemo } from 'react'
+import { useCallback, useRef, useMemo, useLayoutEffect } from 'react'
+import { MemoryManager } from './memory-management'
+
+interface CancelableCallback<Args extends unknown[], This> {
+  (this: This, ...args: Args): void
+  cancel(): void
+}
 
 // Throttle function for performance optimization
-export function throttle<T extends (...args: any[]) => any>(
-  func: T,
+export function throttle<Args extends unknown[], This = unknown>(
+  func: (this: This, ...args: Args) => unknown,
   wait: number
-): (...args: Parameters<T>) => void {
-  let timeout: NodeJS.Timeout | null = null
+): CancelableCallback<Args, This> {
+  let timeout: ReturnType<typeof setTimeout> | null = null
   let previous = 0
 
-  return function (...args: Parameters<T>) {
+  const throttled = function (this: This, ...args: Args) {
     const now = Date.now()
     const remaining = wait - (now - previous)
 
@@ -27,17 +33,22 @@ export function throttle<T extends (...args: any[]) => any>(
       }, remaining)
     }
   }
+  return Object.assign(throttled, { cancel() {
+    if (timeout) clearTimeout(timeout)
+    timeout = null
+    previous = 0
+  } })
 }
 
 // Debounce function for performance optimization
-export function debounce<T extends (...args: any[]) => any>(
-  func: T,
+export function debounce<Args extends unknown[], This = unknown>(
+  func: (this: This, ...args: Args) => unknown,
   wait: number,
   immediate = false
-): (...args: Parameters<T>) => void {
-  let timeout: NodeJS.Timeout | null = null
+): CancelableCallback<Args, This> {
+  let timeout: ReturnType<typeof setTimeout> | null = null
 
-  return function (...args: Parameters<T>) {
+  const debounced = function (this: This, ...args: Args) {
     const callNow = immediate && !timeout
 
     const later = () => {
@@ -50,30 +61,56 @@ export function debounce<T extends (...args: any[]) => any>(
 
     if (callNow) func.apply(this, args)
   }
+  return Object.assign(debounced, { cancel() {
+    if (timeout) clearTimeout(timeout)
+    timeout = null
+  } })
 }
 
-// React hook for throttling callbacks
-export function useThrottle<T extends (...args: any[]) => any>(
-  callback: T,
+// React hook for throttling callbacks. Timer lifetime follows the committed delay.
+export function useThrottle<Args extends unknown[], This = unknown>(
+  callback: (this: This, ...args: Args) => unknown,
   delay: number
-): T {
-  const throttledCallback = useRef(throttle(callback, delay))
-  
-  return useCallback((...args: Parameters<T>) => {
-    return throttledCallback.current(...args)
-  }, []) as T
+): (this: This, ...args: Args) => void {
+  const latestCallback = useRef(callback)
+  const committedScheduler = useRef<CancelableCallback<Args, This> | null>(null)
+  useLayoutEffect(() => { latestCallback.current = callback }, [callback])
+  const throttled = useMemo(() => throttle(function (this: This, ...args: Args) {
+    latestCallback.current.apply(this, args)
+  }, delay), [delay])
+  useLayoutEffect(() => {
+    committedScheduler.current = throttled
+    return () => {
+      if (committedScheduler.current === throttled) committedScheduler.current = null
+      throttled.cancel()
+    }
+  }, [throttled])
+  return useMemo(() => function (this: This, ...args: Args) {
+    if (committedScheduler.current === throttled) throttled.apply(this, args)
+  }, [throttled])
 }
 
-// React hook for debouncing callbacks
-export function useDebounce<T extends (...args: any[]) => any>(
-  callback: T,
+// React hook for debouncing callbacks. Only committed callbacks are observable.
+export function useDebounce<Args extends unknown[], This = unknown>(
+  callback: (this: This, ...args: Args) => unknown,
   delay: number
-): T {
-  const debouncedCallback = useRef(debounce(callback, delay))
-  
-  return useCallback((...args: Parameters<T>) => {
-    return debouncedCallback.current(...args)
-  }, []) as T
+): (this: This, ...args: Args) => void {
+  const latestCallback = useRef(callback)
+  const committedScheduler = useRef<CancelableCallback<Args, This> | null>(null)
+  useLayoutEffect(() => { latestCallback.current = callback }, [callback])
+  const debounced = useMemo(() => debounce(function (this: This, ...args: Args) {
+    latestCallback.current.apply(this, args)
+  }, delay), [delay])
+  useLayoutEffect(() => {
+    committedScheduler.current = debounced
+    return () => {
+      if (committedScheduler.current === debounced) committedScheduler.current = null
+      debounced.cancel()
+    }
+  }, [debounced])
+  return useMemo(() => function (this: This, ...args: Args) {
+    if (committedScheduler.current === debounced) debounced.apply(this, args)
+  }, [debounced])
 }
 
 // Hook to optimize expensive calculations
@@ -124,28 +161,16 @@ export function useRenderPerformance(componentName: string) {
 // Memory usage monitoring
 export function useMemoryMonitor() {
   const checkMemoryUsage = useCallback(() => {
-    if ('memory' in performance) {
-      const memory = (performance as any).memory
-      if (memory && typeof memory === 'object') {
-        const usedMB = memory.usedJSHeapSize / 1024 / 1024
-        const totalMB = memory.totalJSHeapSize / 1024 / 1024
-        const limitMB = memory.jsHeapSizeLimit / 1024 / 1024
-        
-        const usage = (usedMB / limitMB) * 100
-        
-        if (usage > 70) {
-          console.warn(`High memory usage detected: ${usage.toFixed(1)}%`)
-        }
-        
-        return {
-          used: usedMB,
-          total: totalMB,
-          limit: limitMB,
-          percentage: usage
-        }
-      }
+    const memory = MemoryManager.getMemoryInfo()
+    if (memory && memory.jsHeapSizeLimit > 0) {
+      const usedMB = memory.usedJSHeapSize / 1024 / 1024
+      const totalMB = memory.totalJSHeapSize / 1024 / 1024
+      const limitMB = memory.jsHeapSizeLimit / 1024 / 1024
+      const usage = (usedMB / limitMB) * 100
+      if (usage > 70) console.warn(`High memory usage detected: ${usage.toFixed(1)}%`)
+      return { used: usedMB, total: totalMB, limit: limitMB, percentage: usage }
     }
-    
+
     return null
   }, [])
   

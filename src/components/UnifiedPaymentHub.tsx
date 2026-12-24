@@ -1,11 +1,12 @@
+import type { PaymentHubDraft } from './payment-hub/types';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import { AbstractAccountService } from '@/services/account/AbstractAccountService';
+import { useUserAccount } from '@/hooks/useUserAccount';
 import { AbstractPaymentService } from '@/services/payment/AbstractPaymentService';
 import { ActionSelectionStep } from './payment-hub/ActionSelectionStep';
 import { AmountSelectionStep } from './payment-hub/AmountSelectionStep';
@@ -26,20 +27,15 @@ type Action = 'send' | 'request' | 'fund';
 
 export function UnifiedPaymentHub({ open, onOpenChange, defaultAction = 'send' }: UnifiedPaymentHubProps) {
   const [step, setStep] = useState<Step>('action');
-  const [wizardData, setWizardData] = useState<Record<string, any>>({
+  const [wizardData, setWizardData] = useState<PaymentHubDraft>({
     action: defaultAction
   });
   const [isProcessing, setIsProcessing] = useState(false);
-  const [userAccount, setUserAccount] = useState<any>(null);
-
-  // Load user account on mount
-  useEffect(() => {
-    AbstractAccountService.getAccount().then(setUserAccount);
-  }, []);
+  const { account: userAccount } = useUserAccount();
 
   const accountBalance = userAccount?.balance?.toString() || "0";
 
-  const handleNext = (stepData?: any) => {
+  const handleNext = (stepData?: PaymentHubDraft) => {
     if (stepData) {
       setWizardData(prev => ({ ...prev, ...stepData }));
     }

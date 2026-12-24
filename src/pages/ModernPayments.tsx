@@ -1,4 +1,5 @@
-import { useState, Suspense } from 'react';
+import { useState, Suspense, type ComponentProps } from 'react';
+import { toast } from 'sonner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FiatPaymentForm } from '@/components/remittance/FiatPaymentForm';
 import { PaymentWizard } from '@/components/payment-hub/PaymentWizard';
@@ -16,9 +17,8 @@ const ModernPayments = () => {
     console.log('Payment wizard completed');
   };
 
-  const handleTemplateUse = (template: any) => {
-    console.log('Using template:', template);
-    // Pre-fill payment form with template data
+  const handleTemplateUse: ComponentProps<typeof PaymentTemplates>['onUseTemplate'] = () => {
+    toast.info('Starting a payment from a template is currently unavailable.');
   };
 
   return (

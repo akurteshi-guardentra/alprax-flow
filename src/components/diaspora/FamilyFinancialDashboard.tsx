@@ -181,7 +181,7 @@ export function FamilyFinancialDashboard() {
     <div className="space-y-6">
       {familyGroups.map((group) => {
         const progress = calculateProgress(group.total_savings, group.monthly_goal);
-        const isAdmin = group.family_members?.some((member: any) => 
+        const isAdmin = group.family_members?.some((member) =>
           member.user_id === group.creator_id && member.role === 'admin'
         );
 
@@ -259,7 +259,7 @@ export function FamilyFinancialDashboard() {
                 </TabsContent>
 
                 <TabsContent value="members" className="space-y-3">
-                  {group.family_members?.map((member: any) => (
+                  {group.family_members?.map((member) => (
                     <div key={member.id} className="bg-white/10 p-3 rounded-lg flex justify-between items-center">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 bg-kosovo-yellow rounded-full flex items-center justify-center">

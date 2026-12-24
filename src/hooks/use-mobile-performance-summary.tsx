@@ -16,7 +16,7 @@ export interface PerformanceSummary {
   averageRenderTime: number | null;
   frameRate: number | null;
   interactionDelay: number | null;
-  performanceScore: number; // 0-100
+  performanceScore: number | null; // Partial heuristic from available observations, not a certification.
   advice: string[];
 }
 
@@ -29,38 +29,9 @@ export function useMobilePerformanceSummary(componentName: string): PerformanceS
   const { isLowEndDevice } = useDataSaverMode();
   const { metrics } = usePerformanceMetrics();
   
-  const [frameRate, setFrameRate] = useState<number | null>(null);
-  const [performanceScore, setPerformanceScore] = useState<number>(0);
+  const frameRate = metrics.fps;
+  const [performanceScore, setPerformanceScore] = useState<number | null>(null);
   const [advice, setAdvice] = useState<string[]>([]);
-  
-  // Measure frame rate
-  useEffect(() => {
-    if (process.env.NODE_ENV !== 'development') return;
-    
-    let frameCount = 0;
-    let lastTimestamp = performance.now();
-    let animFrameId: number;
-    
-    const measureFrameRate = (timestamp: number) => {
-      frameCount++;
-      
-      const elapsed = timestamp - lastTimestamp;
-      if (elapsed >= 1000) { // Update every second
-        const fps = Math.round((frameCount * 1000) / elapsed);
-        setFrameRate(fps);
-        frameCount = 0;
-        lastTimestamp = timestamp;
-      }
-      
-      animFrameId = requestAnimationFrame(measureFrameRate);
-    };
-    
-    animFrameId = requestAnimationFrame(measureFrameRate);
-    
-    return () => {
-      cancelAnimationFrame(animFrameId);
-    };
-  }, []);
   
   // Calculate performance score and advice
   useEffect(() => {
@@ -102,10 +73,10 @@ export function useMobilePerformanceSummary(componentName: string): PerformanceS
     }
     
     // Memory usage (0-15 points)
-    if (metrics.memoryUsage > 0.8) {
+    if (metrics.memoryUsage !== null && metrics.memoryUsage > 0.8) {
       score -= 15;
       adviceItems.push('High memory usage detected. Check for memory leaks.');
-    } else if (metrics.memoryUsage > 0.6) {
+    } else if (metrics.memoryUsage !== null && metrics.memoryUsage > 0.6) {
       score -= 7;
       adviceItems.push('Moderate memory usage. Monitor memory allocation.');
     }
@@ -124,7 +95,7 @@ export function useMobilePerformanceSummary(componentName: string): PerformanceS
     // Ensure score is between 0 and 100
     score = Math.max(0, Math.min(100, score));
     
-    setPerformanceScore(score);
+    setPerformanceScore(metrics.renderTime === null && metrics.memoryUsage === null && frameRate === null ? null : score);
     setAdvice(adviceItems);
   }, [
     connectionQuality,
@@ -141,9 +112,9 @@ export function useMobilePerformanceSummary(componentName: string): PerformanceS
     isLowEndDevice,
     memoryUsage: metrics.memoryUsage,
     lastRenderTime: metrics.renderTime,
-    averageRenderTime: metrics.renderTime,
+    averageRenderTime: null,
     frameRate,
-    interactionDelay: 0,
+    interactionDelay: null,
     performanceScore,
     advice
   };

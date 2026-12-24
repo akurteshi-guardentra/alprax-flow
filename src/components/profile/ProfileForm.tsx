@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo, useLayoutEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -13,7 +13,7 @@ import { Shield, ExternalLink, AlertTriangle } from "lucide-react";
 import { useKYC } from "@/hooks/useKYC";
 import { useOptimizedAnimations } from "@/hooks/use-optimized-animations";
 import { motion } from "framer-motion";
-import { useNetworkAwareLoading } from "@/hooks/use-network-aware-loading";
+import { useAuth } from "@/contexts/AuthContext";
 import { useMobile } from "@/hooks/use-mobile";
 import { useDataSaverMode } from "@/hooks/use-data-saver";
 import { User } from "lucide-react";
@@ -30,120 +30,88 @@ export const ProfileForm = ({ profile, setProfile }: ProfileFormProps) => {
   const { shouldAnimate, getTransition } = useOptimizedAnimations();
   const { isMobile } = useMobile();
   const { isLowEndDevice } = useDataSaverMode();
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-  const [originalProfile, setOriginalProfile] = useState<Profile | null>(null);
+  const { user, loading: authLoading } = useAuth();
+  const ownerId = !authLoading ? user?.id : undefined;
+  const profileId = profile?.id;
+  const scope = useMemo(() => ({ ownerId, profileId }), [ownerId, profileId]);
+  const committed = useRef<typeof scope | null>(null);
+  const pending = useRef<object | null>(null);
+  const [baseline, setBaseline] = useState<{ scope: typeof scope; profile: Profile } | null>(null);
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
   const [autoSaving, setAutoSaving] = useState(false);
-  const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const initialProfile = useRef(profile);
+  useLayoutEffect(() => { initialProfile.current = profile; });
+  useLayoutEffect(() => {
+    committed.current = scope;
+    pending.current = null;
+    setLoading(false);
+    setAutoSaving(false);
+    const initial = initialProfile.current;
+    setBaseline(ownerId && initial?.id === ownerId ? { scope, profile: { ...initial } } : null);
+    return () => { committed.current = null; pending.current = null; };
+  }, [scope, ownerId]);
 
-  // Store the original profile on initial load to detect changes
-  useEffect(() => {
-    if (profile && !originalProfile) {
-      setOriginalProfile({...profile});
-    }
-  }, [profile]);
+  const ownsProfile = !!ownerId && profileId === ownerId;
+  const originalProfile = baseline?.scope === scope ? baseline.profile : null;
+  const hasUnsavedChanges = !!(ownsProfile && profile && originalProfile && (
+    profile.full_name !== originalProfile.full_name ||
+    profile.phone_number !== originalProfile.phone_number ||
+    profile.country !== originalProfile.country ||
+    profile.preferred_language !== originalProfile.preferred_language
+  ));
 
-  // Detect changes between current and original profile
-  useEffect(() => {
-    if (profile && originalProfile) {
-      const hasChanges = 
-        profile.full_name !== originalProfile.full_name ||
-        profile.phone_number !== originalProfile.phone_number ||
-        profile.country !== originalProfile.country ||
-        profile.preferred_language !== originalProfile.preferred_language;
-      
-      setHasUnsavedChanges(hasChanges);
-      
-      // Set up auto save if enabled and there are changes
-      if (autoSaveEnabled && hasChanges) {
-        // Clear any existing timer
-        if (autoSaveTimerRef.current) {
-          clearTimeout(autoSaveTimerRef.current);
-        }
-        
-        // Create new timer to save after 2 seconds of inactivity
-        autoSaveTimerRef.current = setTimeout(() => {
-          handleAutoSave();
-        }, 2000);
+  const saveProfile = useCallback(async (automatic: boolean) => {
+    const current = () => !!ownerId && profile?.id === ownerId && committed.current === scope;
+    if (!current() || !profile || !hasUnsavedChanges || pending.current) return;
+    const operation = {};
+    pending.current = operation;
+    const snapshot = { ...profile };
+    if (automatic) setAutoSaving(true);
+    else setLoading(true);
+    try {
+      const { data: { user: verifiedUser }, error: authError } = await supabase.auth.getUser();
+      if (!current()) return;
+      if (authError || verifiedUser?.id !== ownerId) throw new Error('Profile owner unavailable');
+      const { data, error } = await supabase
+        .from('profiles')
+        .update({
+          full_name: snapshot.full_name,
+          phone_number: snapshot.phone_number,
+          country: snapshot.country,
+          preferred_language: snapshot.preferred_language,
+        })
+        .eq('id', ownerId)
+        .select('id')
+        .maybeSingle();
+      if (!current()) return;
+      if (error || data?.id !== ownerId) throw new Error('Profile update unavailable');
+      setBaseline({ scope, profile: snapshot });
+      toast.success(automatic ? 'Profile saved automatically' : 'Profile updated successfully');
+    } catch {
+      if (current()) {
+        console.error('Profile save failed');
+        if (!automatic) toast.error('Failed to update profile');
+      }
+    } finally {
+      if (current() && pending.current === operation) {
+        pending.current = null;
+        setLoading(false);
+        setAutoSaving(false);
       }
     }
-    
-    // Cleanup timer when component unmounts
-    return () => {
-      if (autoSaveTimerRef.current) {
-        clearTimeout(autoSaveTimerRef.current);
-      }
-    };
-  }, [profile, originalProfile, autoSaveEnabled]);
-  
-  // Auto-save function
-  const handleAutoSave = async () => {
-    if (!hasUnsavedChanges || !profile) return;
-    
-    try {
-      setAutoSaving(true);
-      
-      await updateProfile({
-        full_name: profile.full_name,
-        phone_number: profile.phone_number,
-        country: profile.country,
-        preferred_language: profile.preferred_language,
-      });
-      
-      // Update original profile after successful save
-      setOriginalProfile({...profile});
-      setHasUnsavedChanges(false);
-      
-      // Show subtle toast notification
-      toast.success('Profile saved automatically', {
-        duration: 2000,
-        style: { backgroundColor: 'rgba(0,0,0,0.7)' }
-      });
-    } catch (error) {
-      console.error('Auto-save failed:', error);
-      // Don't show error toast for auto-save to avoid disrupting UX
-    } finally {
-      setAutoSaving(false);
-    }
-  };
+  }, [ownerId, profile, scope, hasUnsavedChanges]);
 
-  // Simple profile update function
-  const updateProfile = async (profileData: Partial<Profile>) => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error("Not authenticated");
+  useEffect(() => {
+    if (!autoSaveEnabled || !hasUnsavedChanges) return;
+    const timer = setTimeout(() => { void saveProfile(true); }, 2000);
+    return () => clearTimeout(timer);
+  }, [autoSaveEnabled, hasUnsavedChanges, saveProfile]);
 
-    const { error } = await supabase
-      .from('profiles')
-      .update(profileData)
-      .eq('id', user.id);
+  const handleSave = () => { void saveProfile(false); };
 
-    if (error) throw error;
-    return { success: true };
-  };
-
-  const handleSave = async () => {
-    if (!profile) return;
-    
-    try {
-      setLoading(true);
-      await updateProfile({
-        full_name: profile.full_name,
-        phone_number: profile.phone_number,
-        country: profile.country,
-        preferred_language: profile.preferred_language,
-      });
-
-      // Update original profile after successful save
-      setOriginalProfile({...profile});
-      setHasUnsavedChanges(false);
-      toast.success('Profile updated successfully');
-    } catch (error) {
-      console.error('Error updating profile:', error);
-      toast.error('Failed to update profile');
-    } finally {
-      setLoading(false);
-    }
-  };
+  if (!ownsProfile) {
+    return <p role="status">{authLoading ? "Loading profile..." : "Profile unavailable for this account."}</p>;
+  }
 
   return (
     <motion.div 

@@ -57,7 +57,7 @@ export function AlpraxTagline({
     transition={{ delay: 0.3, duration: 0.5 }} 
     className={cn("text-white/70 text-sm font-medium", className)}
   >
-    Send money anywhere, instantly
+    International payments on Stellar
   </motion.p>;
 }
 

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { StellarService } from '../services/stellarService';
 
 // Mock the stellar-sdk module correctly
-vi.mock('stellar-sdk', () => {
+vi.mock('@stellar/stellar-sdk', () => {
   return {
     Horizon: {
       Server: vi.fn().mockImplementation(() => ({

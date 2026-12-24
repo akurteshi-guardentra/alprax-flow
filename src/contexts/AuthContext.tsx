@@ -1,5 +1,5 @@
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -19,10 +19,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const lifecycle = useRef({ mounted: false, version: 0 });
+
   useEffect(() => {
+    let active = true;
+    const state = lifecycle.current;
+    state.mounted = true;
+    const initialVersion = ++state.version;
+    const current = () => active && state.mounted && state.version === initialVersion;
     // Set up auth state listener
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, session) => {
+        if (!active || !state.mounted) return;
+        state.version++;
         setSession(session);
         setUser(session?.user ?? null);
         setLoading(false);
@@ -39,10 +48,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // Get initial session with error handling
     supabase.auth.getSession().then(({ data: { session }, error }) => {
+      if (!current()) return;
       if (error) {
-        console.error('Session error:', error);
-        // Clear any invalid stored session
-        localStorage.removeItem('supabase.auth.token');
+        console.error('Session lookup failed');
         setSession(null);
         setUser(null);
       } else {
@@ -51,36 +59,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setLoading(false);
     }).catch((error) => {
-      console.error('Failed to get session:', error);
-      // Clear any corrupted auth state
-      localStorage.removeItem('supabase.auth.token');
+      if (!current()) return;
+      console.error('Session lookup failed');
       setSession(null);
       setUser(null);
       setLoading(false);
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      state.mounted = false;
+      state.version++;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const signOut = async () => {
+    if (!lifecycle.current.mounted) return;
+    const version = ++lifecycle.current.version;
     try {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
+      if (lifecycle.current.mounted && lifecycle.current.version === version) {
+        setSession(null); setUser(null); setLoading(false);
+      }
     } catch (error) {
-      console.error('Error signing out:', error);
+      if (!lifecycle.current.mounted || lifecycle.current.version !== version) return;
+      setLoading(false);
+      console.error('Signout failed');
       toast.error('Failed to sign out');
     }
   };
 
   const refreshSession = async () => {
+    if (!lifecycle.current.mounted) return;
+    const version = ++lifecycle.current.version;
     try {
       const { data, error } = await supabase.auth.refreshSession();
+      if (!lifecycle.current.mounted || lifecycle.current.version !== version) return;
       if (error) throw error;
       
       setSession(data.session);
       setUser(data.session?.user ?? null);
+      setLoading(false);
     } catch (error) {
-      console.error('Error refreshing session:', error);
+      if (!lifecycle.current.mounted || lifecycle.current.version !== version) return;
+      setLoading(false);
+      console.error('Session refresh failed');
     }
   };
 

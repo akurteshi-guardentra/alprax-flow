@@ -1,22 +1,12 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Shield, Lock, Cpu, Check, AlertTriangle, BarChart } from "lucide-react";
+import { Shield, Lock, Cpu, Info, AlertTriangle } from "lucide-react";
 import { motion } from "framer-motion";
 import { useTransferImpact } from "@/hooks/useTransferImpact";
 
 export function SecurityDashboard() {
-  const { stats, isLoading } = useTransferImpact();
+  const { message } = useTransferImpact();
   
-  // Security stats - in a real app these would come from an API
-  const securityStats = {
-    activeMonitoring: true,
-    threatsPrevented: 27,
-    securityScore: 94,
-    lastScan: new Date().toLocaleDateString(),
-    encryptionStatus: "Quantum-Resistant",
-    aiAnalysis: "Active"
-  };
-
   return (
     <Card className="border-none shadow-lg bg-white/5 backdrop-blur-sm mb-6">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -24,29 +14,30 @@ export function SecurityDashboard() {
           <Shield className="h-5 w-5 text-blue-400" />
           Security Dashboard
         </CardTitle>
-        <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-green-500/20 border border-green-500/30">
-          <Check className="h-3.5 w-3.5 text-green-400" />
-          <span className="text-xs text-green-400">Protected</span>
+        <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-slate-500/20 border border-slate-500/30">
+          <Info className="h-3.5 w-3.5 text-slate-300" />
+          <span className="text-xs text-slate-300">Status unavailable</span>
         </div>
       </CardHeader>
       <CardContent>
+        <p className="mb-4 text-sm text-white/70">Verified security measurements are not available in this dashboard.</p>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-4">
           <SecurityMetric 
             icon={Shield} 
             title="Security Score" 
-            value={`${securityStats.securityScore}%`} 
+            value="Not available"
             color="blue"
           />
           <SecurityMetric 
             icon={AlertTriangle} 
             title="Threats Prevented" 
-            value={securityStats.threatsPrevented} 
+            value="Not available"
             color="yellow"
           />
           <SecurityMetric 
             icon={Cpu} 
-            title="AI Monitoring" 
-            value={securityStats.aiAnalysis} 
+            title="Monitoring Status"
+            value="Not available"
             color="purple"
           />
         </div>
@@ -56,64 +47,37 @@ export function SecurityDashboard() {
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <Lock className="h-4 w-4 text-blue-400" />
-                <h4 className="text-sm font-medium text-white">Blockchain Security</h4>
+                <h4 className="text-sm font-medium text-white">Security Status</h4>
               </div>
               <div className="flex items-center gap-1 bg-blue-500/20 px-2 py-0.5 rounded-full">
                 <Cpu className="h-3 w-3 text-blue-400" />
-                <span className="text-xs text-blue-300">AI Enhanced</span>
+                <span className="text-xs text-blue-300">No verified data</span>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs text-white/70">
               <div className="flex items-center justify-between bg-white/5 p-2 rounded">
                 <span>Encryption</span>
-                <span className="text-green-400">{securityStats.encryptionStatus}</span>
+                <span className="text-green-400">Not available</span>
               </div>
               <div className="flex items-center justify-between bg-white/5 p-2 rounded">
                 <span>Last Security Scan</span>
-                <span className="text-blue-400">{securityStats.lastScan}</span>
+                <span className="text-blue-400">Not available</span>
               </div>
               <div className="flex items-center justify-between bg-white/5 p-2 rounded">
                 <span>Transfer Protection</span>
-                <span className="text-green-400">Active</span>
+                <span className="text-green-400">Not available</span>
               </div>
               <div className="flex items-center justify-between bg-white/5 p-2 rounded">
                 <span>Fraud Prevention</span>
-                <span className="text-green-400">AI-Powered</span>
+                <span className="text-green-400">Not available</span>
               </div>
             </div>
           </div>
 
-          {!isLoading && (
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="p-3 bg-gradient-to-r from-green-900/30 to-green-700/30 rounded-lg border border-green-700/30"
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <BarChart className="h-4 w-4 text-green-400" />
-                <h4 className="text-sm font-medium text-white">Transaction Impact Summary</h4>
-              </div>
-              
-              <div className="grid grid-cols-2 gap-3 text-xs text-white/70">
-                <div className="flex items-center justify-between bg-white/5 p-2 rounded">
-                  <span>Fees Saved</span>
-                  <span className="text-green-400">${stats.totalFeeSaved.toFixed(2)}</span>
-                </div>
-                <div className="flex items-center justify-between bg-white/5 p-2 rounded">
-                  <span>Time Saved</span>
-                  <span className="text-green-400">{stats.totalTimeSaved} minutes</span>
-                </div>
-                <div className="flex items-center justify-between bg-white/5 p-2 rounded">
-                  <span>Carbon Footprint</span>
-                  <span className="text-green-400">-{stats.totalCarbonSaved.toFixed(2)} kg</span>
-                </div>
-                <div className="flex items-center justify-between bg-white/5 p-2 rounded">
-                  <span>AI Optimization</span>
-                  <span className="text-green-400">Active</span>
-                </div>
-              </div>
-            </motion.div>
-          )}
+          <div className="p-3 rounded-lg bg-white/5">
+            <h4 className="text-sm font-medium text-white">Transaction Impact Summary</h4>
+            <p className="mt-2 text-sm text-white/70">{message}</p>
+          </div>
         </div>
       </CardContent>
     </Card>

@@ -1,3 +1,4 @@
+import type { CapabilityNavigator } from '@/types/browser-capabilities';
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Wifi, WifiOff, RefreshCw } from 'lucide-react'
@@ -21,7 +22,7 @@ export function OfflineIndicator() {
 
   useEffect(() => {
     const updateNetworkStatus = () => {
-      const connection = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection
+      const connection = (navigator as CapabilityNavigator).connection || (navigator as CapabilityNavigator).mozConnection || (navigator as CapabilityNavigator).webkitConnection
       
       setNetworkStatus({
         online: navigator.onLine,
@@ -60,16 +61,16 @@ export function OfflineIndicator() {
     window.addEventListener('offline', handleOffline)
 
     // Listen for connection changes if available
-    const connection = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection
+    const connection = (navigator as CapabilityNavigator).connection || (navigator as CapabilityNavigator).mozConnection || (navigator as CapabilityNavigator).webkitConnection
     if (connection) {
-      connection.addEventListener('change', handleConnectionChange)
+      connection.addEventListener?.('change', handleConnectionChange)
     }
 
     return () => {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
       if (connection) {
-        connection.removeEventListener('change', handleConnectionChange)
+        connection.removeEventListener?.('change', handleConnectionChange)
       }
     }
   }, [])

@@ -1,3 +1,4 @@
+import type { CapabilityNavigator } from '@/types/browser-capabilities';
 
 import { useState, useEffect } from 'react';
 
@@ -8,13 +9,13 @@ export const useDataSaverMode = () => {
 
   useEffect(() => {
     // Check for low-end device indicators
-    const memory = (navigator as any).deviceMemory;
+    const memory = (navigator as CapabilityNavigator).deviceMemory;
     const cores = navigator.hardwareConcurrency;
     
     setIsLowEndDevice(memory <= 4 || cores <= 2);
     
     // Check connection type if available
-    const connection = (navigator as any).connection;
+    const connection = (navigator as CapabilityNavigator).connection;
     if (connection) {
       setConnectionType(connection.effectiveType || 'unknown');
       setIsDataSaverEnabled(connection.saveData || false);

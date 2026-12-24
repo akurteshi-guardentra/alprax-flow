@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, FileText, Check, Clock, AlertTriangle, Shield, Info } from "lucide-react";
-import KYCVerificationForm from "@/components/kyc/KYCVerificationForm";
+
 import KYCStatus from "@/components/kyc/KYCStatus";
 import AdminKYCVerification from "@/components/kyc/AdminKYCVerification";
 import { useEffect, useState } from "react";
@@ -19,7 +19,6 @@ const KYC = () => {
     documents, 
     isLoading, 
     error,
-    uploadDocument,
     refreshKYCStatus,
     cancelVerification
   } = useKYC();
@@ -156,11 +155,14 @@ const KYC = () => {
             {useProFlow ? (
               <OnfidoKYC onCompleted={refreshKYCStatus} />
             ) : (
-              <KYCVerificationForm onSubmit={uploadDocument} />
+              <div role="status" className="p-6 rounded-lg border border-white/10 bg-white/5 text-white/80">
+                <h2 className="font-medium">Document upload unavailable</h2>
+                <p className="mt-2 text-sm">Identity verification is not available in this version. No files are collected here.</p>
+              </div>
             )}
 
             <p className="mt-3 text-xs text-white/70">
-              Pro Verification uses Onfido for instant checks with liveness & fraud signals.
+              Both verification options are currently unavailable.
             </p>
           </div>
         );

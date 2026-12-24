@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { Bug, Brain, AlertTriangle, CheckCircle, Code, Database, Wifi, Shield, Play, Search } from 'lucide-react';
+import { Bug, Brain, AlertTriangle, CheckCircle, Code, Database, Wifi, Shield, Play, Search, type LucideIcon } from 'lucide-react';
 
 interface BugPattern {
   id: string;
@@ -12,7 +12,7 @@ interface BugPattern {
   description: string;
   category: 'frontend' | 'backend' | 'security' | 'performance';
   severity: 'low' | 'medium' | 'high' | 'critical';
-  icon: React.ComponentType<any>;
+  icon: LucideIcon;
   status: 'pending' | 'scanning' | 'completed';
   progress: number;
   findings?: {

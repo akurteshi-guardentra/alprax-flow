@@ -1,13 +1,13 @@
 
 import { Card, CardContent } from "@/components/ui/card";
-import { Users, DollarSign, Globe, TrendingUp, Target } from "lucide-react";
+import { Users, DollarSign, Globe, TrendingUp, Target, type LucideIcon } from "lucide-react";
 import { motion } from "framer-motion";
 
 interface MarketMetric {
   title: string;
   value: string;
   change: string;
-  icon: any;
+  icon: LucideIcon;
   color: string;
 }
 

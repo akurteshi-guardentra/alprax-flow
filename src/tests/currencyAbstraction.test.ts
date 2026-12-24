@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { convertXLMToFiat, convertFiatToXLM, getExchangeRates } from '../lib/currency/abstractionLayer';
 
 // Mock fetch for exchange rates
@@ -11,7 +11,7 @@ describe('Currency Abstraction Layer', () => {
 
   describe('getExchangeRates', () => {
     it('should fetch current exchange rates', async () => {
-      (global.fetch as any).mockResolvedValueOnce({
+      (global.fetch as unknown as Mock).mockResolvedValueOnce({
         ok: true,
         json: async () => ({ 
           stellar: { 
@@ -33,7 +33,7 @@ describe('Currency Abstraction Layer', () => {
     });
 
     it('should handle API failures with fallback rates', async () => {
-      (global.fetch as any).mockRejectedValueOnce(new Error('API error'));
+      (global.fetch as unknown as Mock).mockRejectedValueOnce(new Error('API error'));
 
       const rates = await getExchangeRates();
 
@@ -45,7 +45,7 @@ describe('Currency Abstraction Layer', () => {
 
   describe('convertXLMToFiat', () => {
     beforeEach(() => {
-      (global.fetch as any).mockResolvedValue({
+      (global.fetch as unknown as Mock).mockResolvedValue({
         ok: true,
         json: async () => ({ 
           stellar: { 
@@ -84,7 +84,7 @@ describe('Currency Abstraction Layer', () => {
 
   describe('convertFiatToXLM', () => {
     beforeEach(() => {
-      (global.fetch as any).mockResolvedValue({
+      (global.fetch as unknown as Mock).mockResolvedValue({
         ok: true,
         json: async () => ({ 
           stellar: { 
@@ -123,7 +123,7 @@ describe('Currency Abstraction Layer', () => {
 
   describe('Error handling', () => {
     it('should handle network errors gracefully', async () => {
-      (global.fetch as any).mockRejectedValue(new Error('Network error'));
+      (global.fetch as unknown as Mock).mockRejectedValue(new Error('Network error'));
 
       const rates = await getExchangeRates();
 
@@ -133,7 +133,7 @@ describe('Currency Abstraction Layer', () => {
     });
 
     it('should handle invalid responses', async () => {
-      (global.fetch as any).mockResolvedValue({
+      (global.fetch as unknown as Mock).mockResolvedValue({
         ok: true,
         json: async () => ({})
       });

@@ -1,3 +1,5 @@
+import { isStoredEnvelope } from './storage-shapes';
+
 /**
  * Enhanced storage utilities for production
  */
@@ -5,27 +7,29 @@
 export class SecureStorage {
   private static readonly PREFIX = 'alprax_';
 
-  static setItem(key: string, value: any): void {
+  static setItem(key: string, value: unknown): void {
     try {
       const prefixedKey = this.PREFIX + key;
       const serializedValue = JSON.stringify({
         data: value,
         timestamp: Date.now()
       });
+      if (!isStoredEnvelope(JSON.parse(serializedValue))) return;
       localStorage.setItem(prefixedKey, serializedValue);
     } catch (error) {
       console.error('Storage error:', error);
     }
   }
 
-  static getItem<T>(key: string): T | null {
+  static getItem(key: string): unknown | null {
     try {
       const prefixedKey = this.PREFIX + key;
       const item = localStorage.getItem(prefixedKey);
       if (!item) return null;
 
-      const { data } = JSON.parse(item);
-      return data;
+      const entry: unknown = JSON.parse(item);
+      if (!isStoredEnvelope(entry)) return null;
+      return entry.data;
     } catch (error) {
       console.error('Storage retrieval error:', error);
       return null;
@@ -49,10 +53,11 @@ export class SecureStorage {
   static getStorageInfo(): { used: number; available: number } {
     let used = 0;
     try {
-      for (const key in localStorage) {
-        if (localStorage.hasOwnProperty(key)) {
-          used += localStorage[key].length + key.length;
-        }
+      for (let index = 0; index < localStorage.length; index++) {
+        const key = localStorage.key(index);
+        if (key === null) continue;
+        const value = localStorage.getItem(key);
+        if (value !== null) used += value.length + key.length;
       }
     } catch (error) {
       console.error('Storage calculation error:', error);
@@ -68,9 +73,10 @@ export class SecureStorage {
 /**
  * Safe storage utilities (existing)
  */
-export const safeSetItem = (key: string, value: any): boolean => {
+export const safeSetItem = (key: string, value: unknown): boolean => {
   try {
     const serialized = JSON.stringify(value);
+    if (serialized === undefined) return false;
     localStorage.setItem(key, serialized);
     return true;
   } catch (error) {
@@ -79,11 +85,12 @@ export const safeSetItem = (key: string, value: any): boolean => {
   }
 };
 
-export const safeGetItem = <T>(key: string, defaultValue: T): T => {
+export const safeGetItem = <T>(key: string, defaultValue: T, validate: (value: unknown) => value is T): T => {
   try {
     const item = localStorage.getItem(key);
     if (item === null) return defaultValue;
-    return JSON.parse(item);
+    const value: unknown = JSON.parse(item);
+    return validate(value) ? value : defaultValue;
   } catch (error) {
     console.error(`Failed to get localStorage item ${key}:`, error);
     return defaultValue;

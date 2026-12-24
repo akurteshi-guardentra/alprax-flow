@@ -32,7 +32,7 @@ export function PricingTiers() {
     }
   });
 
-  const { stats } = useTransferImpact();
+  const { message } = useTransferImpact();
 
   const handleUpgrade = (tierName: string) => {
     toast.info(`Upgrade to ${tierName} coming soon!`);
@@ -63,40 +63,7 @@ export function PricingTiers() {
 
   return (
     <div className="space-y-8 container mx-auto px-4 flex flex-col items-center min-h-[40vh]">
-      {/* Stats Section */}
-      <motion.div 
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="grid grid-cols-1 md:grid-cols-3 gap-8 w-full max-w-4xl mb-12"
-      >
-        <motion.div 
-          whileHover={{ scale: 1.05 }}
-          className="bg-white/10 backdrop-blur-sm rounded-xl p-6 text-center"
-        >
-          <h3 className="text-lg font-medium text-white/80 mb-2">Total Fees Saved</h3>
-          <p className="text-3xl font-bold text-kosovo-yellow">
-            ${stats.totalFeeSaved.toFixed(2)}
-          </p>
-        </motion.div>
-        <motion.div 
-          whileHover={{ scale: 1.05 }}
-          className="bg-white/10 backdrop-blur-sm rounded-xl p-6 text-center"
-        >
-          <h3 className="text-lg font-medium text-white/80 mb-2">Time Saved</h3>
-          <p className="text-3xl font-bold text-kosovo-yellow">
-            {Math.round(stats.totalTimeSaved / 60)}h
-          </p>
-        </motion.div>
-        <motion.div 
-          whileHover={{ scale: 1.05 }}
-          className="bg-white/10 backdrop-blur-sm rounded-xl p-6 text-center"
-        >
-          <h3 className="text-lg font-medium text-white/80 mb-2">Carbon Footprint</h3>
-          <p className="text-3xl font-bold text-kosovo-yellow">
-            -{stats.totalCarbonSaved.toFixed(1)}kg
-          </p>
-        </motion.div>
-      </motion.div>
+      <p className="text-center text-white/70 max-w-4xl">{message}</p>
 
       <div className="text-center max-w-2xl">
         <motion.h2 

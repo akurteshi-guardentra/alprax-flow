@@ -142,7 +142,7 @@ export function EnhancedSkeleton({
           </div>
         )
 
-      case 'button':
+      case 'button': {
         const buttonSize = size === 'sm' ? 'h-8 w-20' : size === 'lg' ? 'h-12 w-32' : 'h-10 w-24'
         return (
           <motion.div 
@@ -151,8 +151,9 @@ export function EnhancedSkeleton({
             animate={animated ? "animate" : undefined}
           />
         )
+      }
 
-      default:
+      default: {
         const defaultSize = size === 'sm' ? 'h-3' : size === 'lg' ? 'h-6' : 'h-4'
         return (
           <motion.div 
@@ -161,6 +162,7 @@ export function EnhancedSkeleton({
             animate={animated ? "animate" : undefined}
           />
         )
+      }
     }
   }
 

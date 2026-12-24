@@ -16,7 +16,7 @@ export type TransactionStatus = 'initiated' | 'submitted' | 'pending' | 'complet
 export interface TransactionTimelineEvent {
   status: TransactionStatus;
   timestamp: string;
-  details?: any;
+  details?: unknown;
 }
 
 // New types for test accounts

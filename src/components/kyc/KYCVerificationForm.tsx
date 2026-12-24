@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/utils/error-message';
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,7 +14,7 @@ import KYCDocumentUploader from "./KYCDocumentUploader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface KYCVerificationFormProps {
-  onSubmit?: (documentType: DocumentType, file: File, additionalInfo: Record<string, any>) => Promise<any>;
+  onSubmit?: (documentType: DocumentType, file: File, additionalInfo: Record<string, unknown>) => Promise<unknown>;
 }
 
 const KYCVerificationForm = ({ onSubmit }: KYCVerificationFormProps) => {
@@ -54,9 +55,9 @@ const KYCVerificationForm = ({ onSubmit }: KYCVerificationFormProps) => {
       } else {
         toast.error("Submission function not provided");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error submitting KYC verification:', error);
-      toast.error(error.message || "Failed to submit verification");
+      toast.error(getErrorMessage(error, "Failed to submit verification"));
     } finally {
       setIsSubmitting(false);
     }

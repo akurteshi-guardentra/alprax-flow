@@ -4,19 +4,11 @@
  */
 
 import { supabase } from '@/integrations/supabase/client';
-import { sendPayment } from '@/lib/stellar/payment';
-import { checkAddressExists } from '@/lib/stellar/utils';
-import { fundTestAccount } from '@/lib/stellar/payment';
 import { 
-  convertFiatToXLM, 
   convertXLMToFiat, 
   getUserPreferredCurrency,
-  generateConfirmationId,
   type SupportedCurrency 
 } from '@/lib/currency/abstractionLayer';
-import { decryptStellarSecret } from '@/lib/security/encryption';
-import { Keypair } from 'stellar-sdk';
-import { toast } from 'sonner';
 
 export interface UserPaymentParams {
   recipientId: string; // User ID or email
@@ -33,98 +25,15 @@ export interface UserPaymentResult {
 }
 
 export class AbstractPaymentService {
-  /**
-   * Send payment using fiat amount
-   * XLM conversion happens internally
-   */
-  static async sendPayment(params: UserPaymentParams): Promise<UserPaymentResult> {
-    try {
-      const { recipientId, amount, currency, memo } = params;
-      
-      // 1. Get current user's Stellar account (hidden)
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('User not authenticated');
-      
-      const { data: senderAccount } = await supabase
-        .from('stellar_accounts')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('is_primary', { ascending: false })
-        .limit(1)
-        .single();
-      
-      if (!senderAccount) throw new Error('No account found');
-      
-      // 2. Resolve recipient's Stellar address (hidden)
-      const recipientAddress = await this.resolveRecipientAddress(recipientId);
-      if (!recipientAddress) throw new Error('Recipient not found');
-      
-      // 3. Convert fiat to XLM (hidden)
-      const userCurrency = currency || await getUserPreferredCurrency();
-      const xlmAmount = await convertFiatToXLM(amount, userCurrency);
-      
-      console.log(`[INTERNAL] Sending ${amount} ${userCurrency} (${xlmAmount} XLM) to ${recipientAddress}`);
-      
-      // 4. Check if recipient account exists, fund if needed
-      const recipientExists = await checkAddressExists(recipientAddress);
-      if (!recipientExists) {
-        console.log('[INTERNAL] Recipient account not active, funding...');
-        await fundTestAccount(recipientAddress);
-        // Wait for account to be funded
-        await new Promise(resolve => setTimeout(resolve, 2000));
-      }
-      
-      // 5. Decrypt sender's secret key (hidden)
-      const secretKey = await decryptStellarSecret(senderAccount.encrypted_secret);
-      const senderKeypair = Keypair.fromSecret(secretKey);
-      
-      // 6. Execute Stellar payment (hidden)
-      const { sendPayment: sendPaymentLegacy } = await import('@/lib/stellar/payment');
-      const stellarResult = await sendPaymentLegacy(
-        recipientAddress,
-        xlmAmount.toString(),
-        'XLM',
-        undefined, // recipientName
-        undefined, // recipientId
-        memo || ''
-      );
-      
-      if (!stellarResult.success) {
-        throw new Error(stellarResult.error || 'Payment failed');
-      }
-      
-      // 7. Get current exchange rate for record
-      const exchangeRate = amount / xlmAmount;
-      
-      // 8. Update transaction record with fiat details
-      const confirmationId = generateConfirmationId();
-      
-      await supabase
-        .from('stellar_transactions')
-        .update({
-          fiat_amount: amount,
-          fiat_currency: userCurrency,
-          exchange_rate_at_time: exchangeRate,
-          confirmation_id: confirmationId,
-        })
-        .eq('stellar_tx_hash', stellarResult.txHash);
-      
-      // 9. Return user-friendly result (no blockchain details)
-      return {
-        success: true,
-        confirmationId,
-        timestamp: new Date().toISOString(),
-      };
-    } catch (error) {
-      console.error('[Payment Error]', error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Payment failed',
-        timestamp: new Date().toISOString(),
-      };
-    }
+  /** Legacy sending is contained until owner/source binding and safe retries are implemented. */
+  static async sendPayment(_params: UserPaymentParams): Promise<UserPaymentResult> {
+    return {
+      success: false,
+      error: 'Payments are temporarily unavailable. Please try again later.',
+      timestamp: new Date().toISOString(),
+    };
   }
-  
+
   /**
    * Resolve recipient identifier to Stellar address
    * @param identifier - User ID, email, or account ID

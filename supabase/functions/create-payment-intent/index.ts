@@ -12,7 +12,7 @@ const MAX_AMOUNT = 1000000; // $1M max
 const MAX_DESCRIPTION_LENGTH = 500;
 const MAX_METADATA_SIZE = 2000;
 
-const logStep = (step: string, details?: any) => {
+const logStep = (step: string, details?: unknown) => {
   const detailsStr = details ? ` - ${JSON.stringify(details)}` : '';
   console.log(`[CREATE-PAYMENT-INTENT] ${step}${detailsStr}`);
 };
@@ -100,7 +100,7 @@ serve(async (req) => {
       : 'Payment via Alprax Flow';
 
     // Validate metadata
-    let sanitizedMetadata: Record<string, string> = {};
+    const sanitizedMetadata: Record<string, string> = {};
     if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
       const metadataStr = JSON.stringify(metadata);
       if (metadataStr.length > MAX_METADATA_SIZE) {
@@ -143,8 +143,9 @@ serve(async (req) => {
       customer: customerId,
       description: sanitizedDescription,
       metadata: {
-        user_id: user.id,
         ...sanitizedMetadata,
+        // Identity is server-owned; caller metadata must never override it.
+        user_id: user.id,
       },
       automatic_payment_methods: {
         enabled: true,

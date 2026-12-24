@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/utils/error-message';
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -38,9 +39,9 @@ export const BiometricSetup = ({ onComplete, onCancel, compact = false }: Biomet
       } else {
         toast.error(result.message || "Registration failed");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error during registration:', error);
-      toast.error(error.message || "Failed to set up biometric authentication");
+      toast.error(getErrorMessage(error, "Failed to set up biometric authentication"));
     } finally {
       setRegistering(false);
     }
@@ -58,9 +59,9 @@ export const BiometricSetup = ({ onComplete, onCancel, compact = false }: Biomet
       } else {
         toast.error(result.message || "Failed to remove biometric authentication");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error during deregistration:', error);
-      toast.error(error.message || "Failed to remove biometric authentication");
+      toast.error(getErrorMessage(error, "Failed to remove biometric authentication"));
     } finally {
       setRegistering(false);
     }

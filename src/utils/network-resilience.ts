@@ -1,6 +1,7 @@
 /**
  * Network resilience utilities for production
  */
+import type { CapabilityNavigator, NetworkInformation } from '@/types/browser-capabilities';
 
 export class NetworkResilience {
   private static retryDelays = [1000, 2000, 4000, 8000]; // Exponential backoff
@@ -48,8 +49,8 @@ export class NetworkResilience {
     throw lastError!;
   }
 
-  static isNetworkError(error: any): boolean {
-    if (!error) return false;
+  static isNetworkError(error: unknown): boolean {
+    if (!error || typeof error !== 'object' || !('message' in error) || typeof error.message !== 'string') return false;
 
     const networkErrorMessages = [
       'fetch',
@@ -59,7 +60,7 @@ export class NetworkResilience {
       'offline'
     ];
 
-    const errorMessage = error.message?.toLowerCase() || '';
+    const errorMessage = error.message.toLowerCase();
     return networkErrorMessages.some(msg => errorMessage.includes(msg));
   }
 
@@ -69,11 +70,9 @@ export class NetworkResilience {
     window.dispatchEvent(event);
   }
 
-  static getConnectionInfo(): any {
-    if ('connection' in navigator) {
-      return (navigator as any).connection;
-    }
-    return null;
+  static getConnectionInfo(): NetworkInformation | null {
+    const browser: CapabilityNavigator = navigator;
+    return browser.connection ?? null;
   }
 
   static isSlowConnection(): boolean {

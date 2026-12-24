@@ -32,7 +32,7 @@ export function useBrowserSupport() {
   }, []);
 
   // Helper function to conditionally apply fixes for specific browsers
-  const applyBrowserFix = <T extends unknown>(
+  const applyBrowserFix = <T,>(
     fixes: Partial<Record<string, T>>,
     defaultValue: T
   ): T => {

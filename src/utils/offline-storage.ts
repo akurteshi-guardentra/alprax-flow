@@ -1,5 +1,7 @@
+import { isRecord, isStoredEnvelope, isTimestamp } from './storage-shapes';
+
 interface CacheEntry {
-  data: any
+  data: unknown
   timestamp: number
   expiry?: number
 }
@@ -7,9 +9,22 @@ interface CacheEntry {
 interface QueueItem {
   id: string
   action: string
-  data: any
+  data: unknown
   timestamp: number
   retries: number
+}
+
+function isQueue(value: unknown): value is QueueItem[] {
+  if (!Array.isArray(value)) return false;
+  const ids = new Set<string>();
+  return value.every(item => {
+    if (!isRecord(item) || typeof item.id !== 'string' || !item.id.trim() ||
+        typeof item.action !== 'string' || !item.action.trim() ||
+        !Object.prototype.hasOwnProperty.call(item, 'data') || !isTimestamp(item.timestamp) ||
+        typeof item.retries !== 'number' || !Number.isSafeInteger(item.retries) || item.retries < 0 || ids.has(item.id)) return false;
+    ids.add(item.id);
+    return true;
+  });
 }
 
 class OfflineStorage {
@@ -19,7 +34,7 @@ class OfflineStorage {
   private readonly DEFAULT_TTL = 24 * 60 * 60 * 1000 // 24 hours
 
   // Cache management
-  async setCache(key: string, data: any, ttl: number = this.DEFAULT_TTL): Promise<void> {
+  async setCache(key: string, data: unknown, ttl: number = this.DEFAULT_TTL): Promise<void> {
     try {
       const entry: CacheEntry = {
         data,
@@ -27,21 +42,24 @@ class OfflineStorage {
         expiry: Date.now() + ttl
       }
       
-      localStorage.setItem(this.CACHE_PREFIX + key, JSON.stringify(entry))
+      const serialized = JSON.stringify(entry)
+      if (!isStoredEnvelope(JSON.parse(serialized))) throw new Error('Invalid cache envelope')
+      localStorage.setItem(this.CACHE_PREFIX + key, serialized)
     } catch (error) {
       console.warn('Failed to set cache:', error)
     }
   }
 
-  async getCache(key: string): Promise<any | null> {
+  async getCache(key: string): Promise<unknown | null> {
     try {
       const item = localStorage.getItem(this.CACHE_PREFIX + key)
       if (!item) return null
 
-      const entry: CacheEntry = JSON.parse(item)
+      const entry: unknown = JSON.parse(item)
+      if (!isStoredEnvelope(entry)) return null
       
       // Check if expired
-      if (entry.expiry && Date.now() > entry.expiry) {
+      if (entry.expiry !== undefined && Date.now() >= entry.expiry) {
         this.removeCache(key)
         return null
       }
@@ -69,10 +87,10 @@ class OfflineStorage {
       for (const key of keys) {
         if (key.startsWith(this.CACHE_PREFIX)) {
           const item = localStorage.getItem(key)
-          if (item) {
+          if (item !== null) {
             try {
-              const entry: CacheEntry = JSON.parse(item)
-              if (entry.expiry && now > entry.expiry) {
+              const entry: unknown = JSON.parse(item)
+              if (!isStoredEnvelope(entry) || (entry.expiry !== undefined && now >= entry.expiry)) {
                 localStorage.removeItem(key)
               }
             } catch {
@@ -88,9 +106,9 @@ class OfflineStorage {
   }
 
   // Offline queue management
-  async addToQueue(action: string, data: any): Promise<string> {
+  async addToQueue(action: string, data: unknown): Promise<string> {
     try {
-      const queue = await this.getQueue()
+      const queue = this.readQueue()
       const item: QueueItem = {
         id: `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         action,
@@ -100,7 +118,10 @@ class OfflineStorage {
       }
 
       queue.push(item)
-      localStorage.setItem(this.QUEUE_KEY, JSON.stringify(queue))
+      if (!isQueue(queue)) throw new Error('Invalid offline queue entry')
+      const serialized = JSON.stringify(queue)
+      if (!isQueue(JSON.parse(serialized))) throw new Error('Offline queue data is not JSON serializable')
+      localStorage.setItem(this.QUEUE_KEY, serialized)
       
       return item.id
     } catch (error) {
@@ -111,17 +132,24 @@ class OfflineStorage {
 
   async getQueue(): Promise<QueueItem[]> {
     try {
-      const item = localStorage.getItem(this.QUEUE_KEY)
-      return item ? JSON.parse(item) : []
+      return this.readQueue()
     } catch (error) {
       console.warn('Failed to get queue:', error)
       return []
     }
   }
 
+  private readQueue(): QueueItem[] {
+    const raw = localStorage.getItem(this.QUEUE_KEY)
+    if (raw === null) return []
+    const value: unknown = JSON.parse(raw)
+    if (!isQueue(value)) throw new Error('Invalid stored offline queue')
+    return value
+  }
+
   async removeFromQueue(id: string): Promise<void> {
     try {
-      const queue = await this.getQueue()
+      const queue = this.readQueue()
       const filtered = queue.filter(item => item.id !== id)
       localStorage.setItem(this.QUEUE_KEY, JSON.stringify(filtered))
     } catch (error) {
@@ -131,7 +159,7 @@ class OfflineStorage {
 
   async incrementRetries(id: string): Promise<boolean> {
     try {
-      const queue = await this.getQueue()
+      const queue = this.readQueue()
       const item = queue.find(item => item.id === id)
       
       if (!item) return false
@@ -181,10 +209,11 @@ class OfflineStorage {
     // Fallback estimation
     let used = 0
     try {
-      for (const key in localStorage) {
-        if (localStorage.hasOwnProperty(key)) {
-          used += localStorage[key].length
-        }
+      for (let index = 0; index < localStorage.length; index++) {
+        const key = localStorage.key(index)
+        if (key === null) continue
+        const value = localStorage.getItem(key)
+        if (value !== null) used += value.length
       }
     } catch (error) {
       console.warn('Failed to estimate storage:', error)
@@ -211,8 +240,8 @@ class OfflineStorage {
           .filter(key => key.startsWith(this.CACHE_PREFIX))
           .map(key => {
             try {
-              const entry: CacheEntry = JSON.parse(localStorage.getItem(key) || '{}')
-              return { key, timestamp: entry.timestamp || 0 }
+              const entry: unknown = JSON.parse(localStorage.getItem(key) || '{}')
+              return { key, timestamp: isStoredEnvelope(entry) ? entry.timestamp : 0 }
             } catch {
               return { key, timestamp: 0 }
             }

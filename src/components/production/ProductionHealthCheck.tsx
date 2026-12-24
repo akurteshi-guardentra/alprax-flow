@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { CheckCircle, XCircle, AlertTriangle, Server, Database, Wifi, Shield, Zap } from 'lucide-react'
+import { CheckCircle, XCircle, AlertTriangle, Server, Database, Wifi, Shield, Zap, type LucideIcon } from 'lucide-react'
 import { ModernCard, ModernCardContent, ModernCardHeader, ModernCardTitle } from '@/components/ui/modern-card'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
@@ -9,7 +9,7 @@ interface HealthCheckItem {
   name: string
   status: 'healthy' | 'warning' | 'error' | 'checking'
   message: string
-  icon: React.ComponentType<any>
+  icon: LucideIcon
   lastChecked?: Date
   responseTime?: number
 }
@@ -61,7 +61,7 @@ export function ProductionHealthCheck() {
         let result: HealthCheckItem
 
         switch (check.name) {
-          case 'API Connectivity':
+          case 'API Connectivity': {
             // Simulate API health check
             const apiHealthy = Math.random() > 0.1
             result = {
@@ -72,8 +72,9 @@ export function ProductionHealthCheck() {
               responseTime
             }
             break
+          }
 
-          case 'Database Connection':
+          case 'Database Connection': {
             // Simulate database check
             const dbHealthy = Math.random() > 0.05
             result = {
@@ -84,8 +85,9 @@ export function ProductionHealthCheck() {
               responseTime
             }
             break
+          }
 
-          case 'Network Performance':
+          case 'Network Performance': {
             // Simulate network check
             const networkGood = responseTime < 200
             result = {
@@ -96,8 +98,9 @@ export function ProductionHealthCheck() {
               responseTime
             }
             break
+          }
 
-          case 'Security Status':
+          case 'Security Status': {
             // Simulate security check
             const securityGood = Math.random() > 0.02
             result = {
@@ -108,8 +111,9 @@ export function ProductionHealthCheck() {
               responseTime
             }
             break
+          }
 
-          case 'Performance Metrics':
+          case 'Performance Metrics': {
             // Simulate performance check
             const performanceGood = Math.random() > 0.15
             result = {
@@ -120,6 +124,7 @@ export function ProductionHealthCheck() {
               responseTime
             }
             break
+          }
 
           default:
             result = {
@@ -146,7 +151,7 @@ export function ProductionHealthCheck() {
     setLastUpdate(new Date())
   }
 
-  const getStatusIcon = (status: HealthCheckItem['status'], IconComponent: React.ComponentType<any>) => {
+  const getStatusIcon = (status: HealthCheckItem['status'], IconComponent: LucideIcon) => {
     const iconProps = { className: "w-5 h-5" }
     
     switch (status) {

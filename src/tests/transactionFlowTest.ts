@@ -2,6 +2,7 @@
 // Transaction Flow Test Script
 // This script provides a step-by-step process to test the transaction flow
 
+import type { Keypair } from '@stellar/stellar-sdk';
 import { getEnhancedTransactionHistory } from '../services/stellar/history';
 import { server } from '../lib/stellar/config';
 import { createTestAccount, fundTestAccountDirect } from './stellarTestUtils';
@@ -18,9 +19,9 @@ async function fetchAccountBalance(publicKey: string): Promise<string> {
   }
 }
 
-async function sendPaymentDirect(senderKeypair: any, recipientPublicKey: string, amount: string) {
+async function sendPaymentDirect(senderKeypair: Keypair, recipientPublicKey: string, amount: string) {
   try {
-    const { TransactionBuilder, Operation, Asset, Memo } = await import('stellar-sdk');
+    const { TransactionBuilder, Operation, Asset, Memo } = await import('@stellar/stellar-sdk');
     const { networkPassphrase } = await import('../lib/stellar/config');
     
     // Get account details from network
@@ -120,7 +121,7 @@ async function testTransactionFlow() {
     const amount = '50'; // Send 50 XLM
     
     // Use the imported Keypair to create a keypair from the secret
-    const { Keypair } = await import('stellar-sdk');
+    const { Keypair } = await import('@stellar/stellar-sdk');
     const senderKeypair = Keypair.fromSecret(senderSecret);
     
     const paymentResult = await sendPaymentDirect(

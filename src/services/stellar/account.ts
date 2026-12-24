@@ -1,5 +1,5 @@
 
-import { Keypair } from 'stellar-sdk';
+import { Keypair } from '@stellar/stellar-sdk';
 import { toast } from "sonner";
 import { hapticFeedback } from "@/lib/haptics";
 import { server } from './config';
@@ -47,9 +47,9 @@ export async function getAccountDetails(publicKey: string): Promise<AccountDetai
     const accountDetails: AccountDetails = {
       id: account.accountId(),
       sequence: account.sequenceNumber(),
-      balances: account.balances.map((balance: any) => ({
+      balances: account.balances.map(balance => ({
         asset_type: balance.asset_type,
-        asset_code: balance.asset_code,
+        asset_code: 'asset_code' in balance ? balance.asset_code : undefined,
         balance: balance.balance
       }))
     };

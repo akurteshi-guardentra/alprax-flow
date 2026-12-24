@@ -1,3 +1,4 @@
+import type { CapabilityNavigator } from '@/types/browser-capabilities';
 import { useState, useCallback, useRef, useEffect } from 'react';
 
 interface UseLazyLoadingOptions {
@@ -41,20 +42,15 @@ export function useLazyLoading<T>(
   // Detect data saver and device capabilities
   useEffect(() => {
     try {
-      // Check for data saver mode
-      // @ts-ignore - Navigator connection API
-      if ('connection' in navigator && navigator.connection) {
-        // @ts-ignore
-        const { saveData, effectiveType, deviceMemory } = navigator.connection;
-        setIsDataSaver(!!saveData);
-        
-        // Check for low-end device
-        const isSlowConnection = effectiveType === 'slow-2g' || effectiveType === '2g' || effectiveType === '3g';
-        const isLowMemory = deviceMemory && deviceMemory < 4;  // Less than 4GB RAM
-        const isLowCPU = navigator.hardwareConcurrency && navigator.hardwareConcurrency < 4;  // Less than quad core
-        
-        setIsLowEndDevice(isSlowConnection || isLowMemory || isLowCPU);
-      }
+      const capabilities = navigator as CapabilityNavigator;
+      const connection = capabilities.connection;
+      setIsDataSaver(connection?.saveData === true);
+      const isSlowConnection = ['slow-2g', '2g', '3g'].includes(connection?.effectiveType ?? '');
+      const memory = capabilities.deviceMemory;
+      const cores = capabilities.hardwareConcurrency;
+      const isLowMemory = typeof memory === 'number' && memory > 0 && memory < 4;
+      const isLowCPU = typeof cores === 'number' && cores > 0 && cores < 4;
+      setIsLowEndDevice(isSlowConnection || isLowMemory || isLowCPU);
     } catch (e) {
       console.error('Error detecting device capabilities:', e);
     }

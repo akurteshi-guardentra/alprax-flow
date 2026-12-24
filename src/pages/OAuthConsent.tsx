@@ -1,84 +1,73 @@
-import { useEffect, useState } from "react";
+import { appLocalPath, hostedAppPath } from '@/lib/app-base';
+import { useEffect, useRef, useState } from "react";
+import type { OAuthAuthorizationDetails } from '@supabase/supabase-js';
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { UnifiedLayout } from "@/components/layout/UnifiedLayout";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 
-// Supabase's `auth.oauth` namespace is beta and may not be typed yet.
-type OAuthNs = {
-  getAuthorizationDetails: (id: string) => Promise<{ data: any; error: any }>;
-  approveAuthorization: (id: string) => Promise<{ data: any; error: any }>;
-  denyAuthorization: (id: string) => Promise<{ data: any; error: any }>;
-};
-const oauthNs = () =>
-  (supabase.auth as unknown as { oauth: OAuthNs }).oauth;
-
 export default function OAuthConsent() {
   const [params] = useSearchParams();
   const authorizationId = params.get("authorization_id") ?? "";
-  const [details, setDetails] = useState<any>(null);
+  const [details, setDetails] = useState<OAuthAuthorizationDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const requestVersion = useRef(0);
 
   useEffect(() => {
-    let active = true;
+    const version = ++requestVersion.current;
+    const active = () => requestVersion.current === version;
+    setDetails(null);
+    setError(null);
+    setBusy(false);
     (async () => {
-      if (!authorizationId) {
-        setError("Missing authorization_id");
-        return;
-      }
-      const { data: sess } = await supabase.auth.getSession();
-      if (!sess.session) {
-        const next = window.location.pathname + window.location.search;
-        window.location.href = "/login?next=" + encodeURIComponent(next);
-        return;
-      }
       try {
-        const { data, error } = await oauthNs().getAuthorizationDetails(
-          authorizationId,
-        );
-        if (!active) return;
-        if (error) {
-          setError(error.message);
+        if (!authorizationId) {
+          setError("Missing authorization_id");
           return;
         }
-        const immediate = data?.redirect_url ?? data?.redirect_to;
-        if (immediate && !data?.client) {
-          window.location.href = immediate;
+        const { data: sess, error: sessionError } = await supabase.auth.getSession();
+        if (!active()) return;
+        if (sessionError) throw sessionError;
+        if (!sess.session) {
+          const next = appLocalPath(window.location.pathname + window.location.search);
+          window.location.href = hostedAppPath("/login?next=" + encodeURIComponent(next));
+          return;
+        }
+        const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
+        if (!active()) return;
+        if (error) throw error;
+        if (!data) throw new Error("No authorization details returned");
+        if ('redirect_url' in data) {
+          window.location.href = data.redirect_url;
           return;
         }
         setDetails(data);
-      } catch (e: any) {
-        setError(e?.message ?? "Failed to load authorization request");
+      } catch (error: unknown) {
+        if (active()) setError(error instanceof Error ? error.message : "Failed to load authorization request");
       }
     })();
-    return () => {
-      active = false;
-    };
+    return () => { requestVersion.current = version + 1; };
   }, [authorizationId]);
 
   async function decide(approve: boolean) {
+    if (busy || !details || details.authorization_id !== authorizationId) return;
+    const version = requestVersion.current;
     setBusy(true);
     try {
+      const options = { skipBrowserRedirect: true };
       const { data, error } = approve
-        ? await oauthNs().approveAuthorization(authorizationId)
-        : await oauthNs().denyAuthorization(authorizationId);
-      if (error) {
-        setBusy(false);
-        setError(error.message);
-        return;
-      }
-      const target = data?.redirect_url ?? data?.redirect_to;
-      if (!target) {
-        setBusy(false);
-        setError("No redirect returned by the authorization server.");
-        return;
-      }
-      window.location.href = target;
-    } catch (e: any) {
-      setBusy(false);
-      setError(e?.message ?? "Failed to submit decision");
+        ? await supabase.auth.oauth.approveAuthorization(authorizationId, options)
+        : await supabase.auth.oauth.denyAuthorization(authorizationId, options);
+      if (version !== requestVersion.current) return;
+      if (error) throw error;
+      if (!data?.redirect_url) throw new Error("No redirect returned by the authorization server.");
+      window.location.href = data.redirect_url;
+    } catch (error: unknown) {
+      if (version === requestVersion.current) setError(error instanceof Error ? error.message : "Failed to submit decision");
+    } finally {
+      if (version === requestVersion.current) setBusy(false);
     }
   }
 

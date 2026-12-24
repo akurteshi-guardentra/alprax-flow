@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.48.1";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.48.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -136,7 +136,29 @@ function getSupabaseClient(authHeader: string) {
   );
 }
 
-async function getUserId(supabase: any): Promise<string | null> {
+/** Model-supplied tool arguments. Untrusted: any field can be missing. */
+interface ToolArgs {
+  recipient_email?: string;
+  amount?: number;
+  currency?: string;
+  memo?: string;
+  rule_name?: string;
+  rule_type?: string;
+  frequency?: string;
+  condition?: string;
+  split_percentage?: number;
+}
+
+interface RuleRow {
+  rule_name: string;
+  rule_type: string;
+  action_config: { recipient_email?: string; amount?: number; currency?: string } | null;
+  trigger_config: { frequency?: string } | null;
+  next_trigger_at: string | null;
+  execution_count: number | null;
+}
+
+async function getUserId(supabase: SupabaseClient): Promise<string | null> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -166,8 +188,8 @@ function calculateNextTrigger(frequency: string): string {
 
 async function executeTool(
   toolName: string,
-  args: any,
-  supabase: any,
+  args: ToolArgs,
+  supabase: SupabaseClient,
   userId: string
 ): Promise<string> {
   switch (toolName) {
@@ -196,8 +218,8 @@ async function executeTool(
     }
 
     case "create_rule": {
-      const triggerConfig: any = {};
-      const actionConfig: any = {
+      const triggerConfig: { frequency?: string; condition?: string; split_percentage?: number } = {};
+      const actionConfig = {
         recipient_email: args.recipient_email,
         amount: args.amount,
         currency: args.currency,
@@ -214,7 +236,7 @@ async function executeTool(
 
       const nextTrigger =
         args.rule_type === "scheduled"
-          ? calculateNextTrigger(triggerConfig.frequency)
+          ? calculateNextTrigger(triggerConfig.frequency ?? "weekly")
           : null;
 
       const { data, error } = await supabase
@@ -248,7 +270,7 @@ async function executeTool(
         .order("created_at", { ascending: false });
 
       if (error) return JSON.stringify({ success: false, error: error.message });
-      const rules = (data || []).map((r: any) => ({
+      const rules = ((data || []) as RuleRow[]).map((r) => ({
         name: r.rule_name,
         type: r.rule_type,
         recipient: r.action_config?.recipient_email,
@@ -267,7 +289,7 @@ async function executeTool(
         .select("amount, currency")
         .eq("user_id", userId);
 
-      const balances = (data || []).map((b: any) => ({
+      const balances = (data || []).map((b) => ({
         amount: b.amount,
         currency: b.currency,
       }));
@@ -388,7 +410,7 @@ When a tool returns results, present them in a clear, formatted way using markdo
 
     // If the model wants to call tools
     if (choice?.message?.tool_calls && choice.message.tool_calls.length > 0) {
-      const toolResults: any[] = [];
+      const toolResults: { role: "tool"; tool_call_id: string; content: string }[] = [];
 
       for (const toolCall of choice.message.tool_calls) {
         const toolName = toolCall.function.name;

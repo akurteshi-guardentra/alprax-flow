@@ -2,7 +2,7 @@
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Shield, Zap, Globe, ArrowRight, Star, Users, TrendingUp, Sparkles, Lock, Clock } from "lucide-react";
+import { Shield, Globe, ArrowRight, QrCode, TrendingUp, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { AlpraxBrandHeader } from "@/components/brand/AlpraxLogo";
 
@@ -12,39 +12,25 @@ const Welcome = () => {
   const features = [
     {
       icon: Shield,
-      title: "Military-Grade Security",
-      description: "Advanced encryption, multi-signature protocols, and real-time fraud detection",
+      title: "Encrypted Wallet Keys",
+      description: "Your wallet's secret key is encrypted before it is stored",
       gradient: "from-green-500/20 to-emerald-500/20",
       border: "border-green-500/30"
     },
     {
-      icon: Zap,
-      title: "Lightning Fast Transfers",
-      description: "Instant cross-border payments with advanced security",
+      icon: Globe,
+      title: "Built on Stellar",
+      description: "Alprax runs on the Stellar network, which is made for cross-border payments",
       gradient: "from-blue-500/20 to-cyan-500/20",
       border: "border-blue-500/30"
     },
     {
-      icon: Globe,
-      title: "Global Reach",
-      description: "Send money to 180+ countries with competitive exchange rates",
+      icon: QrCode,
+      title: "Receive by QR Code",
+      description: "Share your address or a QR code to receive testnet funds",
       gradient: "from-purple-500/20 to-pink-500/20",
       border: "border-purple-500/30"
     }
-  ];
-
-  const stats = [
-    { value: "50M+", label: "Transactions", icon: TrendingUp },
-    { value: "180+", label: "Countries", icon: Globe },
-    { value: "99.99%", label: "Uptime", icon: Clock },
-    { value: "4.9★", label: "Rating", icon: Star }
-  ];
-
-  const techStack = [
-    { name: "Global Network", description: "Secure Infrastructure" },
-    { name: "AI Security", description: "Fraud Detection" },
-    { name: "256-bit", description: "Encryption" },
-    { name: "ISO 27001", description: "Certified" }
   ];
 
   return (
@@ -79,7 +65,7 @@ const Welcome = () => {
               onClick={() => navigate('/signup')}
               className="premium-button animate-modern-glow text-center flex items-center justify-center"
             >
-              Get Started Free
+              Get Started
               <Sparkles className="ml-2 h-4 w-4" />
             </Button>
           </div>
@@ -94,37 +80,21 @@ const Welcome = () => {
         >
           <div className="inline-flex items-center px-4 py-2 rounded-full glass-card mb-6 mx-auto">
             <Sparkles className="h-4 w-4 text-blue-400 mr-2" />
-            <span className="text-white/90 text-sm font-medium">The Future of Finance is Here</span>
+            <span className="text-white/90 text-sm font-medium">Testnet preview: no real money</span>
           </div>
           
           <h1 className="text-4xl md:text-7xl font-bold text-gradient-modern mb-8 leading-tight text-center">
             Send Money
             <br />
             <span className="bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">
-              Anywhere, Instantly
+              Across Borders
             </span>
           </h1>
           
           <p className="text-xl md:text-2xl text-white/80 mb-12 max-w-3xl mx-auto leading-relaxed text-center">
-            Experience the next generation of global payments with advanced technology. 
-            Lower fees, faster transfers, and complete transparency.
+            Alprax is building simple international payments on Stellar.
+            Create an account and try the preview with test funds.
           </p>
-          
-          {/* Technology Stack */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-12 max-w-2xl mx-auto">
-            {techStack.map((tech, index) => (
-              <motion.div
-                key={tech.name}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 + index * 0.1 }}
-                className="glass-card p-3 text-center"
-              >
-                <div className="text-white font-semibold text-sm text-center">{tech.name}</div>
-                <div className="text-white/70 text-xs text-center">{tech.description}</div>
-              </motion.div>
-            ))}
-          </div>
           
           <div className="flex flex-col sm:flex-row gap-6 justify-center items-center">
             <Button
@@ -132,41 +102,10 @@ const Welcome = () => {
               onClick={() => navigate('/signup')}
               className="premium-button text-lg px-12 py-6 animate-modern-glow flex items-center justify-center"
             >
-              Start Sending Money
+              Try the Preview
               <ArrowRight className="ml-2 h-6 w-6" />
             </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              onClick={() => navigate('/dashboard')}
-              className="glass-card-hover text-white border-white/20 px-12 py-6 text-lg flex items-center justify-center"
-            >
-              <Lock className="mr-2 h-5 w-5" />
-              View Live Demo
-            </Button>
           </div>
-        </motion.div>
-
-        {/* Stats Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.6 }}
-          className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-24"
-        >
-          {stats.map((stat, index) => (
-            <Card key={index} className="glass-card modern-shadow text-center metrics-card hover:scale-105 transition-all duration-300">
-              <CardContent className="p-6 text-center">
-                <stat.icon className="h-8 w-8 text-blue-400 mx-auto mb-3" />
-                <div className="text-3xl md:text-4xl font-bold text-white mb-2 text-center">
-                  {stat.value}
-                </div>
-                <div className="text-white/70 text-sm font-medium text-center">
-                  {stat.label}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
         </motion.div>
 
         {/* Features Section */}
@@ -181,7 +120,7 @@ const Welcome = () => {
               Why Choose Alprax Flow?
             </h2>
             <p className="text-xl text-white/80 max-w-2xl mx-auto text-center">
-              Built with cutting-edge technology to provide the most secure, fast, and affordable way to send money globally.
+              A simple way to hold and receive funds on Stellar, with sending on the way.
             </p>
           </div>
           
@@ -213,37 +152,6 @@ const Welcome = () => {
           </div>
         </motion.div>
 
-        {/* Testimonial Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.2 }}
-          className="text-center mb-24"
-        >
-          <Card className="glass-card modern-shadow-lg max-w-4xl mx-auto security-card">
-            <CardContent className="p-12 text-center">
-              <div className="flex justify-center mb-6">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="h-8 w-8 text-yellow-400 fill-current" />
-                ))}
-              </div>
-              <blockquote className="text-2xl md:text-3xl text-white/95 mb-8 font-medium leading-relaxed text-center">
-                "Alprax Flow transformed how I send money to my family. 
-                What used to take 3-5 days now happens in seconds, with fees 90% lower than traditional banks."
-              </blockquote>
-              <div className="flex items-center justify-center gap-6">
-                <div className="w-16 h-16 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
-                  <Users className="h-8 w-8 text-white" />
-                </div>
-                <div className="text-center">
-                  <div className="text-xl font-bold text-white text-center">Sarah Chen</div>
-                  <div className="text-white/70 text-center">Small Business Owner, Singapore</div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-
         {/* Final CTA Section */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -255,22 +163,21 @@ const Welcome = () => {
             <CardContent className="p-16 text-center">
               <TrendingUp className="h-20 w-20 mx-auto mb-8 text-blue-400" />
               <h2 className="text-4xl md:text-5xl font-bold text-white mb-6 text-center">
-                Ready to Transform Your Finances?
+                Try Alprax on Testnet
               </h2>
               <p className="text-xl text-white/80 mb-12 max-w-3xl mx-auto leading-relaxed text-center">
-                Join millions of users who trust Alprax Flow for their global money transfers. 
-                Sign up today and get your first transfer with zero fees.
+                Create an account to set up a test wallet and see how Alprax works.
               </p>
               <Button
                 size="lg"
                 onClick={() => navigate('/signup')}
-                className="premium-button text-xl px-16 py-8 animate-modern-glow flex items-center justify-center mx-auto"
+                className="premium-button text-lg sm:text-xl px-6 sm:px-16 py-8 animate-modern-glow flex items-center justify-center mx-auto"
               >
                 Create Free Account
                 <ArrowRight className="ml-3 h-6 w-6" />
               </Button>
               <p className="text-white/60 text-sm mt-6 text-center">
-                No hidden fees • Free to start • Instant verification
+                Test funds have no monetary value
               </p>
             </CardContent>
           </Card>

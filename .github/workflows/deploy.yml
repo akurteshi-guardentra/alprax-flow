@@ -9,15 +9,6 @@ on:
     branches:
       - main
   workflow_dispatch:
-    inputs:
-      environment:
-        description: 'Environment to deploy to'
-        required: true
-        default: 'github-pages'
-        type: choice
-        options:
-          - github-pages
-          - staging
 
 permissions:
   contents: write
@@ -37,19 +28,62 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version-file: .nvmrc
           cache: 'npm'
-      
+
       - name: Install dependencies
         run: npm ci
-      
+
       - name: Lint
-        run: npm run lint || echo "Linting warnings found, but continuing"
-        continue-on-error: true
+        run: npm run lint
+
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: npm run typecheck
+
+      - name: Offline regression tests
+        if: ${{ !cancelled() }}
+        run: npm run test:smoke
+
+      - name: Isolated service worker tests
+        if: ${{ !cancelled() }}
+        run: npm run test:pwa-worker
+
+      - name: Backend preflight scanner tests
+        if: ${{ !cancelled() }}
+        run: npm run test:preflight
+
+      - name: Isolated payment SQL contract tests
+        if: ${{ !cancelled() }}
+        run: npm run test:payment-contract
+
+      - name: Payment recovery adapter integration
+        if: ${{ !cancelled() }}
+        run: npm run test:payment-recovery
+
+      - name: Isolated account privilege tests
+        if: ${{ !cancelled() }}
+        run: npm run test:account-privileges
+
+      - name: PostgreSQL multi-session contract tests
+        if: ${{ !cancelled() }}
+        run: npm run test:payment-postgres
+
+      - name: PostgreSQL account privilege tests
+        if: ${{ !cancelled() }}
+        run: npm run test:account-privileges-postgres
+
+      - name: Verify synthetic assurance policies
+        if: ${{ !cancelled() }}
+        run: npm run test:assurance-policy
+
+      - name: Verify assurance policies on isolated PostgreSQL
+        if: ${{ !cancelled() }}
+        run: npm run test:assurance-postgres
 
   build:
     name: 🏗️ Build
@@ -60,25 +94,28 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version-file: .nvmrc
           cache: 'npm'
-      
+
       - name: Install dependencies
         run: npm ci
-      
+
       - name: Build
-        run: npm run build
-      
+        run: npm run build:github-pages
+
+      - name: Verify Pages artifact
+        run: npm run test:pages-artifact
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
           retention-days: 1
-      
+
       - name: Archive build artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -90,7 +127,7 @@ jobs:
 
   deploy:
     name: 🚀 Deploy
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -100,9 +137,11 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-      
+
       - name: Send deployment notification
         if: success()
+        env:
+          DEPLOYED_PAGE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           echo "🚀 Successfully deployed to GitHub Pages"
-          echo "🔗 Site available at: https://atdheekurteshi.github.io/alprax-flow/"
+          echo "🔗 Site available at: $DEPLOYED_PAGE_URL"

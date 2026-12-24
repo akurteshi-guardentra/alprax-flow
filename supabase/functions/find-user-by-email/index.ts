@@ -46,13 +46,13 @@ Deno.serve(async (req) => {
     const admin = createClient(supabaseUrl, serviceKey);
     // Cannot call find_user_by_email as service role (checks auth.uid()), so query directly
     const { data: authUser, error: e1 } = await admin
-      .schema('auth' as any)
-      .from('users' as any)
+      .schema('auth')
+      .from('users')
       .select('id, email')
       .eq('email', email)
-      .maybeSingle();
+      .maybeSingle<{ id: string; email: string }>();
 
-    if (e1 || !authUser || (authUser as any).id === userData.user.id) {
+    if (e1 || !authUser || authUser.id === userData.user.id) {
       return new Response(JSON.stringify({ data: [] }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -61,15 +61,15 @@ Deno.serve(async (req) => {
     const { data: stellar } = await admin
       .from('stellar_accounts')
       .select('id')
-      .eq('user_id', (authUser as any).id)
+      .eq('user_id', authUser.id)
       .maybeSingle();
 
     return new Response(
       JSON.stringify({
         data: [
           {
-            user_id: (authUser as any).id,
-            email: (authUser as any).email,
+            user_id: authUser.id,
+            email: authUser.email,
             has_stellar_account: !!stellar,
           },
         ],

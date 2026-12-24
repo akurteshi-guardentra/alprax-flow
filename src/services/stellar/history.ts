@@ -1,5 +1,8 @@
 
 import { supabase } from '@/integrations/supabase/client';
+import type { Database } from '@/integrations/supabase/types';
+
+type StellarTransactionTable = Database['public']['Tables']['stellar_transactions'];
 
 export const getStellarTransactions = async (userId: string) => {
   try {
@@ -21,7 +24,7 @@ export const getStellarTransactions = async (userId: string) => {
   }
 };
 
-export const transformStellarTransactionToTransaction = (stellarTx: any): any => {
+export const transformStellarTransactionToTransaction = (stellarTx: StellarTransactionTable['Row']) => {
   return {
     id: stellarTx.id,
     amount: stellarTx.amount,
@@ -53,23 +56,22 @@ export const getTransactionHistory = async (userId: string) => {
   }
 };
 
-// Add the missing enhanced transaction history function
-export const getEnhancedTransactionHistory = async (publicKey: string) => {
+/** Owner-wide history: legacy rows have no account/public-key attribution column. */
+export const getEnhancedTransactionHistory = async (publicKey: string, expectedOwnerId?: string) => {
   try {
-    const { data: transactions, error } = await supabase
-      .from('stellar_transactions')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      console.error('Error fetching enhanced transaction history:', error);
-      return [];
-    }
-
-    return transactions || [];
-  } catch (error) {
-    console.error('Error getting enhanced transaction history:', error);
-    return [];
+    if (typeof publicKey !== 'string' || !publicKey.trim()) throw new Error('Account unavailable');
+    const { data: auth, error: authError } = await supabase.auth.getUser();
+    const ownerId = auth.user?.id;
+    if (authError || !ownerId || (expectedOwnerId !== undefined && expectedOwnerId !== ownerId)) throw new Error('Account unavailable');
+    const { data: account, error: accountError } = await supabase.from('stellar_accounts')
+      .select('user_id, public_key').eq('user_id', ownerId).eq('public_key', publicKey).maybeSingle();
+    if (accountError || !account || account.user_id !== ownerId || account.public_key !== publicKey) throw new Error('Account unavailable');
+    const { data: transactions, error } = await supabase.from('stellar_transactions').select('*')
+      .eq('user_id', ownerId).order('created_at', { ascending: false });
+    if (error || !Array.isArray(transactions) || transactions.some(row => row.user_id !== ownerId)) throw new Error('History unavailable');
+    return transactions;
+  } catch {
+    throw new Error('Unable to load transaction history');
   }
 };
 
@@ -99,7 +101,7 @@ export const getTransactionDetails = async (transactionId: string) => {
 };
 
 // Add missing functions
-export const trackTransaction = async (transactionData: any) => {
+export const trackTransaction = async (transactionData: StellarTransactionTable['Insert']) => {
   try {
     const { data, error } = await supabase
       .from('stellar_transactions')
@@ -115,7 +117,7 @@ export const trackTransaction = async (transactionData: any) => {
   }
 };
 
-export const updateTransactionTimeline = async (transactionId: string, timelineData: any) => {
+export const updateTransactionTimeline = async (transactionId: string, timelineData: Pick<StellarTransactionTable['Update'], 'status' | 'completed_at'>) => {
   try {
     // Since timeline is not a column in the stellar_transactions table,
     // we'll update the status and any other relevant fields instead

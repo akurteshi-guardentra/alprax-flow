@@ -4,10 +4,10 @@
  */
 
 import { supabase } from '@/integrations/supabase/client';
-import { createStellarAccountForUser } from '@/lib/stellar/enhanced-account';
+import { captureCreationOwner, createStellarAccountForUser } from '@/lib/stellar/enhanced-account';
 import { 
   convertXLMToFiat, 
-  getUserPreferredCurrency,
+
   generateAccountId,
   type SupportedCurrency 
 } from '@/lib/currency/abstractionLayer';
@@ -20,102 +20,90 @@ export interface UserAccount {
   status: 'active' | 'pending' | 'inactive';
 }
 
+const creatingOwners = new Set<string>();
+
 export class AbstractAccountService {
   /**
    * Create account for new user
    * Stellar account creation happens silently
    */
-  static async createAccount(userId: string): Promise<UserAccount> {
+  static async createAccount(userId: string, isCurrent: () => boolean = () => true): Promise<UserAccount> {
+    if (creatingOwners.has(userId)) throw new Error('Wallet creation already in progress');
+    creatingOwners.add(userId);
+    let scope: Awaited<ReturnType<typeof captureCreationOwner>> | undefined;
     try {
-      // 1. Create Stellar account (hidden operation)
-      console.log('[INTERNAL] Creating Stellar account...');
-      const stellarAccount = await createStellarAccountForUser(userId);
-      
-      // 2. Generate user-friendly account ID
-      const accountId = generateAccountId();
-      
-      // 3. Update profile with account ID
-      await supabase
-        .from('profiles')
-        .update({ user_account_id: accountId })
-        .eq('id', userId);
-      
-      // 4. Get initial balance (should be ~10,000 XLM from friendbot)
-      const { getBalance } = await import('@/lib/stellar/utils');
-      const balances = await getBalance(stellarAccount.publicKey);
-      const xlmBalance = balances.find(b => b.asset === 'XLM');
-      
-      const userCurrency = await getUserPreferredCurrency();
-      const fiatBalance = xlmBalance 
-        ? await convertXLMToFiat(parseFloat(xlmBalance.balance), userCurrency)
-        : 0;
-      
-      // 5. Return user-friendly account details
-      return {
-        accountId,
-        balance: fiatBalance,
-        currency: userCurrency,
-        createdAt: new Date().toISOString(),
-        status: 'active',
-      };
-    } catch (error) {
-      console.error('Error creating account:', error);
-      throw new Error('Failed to create account');
+      scope = await captureCreationOwner(userId, isCurrent);
+      scope.assertCurrent();
+      const { data: profile, error: profileError } = await supabase.from('profiles')
+        .select('id, user_account_id').eq('id', userId)
+        .setHeader('Authorization', `Bearer ${scope.token}`).single();
+      await scope.check(); scope.assertCurrent();
+      if (profileError || !profile || profile.id !== userId) throw new Error('Account profile unavailable');
+      await createStellarAccountForUser(userId, scope.current);
+      await scope.check(); scope.assertCurrent();
+      // Preserve an existing identifier when resuming a partially completed attempt.
+      if (!profile.user_account_id) {
+        const accountId = generateAccountId();
+        const { data: updated, error } = await supabase.from('profiles')
+          .update({ user_account_id: accountId }).eq('id', userId).is('user_account_id', null)
+          .select('id, user_account_id').setHeader('Authorization', `Bearer ${scope.token}`).single();
+        await scope.check(); scope.assertCurrent();
+        if (error || updated?.id !== userId || updated.user_account_id !== accountId) throw new Error('Account profile update unavailable');
+      }
+      const account = await this.getAccount(userId);
+      await scope.check(); scope.assertCurrent();
+      if (!account || account.accountId === 'N/A') throw new Error('Account setup could not be confirmed');
+      return account;
+    } finally {
+      scope?.close();
+      creatingOwners.delete(userId);
     }
   }
-  
-  /**
+    /**
    * Get account details for user
    */
   static async getAccount(userId?: string): Promise<UserAccount | null> {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      const targetUserId = userId || user?.id;
-      
-      if (!targetUserId) return null;
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError || !user || (userId !== undefined && userId !== user.id)) {
+        throw new Error('Account owner verification failed');
+      }
+      const targetUserId = user.id;
       
       // Get profile with account ID and preferred currency
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from('profiles')
         .select('user_account_id, preferred_currency')
         .eq('id', targetUserId)
         .maybeSingle();
       
+      if (profileError) throw new Error('Account profile unavailable');
+
       // Get Stellar account (hidden)
-      const { data: stellarAccount } = await supabase
+      const { data: stellarAccount, error: accountError } = await supabase
         .from('stellar_accounts')
         .select('public_key, created_at')
         .eq('user_id', targetUserId)
         .order('is_primary', { ascending: false })
         .limit(1)
-        .single();
+        .maybeSingle();
       
+      if (accountError) throw new Error('Account unavailable');
       if (!stellarAccount) return null;
       
       // Get balance from network (hidden)
       const { getBalance } = await import('@/lib/stellar/utils');
-      let balances = await getBalance(stellarAccount.public_key);
-      let xlmBalance = balances.find(b => b.asset === 'XLM');
+      const balances = await getBalance(stellarAccount.public_key);
+      const xlmBalance = balances.find(b => b.asset === 'XLM');
       
-      // Safety net: if the account has no XLM (friendbot failed at signup,
-      // testnet reset, etc.), auto-fund so every user always has a default balance.
-      if (!xlmBalance || parseFloat(xlmBalance.balance) <= 0) {
-        const { ensureSufficientFunds } = await import('@/lib/stellar/enhanced-account');
-        const funded = await ensureSufficientFunds(
-          { id: '', publicKey: stellarAccount.public_key, encryptedSecret: '' },
-          targetUserId
-        );
-        if (funded) {
-          balances = await getBalance(stellarAccount.public_key);
-          xlmBalance = balances.find(b => b.asset === 'XLM');
-        }
-      }
-      
-      const userCurrency = (profile?.preferred_currency as SupportedCurrency) || 'USD';
-      const fiatBalance = xlmBalance 
-        ? await convertXLMToFiat(parseFloat(xlmBalance.balance), userCurrency)
-        : 0;
-
+      const currency = profile?.preferred_currency;
+      const userCurrency: SupportedCurrency = currency === 'EUR' || currency === 'GBP' ? currency : 'USD';
+      if (!xlmBalance || typeof xlmBalance.balance !== 'string'
+        || !/^\d+(?:\.\d{1,7})?$/.test(xlmBalance.balance)) throw new Error('Account balance unavailable');
+      const amount = Number(xlmBalance.balance);
+      if (!Number.isFinite(amount) || amount < 0) throw new Error('Invalid account balance');
+      const fiatBalance = amount === 0 ? 0 : await convertXLMToFiat(amount, userCurrency);
+      if (!Number.isFinite(fiatBalance) || fiatBalance < 0) throw new Error('Invalid converted balance');
       
       return {
         accountId: profile?.user_account_id || 'N/A',
@@ -125,8 +113,7 @@ export class AbstractAccountService {
         status: 'active',
       };
     } catch (error) {
-      console.error('Error getting account:', error);
-      return null;
+      throw new Error('Failed to load account');
     }
   }
   
@@ -135,9 +122,13 @@ export class AbstractAccountService {
    */
   static async updatePreferredCurrency(
     userId: string, 
-    currency: SupportedCurrency
+    currency: SupportedCurrency,
+    isCurrent: () => boolean = () => true
   ): Promise<boolean> {
     try {
+      if (!isCurrent() || !['USD', 'EUR', 'GBP'].includes(currency)) return false;
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (!isCurrent() || authError || !user || user.id !== userId) return false;
       const { error } = await supabase
         .from('profiles')
         .update({ preferred_currency: currency })
@@ -145,7 +136,7 @@ export class AbstractAccountService {
       
       return !error;
     } catch (error) {
-      console.error('Error updating preferred currency:', error);
+      console.error('Error updating preferred currency');
       return false;
     }
   }

@@ -1,15 +1,27 @@
 import { supabase } from '@/integrations/supabase/client';
+import type { Json } from '@/integrations/supabase/types';
 import { PaymentErrorService } from './PaymentErrorService';
 import { captureError } from '@/utils/error-tracking';
 import { rateLimiter, RATE_LIMITS } from '@/utils/rate-limiting';
 
-export interface QueuedTransaction {
+interface QueueMetadata {
+  [key: string]: Json | undefined;
+  recipientName?: string;
+  recipientId?: string;
+  recipient_name?: string;
+  recipient_id?: string;
+  recipient_country?: string;
+  transfer_purpose?: string;
+  transfer_category?: string;
+}
+
+export type QueuedTransaction = {
   id: string;
   user_id: string;
   recipient_address: string;
   amount: number;
   memo?: string;
-  metadata: Record<string, any>;
+  metadata: QueueMetadata;
   status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
   priority: number;
   attempts: number;
@@ -21,11 +33,11 @@ export interface QueuedTransaction {
   stellar_tx_hash?: string;
 }
 
-export interface QueueTransactionParams {
+export type QueueTransactionParams = {
   recipientAddress: string;
   amount: number;
   memo?: string;
-  metadata?: Record<string, any>;
+  metadata?: QueueMetadata;
   priority?: number;
 }
 
@@ -111,7 +123,7 @@ export class TransactionQueueService {
     updates?: Partial<QueuedTransaction>
   ): Promise<boolean> {
     try {
-      const updateData: any = { 
+      const updateData: Partial<QueuedTransaction> = {
         status,
         ...updates
       };

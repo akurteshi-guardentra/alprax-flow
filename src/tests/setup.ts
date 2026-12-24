@@ -1,5 +1,6 @@
 
-import { beforeAll, afterAll, afterEach, vi } from 'vitest';
+import { takeNetworkAttempts } from './offline-network';
+import { beforeAll, afterAll, afterEach, vi, expect } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
@@ -10,8 +11,8 @@ global.ResizeObserver = vi.fn().mockImplementation(() => ({
   disconnect: vi.fn()
 }));
 
-// Mock window.matchMedia
-Object.defineProperty(window, 'matchMedia', {
+// Node-only generator suites have no browser window; retain the offline guard in both environments.
+if (typeof window !== 'undefined') Object.defineProperty(window, 'matchMedia', {
   writable: true,
   value: vi.fn().mockImplementation((query) => ({
     matches: false,
@@ -30,7 +31,6 @@ if (typeof Intl !== 'undefined') {
   // Only mock if the property doesn't exist
   if (!('supportedValuesOf' in Intl)) {
     // Use type assertion to avoid TypeScript errors
-    // @ts-ignore - Intentionally adding a non-standard method for testing
     Object.defineProperty(Intl, 'supportedValuesOf', {
       value: () => ["UTC"],
       configurable: true
@@ -48,6 +48,7 @@ afterEach(() => {
   // Clean up after each test
   cleanup();
   vi.clearAllMocks();
+  expect(takeNetworkAttempts(), 'Unexpected network calls, even if application code caught the error').toEqual([]);
 });
 
 afterAll(() => {

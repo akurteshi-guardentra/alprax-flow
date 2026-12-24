@@ -1,3 +1,5 @@
+import { MemoryManager } from './memory-management'
+
 interface PreloadConfig {
   css: string[]
   js: string[]
@@ -8,20 +10,21 @@ interface PreloadConfig {
 class BundleOptimizer {
   private loadedChunks = new Set<string>()
   private preloadedResources = new Set<string>()
+  private resourceLinks = new Map<string, HTMLLinkElement>()
 
   async preloadRoute(routeName: string): Promise<void> {
     if (this.loadedChunks.has(routeName)) return
 
     try {
-      const chunkMap: Record<string, () => Promise<any>> = {
-        'dashboard': () => import('@/pages/Dashboard'),
-        'payments': () => import('@/pages/Payments'),
-        'profile': () => import('@/pages/Profile'),
-        'analytics': () => import('@/pages/Analytics'),
-        'settings': () => import('@/pages/Settings')
-      }
+      const chunkMap = new Map<string, () => Promise<unknown>>([
+        ['dashboard', () => import('@/pages/Dashboard')],
+        ['payments', () => import('@/pages/Payments')],
+        ['profile', () => import('@/pages/Profile')],
+        ['analytics', () => import('@/pages/Analytics')],
+        ['settings', () => import('@/pages/Settings')]
+      ])
 
-      const importFn = chunkMap[routeName]
+      const importFn = chunkMap.get(routeName)
       if (importFn) {
         await importFn()
         this.loadedChunks.add(routeName)
@@ -33,16 +36,28 @@ class BundleOptimizer {
 
   async preloadResources(config: PreloadConfig): Promise<void> {
     const preloadResource = (href: string, as: string, type?: string) => {
-      if (this.preloadedResources.has(href)) return
-
       const link = document.createElement('link')
-      link.rel = 'preload'
       link.href = href
+      const resourceUrl = link.href
+      if (this.preloadedResources.has(resourceUrl) || this.resourceLinks.has(resourceUrl)) return
+      link.rel = 'preload'
       link.as = as
       if (type) link.type = type
 
-      link.onload = () => this.preloadedResources.add(href)
-      link.onerror = () => console.warn(`Failed to preload ${href}`)
+      link.onload = () => {
+        this.preloadedResources.add(resourceUrl)
+        link.onload = null
+        link.onerror = null
+      }
+      link.onerror = () => {
+        this.resourceLinks.delete(resourceUrl)
+        link.onload = null
+        link.onerror = null
+        link.remove()
+        console.warn(`Failed to preload ${href}`)
+      }
+
+      this.resourceLinks.set(resourceUrl, link)
 
       document.head.appendChild(link)
     }
@@ -103,22 +118,16 @@ class BundleOptimizer {
   }
 
   cleanupUnusedResources(): void {
-    const preloadLinks = document.querySelectorAll('link[rel="preload"]')
-    preloadLinks.forEach(link => {
-      const href = (link as HTMLLinkElement).href
-      if (!this.preloadedResources.has(href)) {
-        link.remove()
+    this.resourceLinks.forEach((link, resourceUrl) => {
+      if (!link.isConnected) {
+        link.onload = null
+        link.onerror = null
+        this.resourceLinks.delete(resourceUrl)
       }
     })
 
-    if ('memory' in performance) {
-      const memory = (performance as any).memory
-      const memoryUsage = memory.usedJSHeapSize / memory.jsHeapSizeLimit
-      
-      if (memoryUsage > 0.8) {
-        this.loadedChunks.clear()
-      }
-    }
+    const memoryUsage = this.getMemoryUsage()
+    if (memoryUsage !== undefined && memoryUsage > 0.8) this.loadedChunks.clear()
   }
 
   getStats(): {
@@ -131,15 +140,15 @@ class BundleOptimizer {
       preloadedResources: this.preloadedResources.size
     }
 
-    if ('memory' in performance) {
-      const memory = (performance as any).memory
-      return {
-        ...stats,
-        memoryUsage: memory.usedJSHeapSize / memory.jsHeapSizeLimit
-      }
-    }
+    const memoryUsage = this.getMemoryUsage()
+    return memoryUsage === undefined ? stats : { ...stats, memoryUsage }
+  }
 
-    return stats
+  private getMemoryUsage(): number | undefined {
+    const memory = MemoryManager.getMemoryInfo()
+    if (!memory || memory.jsHeapSizeLimit <= 0) return undefined
+    const usage = memory.usedJSHeapSize / memory.jsHeapSizeLimit
+    return Number.isFinite(usage) ? usage : undefined
   }
 
   initialize(): void {

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React from 'react';
 import { motion } from "framer-motion";
 import { Star } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -19,6 +19,12 @@ export function TransactionList({
   onToggleFavorite,
   onDeleteTransaction,
 }) {
+  // Keep hook order stable when switching between grouped and flat views.
+  const { visibleItems, loadingRef, hasMore } = useLazyLoading(transactions, {
+    initialBatchSize: 15,
+    batchIncrement: 10,
+  });
+
   // Animation variants for list items
   const itemVariants = {
     hidden: { opacity: 0, y: 10 },
@@ -199,7 +205,7 @@ export function TransactionList({
   };
 
   // Item renderer based on whether we use swipe actions
-  const renderItem = useCallback((transaction, index) => {
+  const renderItem = (transaction, index) => {
     // Using our swipeable component for mobile
     return (
       <div key={transaction.id || `transaction-${index}`} className="mb-2">
@@ -209,7 +215,7 @@ export function TransactionList({
         />
       </div>
     );
-  }, [favoriteIds, onToggleFavorite, onDeleteTransaction, onSelectTransaction]);
+  };
 
   // Group header component
   const GroupHeader = ({ title }) => (
@@ -226,12 +232,6 @@ export function TransactionList({
   
   // Render as flat list
   if (!groupedByDate) {
-    // For flat lists, we can use the useLazyLoading hook to improve performance
-    const { visibleItems, loadingRef, hasMore } = useLazyLoading(transactions, {
-      initialBatchSize: 15,
-      batchIncrement: 10
-    });
-    
     return (
       <div className="px-4 py-2">
         {visibleItems.map((transaction, index) => renderItem(transaction, index))}

@@ -3,14 +3,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
-import { Smartphone, Tablet, Monitor, Wifi, WifiOff, Battery, Cpu, Play } from 'lucide-react';
+import { Smartphone, Tablet, Monitor, Wifi, WifiOff, Battery, Cpu, Play, type LucideIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 interface DeviceProfile {
   id: string;
   name: string;
   type: 'mobile' | 'tablet' | 'desktop';
-  icon: any;
+  icon: LucideIcon;
   specs: {
     cpu: string;
     memory: string;

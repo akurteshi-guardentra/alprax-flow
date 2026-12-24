@@ -29,7 +29,7 @@ export class PaymentErrorBoundary extends Component<Props, State> {
     
     // Track error in production
     if (typeof window !== 'undefined' && 'gtag' in window) {
-      const gtag = (window as any).gtag;
+      const gtag = window.gtag;
       if (typeof gtag === 'function') {
         gtag('event', 'exception', {
           description: error.message,

@@ -24,7 +24,7 @@ export const useProfileCompletion = (profile: Profile | null): ProfileCompletion
       return;
     }
     
-    const fields: { [key: string]: { value: any, label: string } } = {
+    const fields: { [key: string]: { value: string | undefined, label: string } } = {
       full_name: { value: profile.full_name, label: 'Full name' },
       phone_number: { value: profile.phone_number, label: 'Phone number' },
       country: { value: profile.country, label: 'Country' },

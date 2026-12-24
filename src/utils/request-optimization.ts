@@ -2,16 +2,20 @@ import { logger } from './logger'
 
 // Request deduplication
 class RequestDeduplicator {
-  private pendingRequests: Map<string, Promise<any>> = new Map()
+  private pendingRequests: Map<string, Promise<unknown>> = new Map()
 
-  async deduplicate<T>(key: string, requestFn: () => Promise<T>): Promise<T> {
+  // A shared string key cannot establish a caller-selected result type.
+  async deduplicate(key: string, requestFn: () => Promise<unknown>): Promise<unknown> {
     if (this.pendingRequests.has(key)) {
       logger.info('Request deduplicated', { metadata: { key } })
       return this.pendingRequests.get(key)!
     }
 
     const promise = requestFn().finally(() => {
-      this.pendingRequests.delete(key)
+      // clear() may have allowed a replacement request under the same key.
+      if (this.pendingRequests.get(key) === promise) {
+        this.pendingRequests.delete(key)
+      }
     })
 
     this.pendingRequests.set(key, promise)
@@ -31,9 +35,10 @@ interface CacheEntry<T> {
 }
 
 class RequestCache {
-  private cache: Map<string, CacheEntry<any>> = new Map()
+  private cache: Map<string, CacheEntry<unknown>> = new Map()
 
-  get<T>(key: string): T | null {
+  // Consumers must validate values recovered from this heterogeneous registry.
+  get(key: string): unknown {
     const entry = this.cache.get(key)
     
     if (!entry) return null
@@ -47,7 +52,7 @@ class RequestCache {
     return entry.data
   }
 
-  set<T>(key: string, data: T, ttl: number = 5 * 60 * 1000): void {
+  set(key: string, data: unknown, ttl: number = 5 * 60 * 1000): void {
     this.cache.set(key, {
       data,
       timestamp: Date.now(),

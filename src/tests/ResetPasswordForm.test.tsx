@@ -1,221 +1,130 @@
+import { StrictMode, type HTMLAttributes } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+const mocks = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock('@/integrations/supabase/client', () => { throw new Error('Real auth client forbidden in form tests'); });
+vi.mock('@/contexts/AuthContext', () => { throw new Error('Auth context forbidden in form tests'); });
+vi.mock('sonner', () => ({ toast: mocks }));
+vi.mock('framer-motion', () => ({ motion: { div: ({ children, className }: HTMLAttributes<HTMLDivElement>) => <div className={className}>{children}</div> } }));
 import { ResetPasswordForm } from '@/components/auth/ResetPasswordForm';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { toast } from 'sonner';
 
-// Mock dependencies
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
-  return {
-    ...actual,
-    useNavigate: () => vi.fn(),
-  };
-});
+const strong = 'StrongPassword123!';
+const failure = 'Unable to reset your password. Open a fresh reset link and try again.';
+function deferred() {
+  let resolve!: (value: boolean) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<boolean>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+function mount(capability?: (password: string) => Promise<boolean>) {
+  return render(<StrictMode><ResetPasswordForm onSubmitPassword={capability} /></StrictMode>);
+}
+function fill(password = strong, confirmation = password) {
+  fireEvent.change(screen.getByLabelText('New Password'), { target: { value: password } });
+  fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: confirmation } });
+}
+function submit() {
+  const form = screen.getByLabelText('New Password').closest('form');
+  if (!form) throw new Error('Missing reset form');
+  fireEvent.submit(form);
+}
+beforeEach(() => vi.clearAllMocks());
+afterEach(cleanup);
 
-vi.mock('@/integrations/supabase/client', () => ({
-  supabase: {
-    auth: {
-      updateUser: vi.fn().mockResolvedValue({ error: null }),
-    },
-  },
-}));
-
-vi.mock('sonner', () => ({
-  toast: {
-    success: vi.fn(),
-    error: vi.fn(),
-  },
-}));
-
-// Mock setTimeout
-vi.useFakeTimers();
-
-describe('ResetPasswordForm', () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
-  it('renders the reset password form correctly', () => {
-    render(<ResetPasswordForm />);
-
-    expect(screen.getByText('Reset password')).toBeInTheDocument();
+describe('ResetPasswordForm capability boundary', () => {
+  it('renders with submission disabled when no capability was supplied', () => {
+    mount();
     expect(screen.getByText('Enter your new password below')).toBeInTheDocument();
-    expect(screen.getByLabelText('New Password')).toBeInTheDocument();
-    expect(screen.getByLabelText('Confirm Password')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reset password' })).toBeInTheDocument();
+    fill();
+    expect(screen.getByRole('button', { name: 'Reset password' })).toBeDisabled();
+    expect(mocks.success).not.toHaveBeenCalled();
   });
 
-  it('validates password strength when typing', () => {
-    render(<ResetPasswordForm />);
-
-    const passwordInput = screen.getByLabelText('New Password');
-
-    // Test weak password
-    fireEvent.change(passwordInput, { target: { value: 'pass' } });
-    expect(screen.getByText('Password is too weak')).toBeInTheDocument();
-
-    // Test medium password
-    fireEvent.change(passwordInput, { target: { value: 'Password123' } });
-    expect(screen.getByText('Password is good')).toBeInTheDocument();
-
-    // Test strong password
-    fireEvent.change(passwordInput, { target: { value: 'Password123!@#' } });
-    expect(screen.getByText('Password is strong')).toBeInTheDocument();
+  it.each([
+    ['pass', 'Password is too weak'],
+    ['abcdefgh1', 'Password is good'],
+    ['Password123', 'Password is strong'],
+  ])('shows the existing strength score for %s', (password, label) => {
+    mount(vi.fn());
+    fill(password);
+    expect(screen.getByText(label)).toBeInTheDocument();
   });
 
-  it('validates password matching', () => {
-    render(<ResetPasswordForm />);
-
-    const passwordInput = screen.getByLabelText('New Password');
-    const confirmPasswordInput = screen.getByLabelText('Confirm Password');
-
-    // Enter different passwords
-    fireEvent.change(passwordInput, { target: { value: 'Password123!@#' } });
-    fireEvent.change(confirmPasswordInput, { target: { value: 'DifferentPassword' } });
-    expect(screen.getByText('Passwords don\'t match')).toBeInTheDocument();
-
-    // Enter matching passwords
-    fireEvent.change(confirmPasswordInput, { target: { value: 'Password123!@#' } });
+  it('shows mismatch and matching feedback and toggles both input types', () => {
+    mount(vi.fn());
+    fill(strong, 'different');
+    expect(screen.getByText("Passwords don't match")).toBeInTheDocument();
+    fill();
     expect(screen.getByText('Passwords match')).toBeInTheDocument();
+    const toggle = screen.getAllByRole('button').find(button => button.getAttribute('type') === 'button');
+    if (!toggle) throw new Error('Missing visibility toggle');
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText('New Password')).toHaveAttribute('type', 'text');
+    expect(screen.getByLabelText('Confirm Password')).toHaveAttribute('type', 'text');
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText('New Password')).toHaveAttribute('type', 'password');
   });
 
-  it('toggles password visibility when eye icon is clicked', () => {
-    render(<ResetPasswordForm />);
-
-    const passwordInput = screen.getByLabelText('New Password');
-    expect(passwordInput).toHaveAttribute('type', 'password');
-
-    // Find and click the eye icon
-    const eyeButton = screen.getAllByRole('button')[0];
-    fireEvent.click(eyeButton);
-
-    // Password should now be visible
-    expect(passwordInput).toHaveAttribute('type', 'text');
-
-    // Click again to hide
-    fireEvent.click(eyeButton);
-    expect(passwordInput).toHaveAttribute('type', 'password');
+  it.each([
+    [strong, 'different', "Passwords don't match"],
+    ['weak', 'weak', 'Please use a stronger password'],
+  ])('rejects invalid input before invoking capability', (password, confirmation, message) => {
+    const capability = vi.fn<() => Promise<boolean>>();
+    mount(capability);
+    fill(password, confirmation);
+    submit();
+    expect(mocks.error).toHaveBeenCalledWith(message);
+    expect(capability).not.toHaveBeenCalled();
   });
 
-  it('shows error when passwords don\'t match on submit', async () => {
-    render(<ResetPasswordForm />);
-
-    const passwordInput = screen.getByLabelText('New Password');
-    const confirmPasswordInput = screen.getByLabelText('Confirm Password');
-    const submitButton = screen.getByRole('button', { name: 'Reset password' });
-
-    // Enter different passwords
-    fireEvent.change(passwordInput, { target: { value: 'Password123!@#' } });
-    fireEvent.change(confirmPasswordInput, { target: { value: 'DifferentPassword' } });
-
-    // Submit the form
-    fireEvent.click(submitButton);
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('Passwords don\'t match');
-    });
+  it('passes the password once, stays pending, then shows success only on true', async () => {
+    const pending = deferred();
+    const capability = vi.fn().mockReturnValue(pending.promise);
+    mount(capability);
+    fill();
+    submit();
+    submit();
+    expect(capability).toHaveBeenCalledExactlyOnceWith(strong);
+    expect(screen.getByRole('button', { name: 'Resetting...' })).toBeDisabled();
+    expect(screen.queryByText('Password reset successful!')).not.toBeInTheDocument();
+    await act(async () => pending.resolve(true));
+    expect(screen.getByText('Password reset successful!')).toBeInTheDocument();
+    expect(screen.queryByLabelText('New Password')).not.toBeInTheDocument();
+    expect(mocks.success).not.toHaveBeenCalled();
   });
 
-  it('shows error when password is too weak on submit', async () => {
-    render(<ResetPasswordForm />);
-
-    const passwordInput = screen.getByLabelText('New Password');
-    const confirmPasswordInput = screen.getByLabelText('Confirm Password');
-    const submitButton = screen.getByRole('button', { name: 'Reset password' });
-
-    // Enter weak but matching password
-    fireEvent.change(passwordInput, { target: { value: 'weak' } });
-    fireEvent.change(confirmPasswordInput, { target: { value: 'weak' } });
-
-    // Submit the form
-    fireEvent.click(submitButton);
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('Please use a stronger password');
-    });
+  it.each(['false', 'reject'] as const)('retains inputs and permits retry after %s capability result', async outcome => {
+    const capability = vi.fn<() => Promise<boolean>>();
+    if (outcome === 'false') capability.mockResolvedValueOnce(false);
+    else capability.mockRejectedValueOnce(new Error('private backend detail'));
+    capability.mockResolvedValueOnce(true);
+    mount(capability);
+    fill();
+    submit();
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledExactlyOnceWith(failure));
+    expect(screen.getByLabelText('New Password')).toHaveValue(strong);
+    expect(screen.getByLabelText('Confirm Password')).toHaveValue(strong);
+    expect(screen.getByRole('button', { name: 'Reset password' })).toBeEnabled();
+    expect(screen.queryByText('Password reset successful!')).not.toBeInTheDocument();
+    submit();
+    await screen.findByText('Password reset successful!');
+    expect(capability).toHaveBeenCalledTimes(2);
   });
 
-  it('submits the form successfully with valid data', async () => {
-    const { supabase } = await import('@/integrations/supabase/client');
-    const navigate = vi.fn();
-    
-    vi.mock('react-router-dom', async () => {
-      const actual = await vi.importActual('react-router-dom');
-      return {
-        ...actual,
-        useNavigate: () => navigate,
-      };
+  it.each(['true', 'false', 'reject'] as const)('ignores late %s settlement after unmount', async outcome => {
+    const pending = deferred();
+    const capability = vi.fn().mockReturnValue(pending.promise);
+    const view = mount(capability);
+    fill();
+    submit();
+    view.unmount();
+    await act(async () => {
+      if (outcome === 'reject') pending.reject(null);
+      else pending.resolve(outcome === 'true');
     });
-    
-    render(<ResetPasswordForm />);
-
-    const passwordInput = screen.getByLabelText('New Password');
-    const confirmPasswordInput = screen.getByLabelText('Confirm Password');
-    const submitButton = screen.getByRole('button', { name: 'Reset password' });
-
-    // Enter strong matching password
-    fireEvent.change(passwordInput, { target: { value: 'StrongPassword123!@#' } });
-    fireEvent.change(confirmPasswordInput, { target: { value: 'StrongPassword123!@#' } });
-
-    // Submit the form
-    fireEvent.click(submitButton);
-
-    await waitFor(() => {
-      expect(supabase.auth.updateUser).toHaveBeenCalledWith({
-        password: 'StrongPassword123!@#',
-      });
-      expect(toast.success).toHaveBeenCalledWith('Password reset successful!');
-    });
-
-    // Fast-forward time to trigger navigation
-    vi.advanceTimersByTime(2000);
-
-    // Navigate should be called after timeout
-    expect(navigate).toHaveBeenCalledWith('/login');
-  });
-
-  it('shows success state after successful password reset', async () => {
-    render(<ResetPasswordForm />);
-
-    const passwordInput = screen.getByLabelText('New Password');
-    const confirmPasswordInput = screen.getByLabelText('Confirm Password');
-    const submitButton = screen.getByRole('button', { name: 'Reset password' });
-
-    // Enter strong matching password
-    fireEvent.change(passwordInput, { target: { value: 'StrongPassword123!@#' } });
-    fireEvent.change(confirmPasswordInput, { target: { value: 'StrongPassword123!@#' } });
-
-    // Submit the form
-    fireEvent.click(submitButton);
-
-    await waitFor(() => {
-      expect(screen.getByText('Password reset successful!')).toBeInTheDocument();
-      expect(screen.getByText('Your password has been changed successfully.')).toBeInTheDocument();
-    });
-  });
-
-  it('shows error when password reset fails', async () => {
-    const { supabase } = await import('@/integrations/supabase/client');
-    (supabase.auth.updateUser as any).mockResolvedValue({
-      error: new Error('Failed to update password'),
-    });
-
-    render(<ResetPasswordForm />);
-
-    const passwordInput = screen.getByLabelText('New Password');
-    const confirmPasswordInput = screen.getByLabelText('Confirm Password');
-    const submitButton = screen.getByRole('button', { name: 'Reset password' });
-
-    // Enter strong matching password
-    fireEvent.change(passwordInput, { target: { value: 'StrongPassword123!@#' } });
-    fireEvent.change(confirmPasswordInput, { target: { value: 'StrongPassword123!@#' } });
-
-    // Submit the form
-    fireEvent.click(submitButton);
-
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('Failed to reset your password');
-    });
+    expect(mocks.error).not.toHaveBeenCalled();
+    expect(mocks.success).not.toHaveBeenCalled();
+    expect(view.container).toBeEmptyDOMElement();
   });
 });

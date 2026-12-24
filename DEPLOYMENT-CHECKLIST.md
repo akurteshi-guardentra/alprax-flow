@@ -63,10 +63,9 @@ If resources aren't loading:
 2. Try clearing your browser cache
 3. Check for GitHub Pages build errors in the repository settings
 
-## Lovable Integration
+## After Deployment
 
 After successful deployment:
 
-- [ ] Pull changes to Lovable if needed
 - [ ] Update team members about the deployment
 - [ ] Document any issues encountered during deployment

@@ -25,8 +25,8 @@ echo - Enhanced CI/CD setup with GitHub Actions workflows for automated deployme
 echo - gh-pages package for easy deployment from local environments
 echo - Comprehensive deployment scripts (PowerShell and Batch) for different workflows
 echo - SPA routing support with 404.html for GitHub Pages
-echo - Extensive documentation for deployment, PR processes, and Lovable integration
-echo - Configuration for cross-environment compatibility (Lovable, local, GitHub Pages)
+echo - Extensive documentation for deployment and PR processes
+echo - Configuration for cross-environment compatibility (local, GitHub Pages)
 echo - Environment-aware settings that adapt to different deployment contexts
 echo.
 echo After merging, the site will be automatically deployed to GitHub Pages and will be available at:

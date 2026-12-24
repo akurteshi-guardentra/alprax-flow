@@ -1,19 +1,20 @@
 # Agent integrations
 
-The app has an OAuth-protected MCP catalog with `get_profile`, `list_contacts`, and `list_transactions`. These tools are read-only, forward the verified OAuth caller's token, and retain existing RLS. No payment, send, delete, or public-data access was added.
+The `mcp` Supabase function is an OAuth-protected MCP server with three read-only tools: `get_profile`, `list_contacts` and `list_transactions`. It is ordinary source in `supabase/functions/mcp/`, built on the official `@modelcontextprotocol/sdk`. Each call runs with the verified caller's own token, so row-level security applies. There is no payment, send or delete tool.
 
-The Contacts page also registers the browser-local `read_visible_contacts` tool while that page is mounted. It exposes only the contacts shown on screen and unregisters on navigation. Browser-local tools are separate from the remote server.
+The function accepts only access tokens that Supabase Auth issued to an OAuth client the user approved. Ordinary app session tokens are refused.
 
-## Activate this revision
+The Contacts page also registers the browser-local `read_visible_contacts` tool while it is open. It exposes only the contacts shown on screen and is separate from the server.
 
-This app uses user-managed Supabase. Lovable cannot deploy its generated MCP function, including during app publication.
+## Activate
 
-1. Deploy the SDK-generated `supabase/functions/mcp/index.ts` to Supabase as the `mcp` function with the runtime JWT gate disabled (`supabase functions deploy mcp --project-ref vixpxmvsndusngxdmjuv --no-verify-jwt`). The SDK validates OAuth itself. Do not edit the generated function.
-2. Republish the app in Lovable so its consent changes and updated tool catalog are advertised.
-3. In an MCP client, use `https://vixpxmvsndusngxdmjuv.supabase.co/functions/v1/mcp`, sign in, and approve the request.
+1. In the Supabase dashboard, enable the OAuth server and set its authorization path to `/oauth/consent` on the site URL that hosts the app. The project must use asymmetric JWT signing keys.
+2. Add `<site URL>/oauth/consent` to the Auth redirect allow-list. It is used when someone confirms a new account during approval.
+3. Deploy the function: `supabase functions deploy mcp --project-ref <ref> --no-verify-jwt`. The function verifies the token itself.
+4. In an MCP client, use `https://<ref>.supabase.co/functions/v1/mcp`, sign in and approve.
 
-Keep `https://alprax-flow.lovable.app/.lovable/oauth/consent` in the hosted Supabase redirect allow-list for signup email verification. Local configuration includes this path but does not prove hosted settings have synchronized.
+The approval page moved from `/.lovable/oauth/consent`. Remove the old path from the hosted Supabase settings.
 
 ## Verification boundary
 
-OAuth discovery returned the direct Supabase issuer during preparation. Manifest extraction validates the generated catalog, not hosted deployment. Authenticated approve/deny and real record reads must be verified after deploying the function and republishing. This external Supabase connection does not provide a managed authenticated browser test session.
+Tests cover token checks, OAuth discovery and all three tools with a synthetic signing key and database client. Approval and real record reads against a hosted project are not verified.

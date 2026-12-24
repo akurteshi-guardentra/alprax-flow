@@ -11,7 +11,7 @@ max_rows = 1000
 enabled = true
 port = 54322
 site_url = "http://localhost:3000"
-additional_redirect_urls = ["https://localhost:3000", "https://alprax-flow.lovable.app/.lovable/oauth/consent", "http://localhost:8080/.lovable/oauth/consent"]
+additional_redirect_urls = ["https://localhost:3000", "http://localhost:8080/oauth/consent"]
 jwt_expiry = 3600
 enable_signup = true
 enable_email_confirmations = false
@@ -78,9 +78,6 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.health-check]
-verify_jwt = false
-
-[functions.ai-agent]
 verify_jwt = false
 
 [functions.evaluate-rules]

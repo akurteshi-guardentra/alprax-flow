@@ -89,14 +89,6 @@ npm run deploy
 4. Select the branch to deploy from
 5. Click the green "Run workflow" button
 
-## Integration with "Lovable"
-
-After successful deployment to GitHub Pages, you can pull the changes to your "lovable" environment:
-
-1. Ensure all changes are merged to `main` and deployed successfully
-2. Verify the site works correctly on GitHub Pages
-3. Pull the latest changes from `main` to your "lovable" environment
-
 ## Monitoring and Notifications
 
 Currently, deployment status is visible in:

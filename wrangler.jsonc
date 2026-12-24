@@ -1,0 +1,17 @@
+{
+  // Static hosting on Cloudflare Workers. Always pass --env dev or --env prod.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "alprax",
+  "compatibility_date": "2026-12-23",
+  "workers_dev": true,
+  "preview_urls": true,
+  "send_metrics": false,
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "env": {
+    "dev": { "name": "alprax-dev" },
+    "prod": { "name": "alprax-prod" }
+  }
+}

@@ -9,7 +9,7 @@ function CurrentRoute() { return createElement('p', null, useLocation().pathname
 describe.each(['/', '/alprax-flow/'])('hosting boundary %s', base => {
   it('matches app-local routes through a real BrowserRouter basename', () => {
     vi.stubEnv('BASE_URL', base); window.history.replaceState(null, '', `${base}dashboard`);
-    render(createElement(BrowserRouter, { basename: appBasePath().slice(0, -1) || '/', future: { v7_startTransition: true, v7_relativeSplatPath: true } },
+    render(createElement(BrowserRouter, { basename: appBasePath().slice(0, -1) || '/' },
       createElement(Routes, null, createElement(Route, { path: '/dashboard', element: createElement(CurrentRoute) }))));
     expect(screen.getByText('/dashboard')).toBeTruthy();
   });
@@ -43,7 +43,7 @@ it.each(['/alprax-flow//evil.invalid', '/alprax-flow/%2f%2fevil.invalid', '/alpr
 });
 it.each(['/alprax-flow', '/alprax-flow/'])('matches the Pages root with optional trailing slash: %s', pathname => {
   window.history.replaceState(null, '', pathname);
-  render(createElement(BrowserRouter, { basename: appBasePath('/alprax-flow/').slice(0, -1), future: { v7_startTransition: true, v7_relativeSplatPath: true } },
+  render(createElement(BrowserRouter, { basename: appBasePath('/alprax-flow/').slice(0, -1) },
     createElement(Routes, null, createElement(Route, { path: '/', element: createElement(CurrentRoute) }))));
   expect(screen.getByText('/')).toBeTruthy();
 });

@@ -11,7 +11,7 @@ vi.mock('@/components/auth/SetupVerificationForm', () => { throw new Error('Enro
 vi.mock('sonner', () => { throw new Error('Enrollment notices forbidden'); });
 import Setup2FA from '@/pages/Setup2FA';
 function mount() {
-  return render(<StrictMode><MemoryRouter initialEntries={['/settings', '/setup-2fa']} initialIndex={1} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+  return render(<StrictMode><MemoryRouter initialEntries={['/settings', '/setup-2fa']} initialIndex={1}>
     <Routes><Route path="/setup-2fa" element={<Setup2FA />} /><Route path="/settings" element={<h1>Settings fixture</h1>} /></Routes>
   </MemoryRouter></StrictMode>);
 }

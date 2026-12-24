@@ -15,15 +15,18 @@ create table if not exists public.kyc_verifications (
 alter table public.kyc_verifications enable row level security;
 
 -- Policies: users can manage their own records
-create policy if not exists "Users can select own KYC records"
+drop policy if exists "Users can select own KYC records" on public.kyc_verifications;
+create policy "Users can select own KYC records"
   on public.kyc_verifications for select
   using (auth.uid() = user_id);
 
-create policy if not exists "Users can insert own KYC records"
+drop policy if exists "Users can insert own KYC records" on public.kyc_verifications;
+create policy "Users can insert own KYC records"
   on public.kyc_verifications for insert
   with check (auth.uid() = user_id);
 
-create policy if not exists "Users can update own KYC records"
+drop policy if exists "Users can update own KYC records" on public.kyc_verifications;
+create policy "Users can update own KYC records"
   on public.kyc_verifications for update
   using (auth.uid() = user_id);
 

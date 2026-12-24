@@ -6,7 +6,7 @@ test('home page loads without errors', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -14,19 +14,19 @@ test('home page leads to sign-in', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /Sign in/ }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByPlaceholder('Password')).toBeVisible();
+  await expect(page.getByLabel('Password')).toBeVisible();
 });
 
 test('a direct link opens its page', async ({ page }) => {
   const response = await page.goto('/signup');
   expect(response?.status()).toBe(200);
-  await expect(page.getByPlaceholder('Email')).toBeVisible();
+  await expect(page.getByLabel('Email')).toBeVisible();
 });
 
 test('a signed-out visitor cannot open the wallet', async ({ page }) => {
   await page.goto('/wallet');
   await expect(page).toHaveURL(/\/login\?next=%2Fwallet$/);
-  await expect(page.getByPlaceholder('Password')).toBeVisible();
+  await expect(page.getByLabel('Password')).toBeVisible();
 });
 
 test('security headers are set', async ({ request }) => {
@@ -37,8 +37,8 @@ test('security headers are set', async ({ request }) => {
 
 test('sign-in reaches this environment\'s backend @hosted', async ({ page }) => {
   await page.goto('/login');
-  await page.getByPlaceholder('Email').fill('smoke-check@example.com');
-  await page.getByPlaceholder('Password').fill('not-a-real-password');
+  await page.getByLabel('Email').fill('smoke-check@example.com');
+  await page.getByLabel('Password').fill('not-a-real-password');
   const answer = page.waitForResponse(response => response.url().includes('/auth/v1/token') && response.request().method() === 'POST');
   await page.locator('form button[type=submit]').click();
   const response = await answer;

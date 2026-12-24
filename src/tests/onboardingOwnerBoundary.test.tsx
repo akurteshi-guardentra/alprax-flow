@@ -11,11 +11,7 @@ vi.mock('@/components/onboarding/OnboardingFlow', () => ({ OnboardingFlow: ({ on
   state.completions.push(onComplete);
   return <button onClick={onComplete}>Complete onboarding</button>;
 } }));
-vi.mock('@/components/dashboard/DashboardHeader', () => ({ DashboardHeader: () => <p>Account dashboard</p> }));
-vi.mock('@/components/dashboard/BalanceCard', () => ({ BalanceCard: () => null }));
-vi.mock('@/components/dashboard/QuickActionsGrid', () => ({ QuickActionsGrid: () => null }));
-vi.mock('@/components/transaction/EnhancedTransactionList', () => ({ EnhancedTransactionList: () => null }));
-vi.mock('@/components/ui/back-button', () => ({ BackButton: () => null }));
+vi.mock('@/components/app/HomeScreen', () => ({ HomeScreen: () => <p>Account dashboard</p> }));
 vi.mock('@/integrations/supabase/client', () => { throw new Error('Live client must not load in this view test'); });
 import Dashboard from '@/pages/Dashboard';
 

@@ -1,11 +1,10 @@
-import { useLayoutEffect, useMemo, useReducer, useRef } from 'react';
+import { useLayoutEffect, useMemo, useReducer, useRef, type ReactNode } from 'react';
 import { absoluteAppUrl } from '@/lib/app-base';
 
-import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { UnifiedLayout } from "@/components/layout/UnifiedLayout";
+import { Column, Screen, TopBar } from "@/components/app/ui";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { TwoFactorForm } from "@/components/auth/TwoFactorForm";
 import { NumberAuthForm } from "@/components/auth/NumberAuthForm";
@@ -61,74 +60,51 @@ const Login = () => {
   };
   if (loginHook.showTwoFactor) {
     return (
-      <UnifiedLayout 
-        showBackButton 
-        onBack={() => { invalidateReset(); window.history.back(); }}
-        title="Two-Factor Authentication"
-        subtitle="Enter your 6-digit verification code"
-      >
-        <div className="max-w-md mx-auto">
-          <div className="glass-card modern-shadow p-8">
-            <TwoFactorForm
-              twoFactorCode={loginHook.twoFactorCode}
-              setTwoFactorCode={loginHook.setTwoFactorCode}
-              isLoading={loginHook.isLoading}
-              onSubmit={loginHook.handleTwoFactorSubmit}
-            />
-          </div>
-        </div>
-      </UnifiedLayout>
+      <LoginScreen key="code" title="Enter your code" onBack={() => { invalidateReset(); window.history.back(); }}>
+        <TwoFactorForm
+          twoFactorCode={loginHook.twoFactorCode}
+          setTwoFactorCode={loginHook.setTwoFactorCode}
+          isLoading={loginHook.isLoading}
+          onSubmit={loginHook.handleTwoFactorSubmit}
+        />
+      </LoginScreen>
     );
   }
 
   if (loginHook.showNumberAuth) {
+    const back = () => { invalidateReset(); loginHook.setShowNumberAuth(false); };
     return (
-      <UnifiedLayout 
-        showBackButton 
-        onBack={() => { invalidateReset(); loginHook.setShowNumberAuth(false); }}
-        title="Number Authentication"
-        subtitle="Number authentication is unavailable"
-      >
-        <div className="max-w-md mx-auto">
-          <div className="glass-card modern-shadow p-8">
-            <NumberAuthForm
-              onSubmit={loginHook.handleNumberSubmit}
-              onBack={() => { invalidateReset(); loginHook.setShowNumberAuth(false); }}
-              isLoading={loginHook.isLoading}
-            />
-          </div>
-        </div>
-      </UnifiedLayout>
+      <LoginScreen key="number" title="Sign in" onBack={back}>
+        <NumberAuthForm onSubmit={loginHook.handleNumberSubmit} onBack={back} isLoading={loginHook.isLoading} />
+      </LoginScreen>
     );
   }
 
   return (
-    <UnifiedLayout 
-      showBackButton 
-      onBack={() => { invalidateReset(); navigate('/welcome'); }}
-      title="Sign In"
-      subtitle="Welcome back to Alprax Flow"
-      className="login-centered"
-    >
-      <div className="max-w-md mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass-card modern-shadow p-8"
-        >
-          <LoginForm
-            email={loginHook.email}
-            setEmail={handleEmailChange}
-            password={loginHook.password}
-            setPassword={loginHook.setPassword}
-            isLoading={loginHook.isLoading}
-            onSubmit={loginHook.handleLogin}
-            onForgotPassword={handleForgotPassword}
-          />
-        </motion.div>
-      </div>
-    </UnifiedLayout>
+    <LoginScreen key="login" title="Welcome back" onBack={() => { invalidateReset(); navigate('/welcome'); }}>
+      <LoginForm
+        email={loginHook.email}
+        setEmail={handleEmailChange}
+        password={loginHook.password}
+        setPassword={loginHook.setPassword}
+        isLoading={loginHook.isLoading}
+        onSubmit={loginHook.handleLogin}
+        onForgotPassword={handleForgotPassword}
+      />
+    </LoginScreen>
   );
 };
+
+function LoginScreen({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+  return (
+    <Screen>
+      <TopBar onBack={onBack} />
+      <Column className="flex flex-1 flex-col gap-5 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-1">
+        <h1 className="text-[26px] font-bold leading-8 tracking-tight">{title}</h1>
+        {children}
+      </Column>
+    </Screen>
+  );
+}
 
 export default Login;

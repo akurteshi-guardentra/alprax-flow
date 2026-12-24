@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { waitForRemoval } from './container-cleanup.mjs';
 
 // Dedicated, disposable PostgreSQL contract test. Never accepts a database URL.
 const image = 'postgres@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984';
@@ -146,7 +147,7 @@ try {
       assert.equal(owned.Config.Labels[label], runId, 'Refusing cleanup of an unrelated container');
       await command(['stop', '--time', '2', id]);
     }
-    assert.equal(await command(['ps', '-aq', '--filter', `label=${label}=${runId}`]), '', 'Owned container cleanup incomplete');
+    assert.equal(await waitForRemoval(() => command(['ps', '-aq', '--filter', `label=${label}=${runId}`])), '', 'Owned container cleanup incomplete');
     console.log('Removed owned disposable assurance-policy containers; image retained');
   }
 }

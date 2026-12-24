@@ -3,10 +3,27 @@ import { StrKey } from '@stellar/stellar-sdk';
 import { useAuth } from '@/contexts/AuthContext';
 import { EnhancedStellarTransaction } from '@/services/stellar/enhanced-transaction';
 import { createReviewedPayment } from '@/services/stellar/reviewed-payment';
+import { sendTestPayment, testPaymentsEnabled } from '@/services/stellar/test-payments';
 
 type SubmitPayment = Parameters<typeof createReviewedPayment<unknown>>[2];
-/** Production Wallet supplies no adapter until end-to-end acceptance. */
-export function StellarPaymentReview({ source, submitPayment }: { source: string; submitPayment?: SubmitPayment }) {
+type Outcome = Awaited<ReturnType<typeof sendTestPayment>>;
+
+const sendOnTestnet: SubmitPayment | undefined = testPaymentsEnabled
+  ? (request, assertCurrentReview) => sendTestPayment(request, assertCurrentReview, new AbortController().signal)
+  : undefined;
+
+function outcomeText(outcome: unknown): string {
+  const { status, previous, hash, ledger } = (outcome ?? {}) as Partial<{ status: Outcome['status']; previous: boolean; hash: string; ledger: number }>;
+  if (status === 'not-sent') return 'Nothing was sent. Check your balance and the recipient, then review the payment again.';
+  if (previous && status && status !== 'unresolved') return 'An earlier payment was still open and is now settled. This payment was not sent. Review it again to send it.';
+  if (status === 'confirmed') return `Payment confirmed in ledger ${ledger}. Transaction: ${hash}`;
+  if (status === 'failed') return 'The network rejected this payment. The amount was not sent.';
+  if (status === 'expired' || status === 'absent') return 'This payment was not sent. You can review it again.';
+  return 'Check payment status before starting another payment.';
+}
+
+/** Sends only on the dev site (see test-payments.ts). Every other build is a preview. */
+export function StellarPaymentReview({ source, submitPayment = sendOnTestnet }: { source: string; submitPayment?: SubmitPayment }) {
   const { user, loading } = useAuth();
   const owner = loading ? null : user?.id;
   const scope = useMemo(() => ({ owner, source, submitPayment }), [owner, source, submitPayment]);
@@ -57,9 +74,10 @@ export function StellarPaymentReview({ source, submitPayment }: { source: string
     consumedReview.current = selected;
     setUsedReview(selected);
     setNotice({ scope, text: 'Processing test payment. Do not retry.' });
-    try { await selected.handoff.confirm(); } catch { /* Recovery determines outcome, not this UI callback. */ }
+    let outcome: unknown;
+    try { outcome = await selected.handoff.confirm(); } catch { /* Recovery determines outcome, not this UI callback. */ }
     if (active.current === scope && generation.current === selected.version) {
-      setNotice({ scope, text: 'Check payment status before starting another payment.' });
+      setNotice({ scope, text: outcomeText(outcome) });
     }
   };
   if (!owner) return null;
@@ -68,7 +86,7 @@ export function StellarPaymentReview({ source, submitPayment }: { source: string
     <label className="block">Recipient address<input value={visible.destination} onChange={e => edit('destination', e.target.value)} className="mt-1 block w-full rounded bg-slate-900 p-3" autoComplete="off" spellCheck={false} /></label>
     <label className="block">Amount in test XLM<input value={visible.amount} onChange={e => edit('amount', e.target.value)} className="mt-1 block w-full rounded bg-slate-900 p-3" inputMode="decimal" /></label>
     <button type="button" disabled={notice?.scope === scope && notice.text === 'Checking testnet fee…'} onClick={() => void prepare()} className="min-h-11 rounded border px-4">Review fee and total</button>
-    {notice?.scope === scope && <p role="status">{notice.text}</p>}
+    {notice?.scope === scope && <p role="status" className="break-words">{notice.text}</p>}
     {review?.scope === scope && <div aria-label="Payment summary" className="space-y-2 break-all">
       <p>Recipient: {review.handoff.request.destination}</p><p>Amount: {review.handoff.request.amount} XLM</p>
       <p>Maximum network fee: {review.fee} XLM</p><p>Maximum total: {review.total} XLM</p>

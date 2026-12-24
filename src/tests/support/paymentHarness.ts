@@ -1,0 +1,95 @@
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import { Keypair } from '@stellar/stellar-sdk';
+import { createPaymentTransport } from '@/services/stellar/payment-transport';
+import { createDurableReviewedPayment } from '@/services/stellar/durable-reviewed-payment';
+import { createStellarPaymentsServer } from '@/services/stellar/payments-server';
+import { proveWalletOwnership } from '@/services/stellar/ownership-client';
+import { settleSavedPayment } from '@/services/stellar/saved-payment';
+
+// The real browser code, Edge Function routes and database migration, joined in
+// one process. Only sign-in, wallet decryption and (offline) the ledger are fake.
+const base = 'https://project.example/functions/v1/stellar-payments';
+const origin = 'https://dev.example';
+const domains = { homeDomain: 'alprax-testnet', webAuthDomain: 'project.example' };
+
+function mutex() {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T>(run: () => Promise<T>): Promise<T> => {
+    const result = tail.then(run);
+    tail = result.catch(() => {});
+    return result;
+  };
+}
+
+export async function createPaymentHarness(ledgerFetch: typeof fetch) {
+  const db = new PGlite();
+  await db.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+    grant usage on schema public to anon, authenticated, service_role;
+    alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;`);
+  await db.exec(await readFile('supabase/migrations/20261225090000_stellar_payments.sql', 'utf8'));
+  const exclusive = mutex();
+  // Answers like Supabase's rpc(): JSON rows, or the bare value of a scalar function.
+  const rpc = (name: string, args: Record<string, unknown>) => exclusive(async () => {
+    const keys = Object.keys(args);
+    await db.exec('set role service_role');
+    try {
+      const { rows } = await db.query<Record<string, unknown>>(
+        `select * from public.stellar_${name}(${keys.map((key, i) => `${key} => $${i + 1}`).join(', ')})`,
+        keys.map(key => args[key]));
+      const json = JSON.parse(JSON.stringify(rows)) as Record<string, unknown>[];
+      const values = json.map(row => (Object.keys(row).join() === `stellar_${name}` ? row[`stellar_${name}`] : row));
+      return { data: name === 'consume_wallet_challenge' ? values[0] : values, error: null };
+    } catch (error) {
+      return { data: null, error };
+    } finally { await db.exec('reset role'); }
+  });
+  const authKey = Keypair.random();
+  const server = createStellarPaymentsServer({ rpc, authSecret: authKey.secret(), ...domains, allowedOrigins: [origin],
+    fetcher: ledgerFetch,
+    auth: { auth: { getUser: async (token: string) => ({ data: { user: { id: token.replace('token-', '') } }, error: null }) } } });
+
+  /** One signed-in browser with its own storage. Tabs share a browser. */
+  const createBrowser = (ownerId: string, signer: Keypair) => {
+    const records = new Map<string, string>();
+    const locked = mutex();
+    const token = `token-${ownerId}`;
+    const session = { user: { id: ownerId }, access_token: token, refresh_token: 'refresh', expires_at: Date.now() / 1000 + 3600 };
+    const source = signer.publicKey();
+    const query = { select: () => query, eq: () => query,
+      single: async () => ({ data: { user_id: ownerId, public_key: source, encrypted_secret: 'encrypted' }, error: null }) };
+    const network = { loseReply: null as string | null };
+    const fetcher = (async (url: string, init: RequestInit) => {
+      const headers = new Headers(init.headers);
+      headers.set('Origin', origin);
+      const response = await server(new Request(url, { method: init.method, body: init.body, headers }));
+      if (network.loseReply && url.endsWith(network.loseReply)) throw new TypeError('Failed to fetch');
+      return response;
+    }) as typeof fetch;
+    const wallet = {
+      client: { from: () => query, auth: {
+        onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+        getSession: async () => ({ data: { session }, error: null }),
+        getUser: async () => ({ data: { user: { id: ownerId } }, error: null }),
+      } },
+      decrypt: async () => signer.secret(),
+      storage: { getItem: (key: string) => records.get(key) ?? null,
+        setItem: (key: string, value: string) => { records.set(key, value); },
+        removeItem: (key: string) => { records.delete(key); } },
+      locks: { request: (_: string, __: unknown, run: () => Promise<unknown>) => locked(run) },
+      assertSelectedAccount() {},
+    } as unknown as Parameters<typeof createDurableReviewedPayment>[1]['wallet'];
+    const transport = createPaymentTransport({ reserveUrl: `${base}/reserve`, recoverUrl: `${base}/recover` }, fetcher);
+    const signal = new AbortController().signal;
+    return {
+      network, records, source,
+      prove: () => proveWalletOwnership(ownerId, source, { challengeUrl: `${base}/ownership/challenge`,
+        completeUrl: `${base}/ownership/complete`, serverKey: authKey.publicKey(), ...domains }, wallet, signal, fetcher),
+      pay: (destination: string, amount: string, wait?: (ms: number) => Promise<void>) => createDurableReviewedPayment(
+        { ownerId, source, destination, amount, maxFeeStroops: '10000' },
+        { wallet, transport, signal, assertCurrentReview() {}, wait }).confirm(),
+      check: () => settleSavedPayment(ownerId, source, { ...wallet, transport }, signal),
+    };
+  };
+  return { db, server, origin, base, createBrowser, close: () => db.close() };
+}

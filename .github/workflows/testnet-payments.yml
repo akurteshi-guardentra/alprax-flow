@@ -1,0 +1,35 @@
+name: Testnet payments
+
+# Sends free test XLM between two throwaway wallets. No secrets, no real money.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'src/services/stellar/**'
+      - 'src/lib/stellar/**'
+      - 'src/tests/testnetPayments.live.ts'
+      - 'src/tests/support/**'
+      - 'supabase/migrations/*stellar*'
+      - '.github/workflows/testnet-payments.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testnet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  payments:
+    name: 20 payments and recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:testnet

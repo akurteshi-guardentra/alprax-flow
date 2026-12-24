@@ -135,6 +135,7 @@ export default defineConfig({
       'src/tests/supabaseConfig.test.ts',
       'src/tests/accountLookup.test.tsx',
       'src/tests/LoginForm.test.tsx',
+      'src/tests/stellarPaymentsFlow.test.ts',
     ],
     exclude: [
       '**/node_modules/**',

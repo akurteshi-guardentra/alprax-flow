@@ -60,7 +60,7 @@ const Login = () => {
   };
   if (loginHook.showTwoFactor) {
     return (
-      <LoginScreen key="code" title="Enter your code" onBack={() => { invalidateReset(); window.history.back(); }}>
+      <LoginScreen key="code" title="Enter your code" onBack={() => { invalidateReset(); void loginHook.cancelTwoFactor(); }}>
         <TwoFactorForm
           twoFactorCode={loginHook.twoFactorCode}
           setTwoFactorCode={loginHook.setTwoFactorCode}

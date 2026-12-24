@@ -12,7 +12,7 @@
     "not_found_handling": "single-page-application"
   },
   "env": {
-    "dev": { "name": "alprax-dev" },
+    "dev": { "name": "alprax-dev", "previews": {} },
     "prod": { "name": "alprax-prod" }
   }
 }

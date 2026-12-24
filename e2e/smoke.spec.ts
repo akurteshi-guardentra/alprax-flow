@@ -6,7 +6,7 @@ test('home page loads without errors', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -20,7 +20,7 @@ test('home page leads to sign-in', async ({ page }) => {
 test('a direct link opens its page', async ({ page }) => {
   const response = await page.goto('/signup');
   expect(response?.status()).toBe(200);
-  await expect(page.getByPlaceholder('Email')).toBeVisible();
+  await expect(page.getByLabel('Email')).toBeVisible();
 });
 
 test('a signed-out visitor cannot open the wallet', async ({ page }) => {

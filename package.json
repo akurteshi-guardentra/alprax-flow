@@ -23,7 +23,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "test:smoke": "vitest run",
     "check": "npm run lint && npm run typecheck && npm run test:smoke && npm run test:preflight && npm run test:payment-contract && npm run test:payment-recovery && npm run test:identity-records && npm run test:account-privileges && npm run test:assurance-policy && npm run test:pwa-worker && npm run build",
-    "test:assurance-policy": "node --test scripts/verify/assurance-owner-policy.test.mjs",
+    "test:assurance-policy": "node --test scripts/verify/assurance-owner-policy.test.mjs scripts/verify/container-cleanup.test.mjs",
     "test:assurance-postgres": "node scripts/verify/assurance-owner-postgres.mjs",
     "test:pwa-worker": "node --test scripts/verify/service-worker-boundary.test.mjs",
     "test:pages-artifact": "node scripts/verify/pages-artifact-preview.mjs",

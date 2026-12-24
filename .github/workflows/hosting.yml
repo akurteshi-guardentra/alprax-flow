@@ -81,6 +81,29 @@ jobs:
             printf '  X-Robots-Tag: noindex\n' >> dist/_headers
           fi
 
+      # Only for an account that has no workers.dev address yet; it never renames one.
+      - name: Make sure the account has a workers.dev address
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          account=$(grep -oP '"account_id":\s*"\K[0-9a-f]{32}' wrangler.jsonc)
+          subdomain() {
+            curl -sS "https://api.cloudflare.com/client/v4/accounts/$account/workers/subdomain" \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' "$@"
+          }
+          current=$(subdomain)
+          if jq -e '.result.subdomain // "" | length > 0' <<< "$current" > /dev/null; then exit 0; fi
+          # 10007: this account has no address. Any other error must not lead to a change.
+          if ! jq -e '.success or any(.errors[]; .code == 10007)' <<< "$current" > /dev/null; then
+            echo "::error::Could not read the address: $(jq -c .errors <<< "$current")"; exit 1
+          fi
+          for name in alprax alprax-app; do
+            answer=$(subdomain -X PUT --data "{\"subdomain\":\"$name\"}")
+            if jq -e .success <<< "$answer" > /dev/null; then echo "Saved $name.workers.dev"; exit 0; fi
+            echo "$name: $(jq -c .errors <<< "$answer")"
+          done
+          echo "::error::Could not save a workers.dev address"; exit 1
+
       - name: Deploy
         id: deploy
         env:

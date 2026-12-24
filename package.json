@@ -31,7 +31,7 @@
     "test:account-privileges-postgres": "node scripts/verify/account-privilege-postgres.mjs",
     "backend:preflight": "node scripts/verify/backend-preflight.mjs",
     "test:preflight": "node --test scripts/verify/backend-preflight.test.mjs",
-    "test:payment-contract": "node --experimental-strip-types --test scripts/verify/payment-contract.test.mjs scripts/verify/payment-legacy-schema.test.mjs",
+    "test:payment-contract": "node --experimental-strip-types --test scripts/verify/payment-contract.test.mjs scripts/verify/payment-legacy-schema.test.mjs scripts/verify/payment-records.test.mjs",
     "test:payment-postgres": "node scripts/verify/payment-postgres.mjs",
     "test:payment-recovery": "node --experimental-strip-types --test scripts/verify/payment-recovery-integration.test.mjs"
   },

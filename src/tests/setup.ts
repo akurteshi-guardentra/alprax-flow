@@ -12,6 +12,7 @@ global.ResizeObserver = vi.fn().mockImplementation(() => ({
 }));
 
 // Node-only generator suites have no browser window; retain the offline guard in both environments.
+if (typeof window !== 'undefined') window.scrollTo = () => {};
 if (typeof window !== 'undefined') Object.defineProperty(window, 'matchMedia', {
   writable: true,
   value: vi.fn().mockImplementation((query) => ({

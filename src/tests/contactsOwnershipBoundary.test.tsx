@@ -23,7 +23,7 @@ beforeEach(() => { vi.clearAllMocks(); mocks.owner = 'A'; mocks.loading = false;
 afterEach(() => { cleanup(); expect(fetch).not.toHaveBeenCalled(); vi.unstubAllGlobals(); });
 describe('Contacts owned display and tool boundary', () => {
   it('shows owned saved contacts and only navigates with the selected current row', () => {
-    render(view()); expect(tool().execute()).toContain('saved-A: Alice'); fireEvent.click(screen.getByRole('button', { name: 'Send' })); expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('/payments', { state: { selectedContact: mocks.recipients[0] } });
+    render(view()); expect(tool().execute()).toContain('saved-A: Alice'); fireEvent.click(screen.getByRole('button', { name: 'Send' })); expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('/send-money', { state: { selectedContact: mocks.recipients[0] } });
     expect(screen.queryByText('Add samples')).not.toBeInTheDocument(); expect(screen.getByText(/Adding, editing and deleting/)).toBeInTheDocument();
   });
   it('blocks retained tools and navigation across A-B-A', () => {

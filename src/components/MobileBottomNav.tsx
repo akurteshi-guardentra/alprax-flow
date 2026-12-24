@@ -1,60 +1,27 @@
-import { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
-import { motion } from "framer-motion";
-import { Home, Wallet, User, Send } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Clock, Home, Send, User } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { cn } from '@/lib/utils';
+
+const tabs = [
+  { icon: Home, path: '/dashboard', label: 'Home' },
+  { icon: Send, path: '/send-money', label: 'Send' },
+  { icon: Clock, path: '/history', label: 'History' },
+  { icon: User, path: '/profile', label: 'Profile' },
+];
 
 export function MobileBottomNav() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [isPressed, setIsPressed] = useState<string | null>(null);
-  
-  const navItems = [
-    { icon: Home, path: "/dashboard", label: "Home" },
-    { icon: Send, path: "/payments", label: "Send" },
-    { icon: Wallet, path: "/wallet", label: "Wallet" },
-    { icon: User, path: "/profile", label: "Profile" },
-  ];
-
-  const handleNavigate = (path: string) => {
-    setIsPressed(path);
-    setTimeout(() => setIsPressed(null), 300);
-    navigate(path);
-  };
-
+  const { pathname } = useLocation();
   return (
-    <motion.div
-      initial={{ y: 100 }}
-      animate={{ y: 0 }}
-      className="fixed bottom-0 left-0 right-0 z-50 bg-gradient-to-t from-slate-900 to-slate-800 shadow-lg border-t border-slate-700 backdrop-blur-lg"
-    >
-      <div className="flex items-center justify-around px-2 pb-safe">
-        {navItems.map((item) => {
-          const isActive = location.pathname === item.path;
-          return (
-            <button
-              key={item.path}
-              onClick={() => handleNavigate(item.path)}
-              className={cn(
-                "flex flex-col items-center py-3 px-1 relative w-full touch-target",
-                isActive ? "text-blue-400" : "text-slate-400"
-              )}
-            >
-              <motion.div
-                animate={isPressed === item.path ? { scale: 0.9 } : { scale: 1 }}
-                transition={{ duration: 0.2 }}
-                className="flex flex-col items-center"
-              >
-                <item.icon className="h-5 w-5 mb-1" />
-                <span className="text-xs">{item.label}</span>
-              </motion.div>
-              {isActive && (
-                <span className="absolute top-2 right-1/2 translate-x-1/2 w-1.5 h-1.5 rounded-full bg-blue-400" />
-              )}
-            </button>
-          );
-        })}
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-50 border-t border-app-line bg-white pb-[env(safe-area-inset-bottom)]">
+      <div className="mx-auto flex max-w-[430px] px-2 pb-2 pt-1">
+        {tabs.map(({ icon: Icon, path, label }) => (
+          <Link key={path} to={path} aria-current={pathname === path ? 'page' : undefined}
+            className={cn('flex h-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-blue',
+              pathname === path ? 'text-app-blue' : 'text-app-muted hover:text-app-ink')}>
+            <Icon aria-hidden className="h-6 w-6" />{label}
+          </Link>
+        ))}
       </div>
-    </motion.div>
+    </nav>
   );
 }

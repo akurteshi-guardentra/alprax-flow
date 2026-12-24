@@ -10,7 +10,7 @@ type HistoryRows = Awaited<ReturnType<typeof getEnhancedTransactionHistory>>;
 export function useTransactionHistory() {
   const queryClient = useQueryClient();
   const { user, loading } = useAuth();
-  const { publicKey } = useStellarAccount();
+  const { publicKey, isLoading: accountLoading, accountsUnavailable = false } = useStellarAccount();
   const { fiatRate, defaultFiat } = useFiatQuote();
   const ownerId = !loading ? user?.id ?? null : null;
   const scope = useMemo(() => ({ ownerId, publicKey }), [ownerId, publicKey]);
@@ -59,9 +59,14 @@ export function useTransactionHistory() {
   };
   return {
     transactions: owned ? query.data.transactions : [],
-    isLoading: loading || (!!ownerId && !!publicKey && (query.isLoading || (!owned && query.isFetching))),
-    error: !!ownerId && !!publicKey && query.isError,
+    isLoading: loading || (!!ownerId && !publicKey && !!accountLoading) || (!!ownerId && !!publicKey && (query.isLoading || (!owned && query.isFetching))),
+    // A failed account lookup must not look like an empty history.
+    error: !!ownerId && (accountsUnavailable || (!!publicKey && query.isError)),
     refetch,
+    retry: () => {
+      if (accountsUnavailable) void queryClient.invalidateQueries({ queryKey: ['stellar', 'accounts', ownerId], exact: true });
+      else void refetch();
+    },
     fiatRate,
     defaultFiat,
   };

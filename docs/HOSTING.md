@@ -8,14 +8,14 @@
 
 The app is a static site on Cloudflare Workers (`wrangler.jsonc`). Cloudflare
 recommends this over Pages for new sites. `.github/workflows/hosting.yml` does
-the deployment. Until `CLOUDFLARE_ACCOUNT_ID` exists, only the checks run.
+the deployment. The Cloudflare account ID is in `wrangler.jsonc`.
 
 ## Settings in GitHub
 
 Repository, under Settings > Secrets and variables > Actions:
 
 - Secret `CLOUDFLARE_API_TOKEN`
-- Variable `CLOUDFLARE_ACCOUNT_ID`
+- Variable `PROD_ENABLED`, set to `true` once prod's own Supabase project is ready
 - Variable `PROD_URL`, the address of the prod site. This starts the hourly test.
 
 Environment `prod`, under Settings > Environments, with its own variables:
@@ -25,6 +25,9 @@ Environment `prod`, under Settings > Environments, with its own variables:
 These three are public values. Never store a Supabase service-role key here. A
 prod deployment stops if one is missing, so prod can't use dev's data. The `dev`
 environment uses the project in `.env` unless it has the same variables.
+
+Environment `dev` only: `STELLAR_AUTH_KEY`, the public key of the dev payment
+server. It turns on sending test XLM. Prod builds ignore it.
 
 Push `develop` first: previews need the `alprax-dev` site to exist.
 

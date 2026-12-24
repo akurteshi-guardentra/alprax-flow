@@ -2,6 +2,7 @@
   // Static hosting on Cloudflare Workers. Always pass --env dev or --env prod.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "alprax",
+  "account_id": "848f49d1fef98312ca8ec85ca84bc459", // Not a secret.
   "compatibility_date": "2026-12-23",
   "workers_dev": true,
   "preview_urls": true,

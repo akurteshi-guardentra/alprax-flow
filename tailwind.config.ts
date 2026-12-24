@@ -74,6 +74,24 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        // Approved app design (Figma "Alprax app screens")
+        app: {
+          navy: "#0B1533",
+          raised: "#1A2750",
+          "navy-muted": "#B7C3E3",
+          route: "#60A5FA",
+          surface: "#F1F4FA",
+          line: "#D9DFEB",
+          control: "#7D89A6",
+          ink: "#0B1533",
+          muted: "#525E7C",
+          blue: "#1D4ED8",
+          "blue-dark": "#1E40AF",
+          soft: "#E6EDFF",
+          success: "#047857",
+          warning: "#92400E",
+          "warning-soft": "#FDF0DA",
+        },
         // Glass effect colors
         glass: {
           DEFAULT: "rgba(255, 255, 255, 0.1)",

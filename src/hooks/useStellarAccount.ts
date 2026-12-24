@@ -192,6 +192,7 @@ export function useStellarAccount() {
     balance, publicKey, accountData, stellarAccounts, primaryAccount, account,
     isLoading: authLoading || (ownerId !== null && (accountsLoading || (!stellarAccounts && accountsFetching)
       || (validPublicKey && (balanceLoading || (!accountData && balanceFetching))))),
+    accountsUnavailable: ownerId !== null && accountsError,
     balanceUnavailable: !!primaryAccount && (!validPublicKey || balanceError),
     isSending: false,
     isFunding: ownerId !== null && fundingScope === scope,

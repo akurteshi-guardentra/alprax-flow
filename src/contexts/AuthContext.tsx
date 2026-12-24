@@ -36,9 +36,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(session?.user ?? null);
         setLoading(false);
 
-        if (event === 'SIGNED_IN') {
-          toast.success('Welcome back!');
-        } else if (event === 'SIGNED_OUT') {
+        // No toast on SIGNED_IN: it also fires on every reload and tab focus.
+        if (event === 'SIGNED_OUT') {
           toast.info('You have been signed out');
         } else if (event === 'TOKEN_REFRESHED') {
           console.log('Token refreshed successfully');

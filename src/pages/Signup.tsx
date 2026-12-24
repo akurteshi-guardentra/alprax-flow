@@ -1,143 +1,85 @@
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { AppButton, Column, PasswordField, Screen, SelectField, TextField, TopBar } from '@/components/app/ui';
+import { supabase } from '@/integrations/supabase/client';
 import { absoluteAppUrl } from '@/lib/app-base';
+import { SIGNUP_COUNTRIES } from '@/lib/constants/countries';
+import { getNextParam, withNext } from '@/lib/next-redirect';
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { useNavigate } from "react-router-dom";
-import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
-import { UnifiedLayout } from "@/components/layout/UnifiedLayout";
-import { getNextParam, withNext } from "@/lib/next-redirect";
+const MIN_PASSWORD = 10;
 
 const Signup = () => {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
+  const [form, setForm] = useState({ country: '', firstName: '', lastName: '', email: '', password: '' });
   const [isLoading, setIsLoading] = useState(false);
+  const set = (field: keyof typeof form) => (event: { target: { value: string } }) => setForm(current => ({ ...current, [field]: event.target.value }));
+  const toLogin = () => {
+    const next = getNextParam();
+    navigate(next ? withNext('/login', next) : '/login');
+  };
 
-  const handleSignUp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (!email || !password || !firstName || !lastName) {
+  const handleSignUp = async (event: FormEvent) => {
+    event.preventDefault();
+    const firstName = form.firstName.trim(), lastName = form.lastName.trim(), email = form.email.trim();
+    if (!form.country || !firstName || !lastName || !email || !form.password) {
       toast.error('Please fill in all fields');
       return;
     }
-    
+    if (form.password.length < MIN_PASSWORD) {
+      toast.error(`Choose a password with at least ${MIN_PASSWORD} characters`);
+      return;
+    }
     try {
       setIsLoading(true);
-      
       const { data, error } = await supabase.auth.signUp({
         email,
-        password,
+        password: form.password,
         options: {
-          emailRedirectTo: absoluteAppUrl(getNextParam() ?? "/dashboard"),
-          data: {
-            first_name: firstName,
-            last_name: lastName,
-          },
-        }
+          emailRedirectTo: absoluteAppUrl(getNextParam() ?? '/dashboard'),
+          data: { first_name: firstName, last_name: lastName, country: form.country },
+        },
       });
-      
       if (error) throw error;
-      
       if (data.user) {
-        toast.success('Sign up successful! Please check your email for verification.');
-        const next = getNextParam();
-        if (data.session) navigate(next ?? '/dashboard');
-        else navigate(next ? withNext('/login', next) : '/login');
+        toast.success('Account created. Please check your email to confirm it.');
+        if (data.session) navigate(getNextParam() ?? '/dashboard');
+        else toLogin();
       }
     } catch (error) {
-      console.error('Signup error:', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to sign up');
+      toast.error(error instanceof Error ? error.message : 'We could not create your account. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <UnifiedLayout 
-      showBackButton 
-      onBack={() => navigate('/welcome')}
-      title="Create Account"
-      subtitle="International payments on Stellar, now in testnet preview"
-    >
-      <div className="max-w-md mx-auto">
-        <div className="glass-card modern-shadow p-8">
-          <div className="unified-header mb-8">
-            <div>
-              <h2 className="unified-title">Create Account</h2>
-              <p className="unified-subtitle">
-                International payments on Stellar, now in testnet preview
-              </p>
+    <Screen>
+      <TopBar onBack={() => navigate('/welcome')} />
+      <Column className="flex flex-1 flex-col pb-[calc(2rem+env(safe-area-inset-bottom))] pt-1">
+        <h1 className="mb-5 text-[26px] font-bold tracking-tight">Create your account</h1>
+        <form onSubmit={handleSignUp} className="flex flex-1 flex-col justify-between gap-8">
+          <div className="space-y-5">
+            <SelectField label="Where do you live?" value={form.country} onChange={set('country')} autoComplete="country" required>
+              <option value="" disabled>Choose a country</option>
+              {SIGNUP_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            </SelectField>
+            <div className="grid grid-cols-2 gap-3">
+              <TextField label="First name" value={form.firstName} onChange={set('firstName')} autoComplete="given-name" required />
+              <TextField label="Last name" value={form.lastName} onChange={set('lastName')} autoComplete="family-name" required />
             </div>
+            <TextField label="Email" type="email" value={form.email} onChange={set('email')} autoComplete="email" required />
+            <PasswordField label="Password" value={form.password} onChange={set('password')} hint={`At least ${MIN_PASSWORD} characters`}
+              minLength={MIN_PASSWORD} autoComplete="new-password" required />
           </div>
-          
-          <form onSubmit={handleSignUp} className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
-                type="text"
-                placeholder="First Name"
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                className="bg-white/10 border-white/10 text-white placeholder:text-white/40"
-                required
-              />
-              <Input
-                type="text"
-                placeholder="Last Name"
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                className="bg-white/10 border-white/10 text-white placeholder:text-white/40"
-                required
-              />
-            </div>
-            
-            <Input
-              type="email"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="bg-white/10 border-white/10 text-white placeholder:text-white/40"
-              required
-            />
-            
-            <Input
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="bg-white/10 border-white/10 text-white placeholder:text-white/40"
-              required
-            />
-            
-            <div className="space-y-4">
-              <Button 
-                type="submit" 
-                className="w-full bg-white text-black hover:bg-white/90 flex items-center justify-center"
-                disabled={isLoading}
-              >
-                {isLoading ? 'Creating account...' : 'Create Account'}
-              </Button>
-
-              <div className="text-center">
-                <button 
-                  type="button"
-                  onClick={() => {
-                    const next = getNextParam();
-                    navigate(next ? withNext("/login", next) : "/login");
-                  }}
-                  className="text-sm text-white/60 hover:text-white transition-colors"
-                >
-                  Already have an account? Sign in
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-      </div>
-    </UnifiedLayout>
+          <div className="space-y-3.5">
+            <p className="text-sm text-app-muted">You'll need a passport or ID card before your first transfer.</p>
+            <AppButton type="submit" disabled={isLoading}>{isLoading ? 'Creating account…' : 'Create account'}</AppButton>
+            <button type="button" onClick={toLogin} className="min-h-11 w-full text-sm font-semibold text-app-blue hover:underline">Already have an account? Sign in</button>
+          </div>
+        </form>
+      </Column>
+    </Screen>
   );
 };
 

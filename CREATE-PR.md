@@ -24,8 +24,8 @@ This PR adds:
 - gh-pages package for easy deployment from local environments
 - Comprehensive deployment scripts (PowerShell and Batch) for different workflows
 - SPA routing support with 404.html for GitHub Pages
-- Extensive documentation for deployment, PR processes, and Lovable integration
-- Configuration for cross-environment compatibility (Lovable, local, GitHub Pages)
+- Extensive documentation for deployment and PR processes
+- Configuration for cross-environment compatibility (local, GitHub Pages)
 - Environment-aware settings that adapt to different deployment contexts
 
 After merging, the site will be automatically deployed to GitHub Pages and will be available at:
@@ -61,12 +61,3 @@ After the GitHub Actions workflow completes (typically 2-5 minutes):
 1. Visit your site at https://atdheekurteshi.github.io/alprax-flow/
 2. Check that navigation works properly
 3. Test the core functionality
-
-## Lovable Integration
-
-After the PR is merged and deployment is successful:
-
-1. Open the project in Lovable: https://lovable.dev/projects/68de21be-8dfb-45ac-88dd-2da960ee8f93
-2. Click on the Source Control icon in the sidebar
-3. Click "Pull changes" to fetch the latest code from GitHub
-4. Your Lovable environment will now be in sync with the deployed GitHub Pages version

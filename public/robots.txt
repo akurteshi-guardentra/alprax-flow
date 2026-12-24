@@ -1,5 +1,3 @@
 # robots.txt for Alprax Flow
 User-agent: *
 Allow: /
-
-Sitemap: https://alprax-flow.lovable.app/sitemap.xml

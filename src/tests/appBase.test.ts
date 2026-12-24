@@ -22,7 +22,7 @@ describe.each(['/', '/alprax-flow/'])('hosting boundary %s', base => {
     expect(appBasePath()).toBe(base);
   });
   it('keeps canonical consent next app-local and query/hash intact', () => {
-    const local = '/.lovable/oauth/consent?authorization_id=fixture%26value#section';
+    const local = '/oauth/consent?authorization_id=fixture%26value#section';
     const hosted = hostedAppPath(local, base);
     expect(appLocalPath(hosted, base)).toBe(local);
     const login = hostedAppPath(withNext('/login', local), base);

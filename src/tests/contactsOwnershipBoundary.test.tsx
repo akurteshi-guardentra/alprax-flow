@@ -7,7 +7,6 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mocks.owner ?
 vi.mock('@/hooks/useFavoriteRecipients', () => ({ useFavoriteRecipients: () => ({ recipients: mocks.recipients, isLoading: mocks.busy, recipientsError: mocks.error, refetchRecipients: mocks.refetch }) }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }));
 vi.mock('use-webmcp-tool', () => ({ useWebMCP: (tool: { execute: () => unknown }) => { mocks.tools.push(tool); } }));
-vi.mock('@/lib/webmcp-telemetry', () => ({ runWebMCPTool: (_name: string, action: () => unknown) => action() }));
 vi.mock('@/components/ui/button', () => ({ Button: ({ onClick, children, 'aria-label': label }: ButtonHTMLAttributes<HTMLButtonElement>) => {
   const run = () => onClick?.({} as React.MouseEvent<HTMLButtonElement>); mocks.handles.push({ label: label || children, run });
   return <button aria-label={label} onClick={run}>{children}</button>;

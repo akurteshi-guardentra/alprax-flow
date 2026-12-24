@@ -8,7 +8,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useFavoriteRecipients } from '@/hooks/useFavoriteRecipients';
 import type { FavoriteRecipient } from '@/types/favoriteRecipient';
 import { useWebMCP } from 'use-webmcp-tool';
-import { runWebMCPTool } from '@/lib/webmcp-telemetry';
 import { COPY } from '@/lib/constants/copy';
 
 const Contacts = () => {
@@ -29,7 +28,7 @@ const Contacts = () => {
     name: 'read_visible_contacts',
     description: 'Read the saved recipients currently shown on the Contacts page; does not send money or change the page.',
     annotations: { readOnlyHint: true, untrustedContentHint: true },
-    execute: () => runWebMCPTool('read_visible_contacts', () => {
+    execute: () => {
       const current = committed.current;
       if (current?.scope !== scope) throw new Error(COPY.AGENT.CONTACTS_UNAVAILABLE);
       if (current.loading) return COPY.AGENT.CONTACTS_LOADING;
@@ -37,7 +36,7 @@ const Contacts = () => {
       return current.contacts.length === 0 ? COPY.AGENT.CONTACTS_EMPTY : current.contacts.map(contact =>
         contact.id + ': ' + contact.recipient_name + ' — ' + (contact.relationship || 'Contact') + ', ' + contact.country + ', ' + contact.currency
       ).join('\n');
-    }),
+    },
   });
   const handleSendMoney = (id: string) => {
     const current = committed.current;

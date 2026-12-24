@@ -25,8 +25,8 @@ const encoded = (path: string) => `${origin}/alprax-flow/?__alprax_path=${encode
 describe('actual Pages HTML bootstrap scripts', () => {
   it.each([
     '/alprax-flow/dashboard',
-    '/alprax-flow/.lovable/oauth/consent?authorization_id=fixture%26nested%3Dvalue',
-    '/alprax-flow/login?next=%2F.lovable%2Foauth%2Fconsent%3Fauthorization_id%3Dfixture',
+    '/alprax-flow/oauth/consent?authorization_id=fixture%26nested%3Dvalue',
+    '/alprax-flow/login?next=%2Foauth%2Fconsent%3Fauthorization_id%3Dfixture',
     '/alprax-flow/reset-password?code=synthetic-code&next=%2Fdashboard',
     '/alprax-flow/payments?literal=%252F&space=a+b&empty=',
   ])('round trips path/query with fragment kept only in the hash: %s', path => {

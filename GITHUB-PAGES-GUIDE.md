@@ -63,13 +63,3 @@ Your site is available at: https://atdheekurteshi.github.io/alprax-flow/
 5. **If you get a 404 error after deployment**:
    - Check that the 404.html file is in place in the dist folder before deploying
    - Make sure the base path in vite.config.ts is set to '/alprax-flow/'
-
-## Special Considerations for Lovable
-
-Since you mentioned pulling changes to "lovable", make sure:
-
-1. Create and merge pull requests to main first
-2. Deploy to GitHub Pages only after ensuring the main branch is stable
-3. Only then pull changes into your "lovable" environment
-
-This ensures a clean workflow where "lovable" always gets stable, tested code that's already been successfully deployed.

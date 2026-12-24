@@ -1,14 +1,11 @@
+import type { CapacitorConfig } from '@capacitor/cli';
 
-import { CapacitorConfig } from '@capacitor/cli';
-
+// The app ships the web build from `dist`; it never loads a remote site.
 const config: CapacitorConfig = {
-  appId: 'app.lovable.68de21be8dfb45ac88dd2da960ee8f93',
-  appName: 'alprax-flow',
+  // Permanent once published to a store. Change it before then or not at all.
+  appId: 'com.alprax.app',
+  appName: 'Alprax',
   webDir: 'dist',
-  server: {
-    url: 'https://68de21be-8dfb-45ac-88dd-2da960ee8f93.lovableproject.com?forceHideBadge=true',
-    cleartext: true
-  },
   ios: {
     contentInset: 'always'
   },

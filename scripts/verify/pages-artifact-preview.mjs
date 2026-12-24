@@ -130,7 +130,7 @@ try {
     assert.equal(response.status, 200); assert.deepEqual(response.body, files.get(key));
     assert.equal(response.type, mime[extname(key)] || 'application/octet-stream'); assertions++;
   }
-  for (const path of ['dashboard', 'login?next=%2Fdashboard', '.lovable/oauth/consent?authorization_id=synthetic%26value', 'reset-password?code=synthetic-code', 'payments?literal=%252F&space=a+b&empty=']) {
+  for (const path of ['dashboard', 'login?next=%2Fdashboard', 'oauth/consent?authorization_id=synthetic%26value', 'reset-password?code=synthetic-code', 'payments?literal=%252F&space=a+b&empty=']) {
     const full = base + path; const hash = '#access_token=synthetic-fixture&type=recovery';
     const response = await request(full); assert.equal(response.status, 404); assert.deepEqual(response.body, files.get('404.html'));
     const redirect = bootstrap(missing, 'alprax-pages-redirect', origin + full + hash);

@@ -8,7 +8,7 @@ describe('OAuth consent return paths', () => {
     expect(getNextParam('?next=' + encodeURIComponent(path))).toBeNull();
   });
   it('preserves consent query parameters and fragment through login and signup', () => {
-    const path = '/.lovable/oauth/consent?authorization_id=request-123#approve';
+    const path = '/oauth/consent?authorization_id=request-123#approve';
     expect(getNextParam(withNext('/login', path).split('?').slice(1).join('?'))).toBe(path);
     expect(getNextParam(withNext('/signup', path).split('?').slice(1).join('?'))).toBe(path);
   });
@@ -17,6 +17,6 @@ describe('OAuth consent return paths', () => {
     expect(getNextParam(`?next=${encodeURIComponent(path)}`)).toBeNull();
   });
   it('returns the canonical local path rather than the raw input', () => {
-    expect(getNextParam('?next=' + encodeURIComponent('/a/../.lovable/oauth/consent?authorization_id=x#ok'))).toBe('/.lovable/oauth/consent?authorization_id=x#ok');
+    expect(getNextParam('?next=' + encodeURIComponent('/a/../oauth/consent?authorization_id=x#ok'))).toBe('/oauth/consent?authorization_id=x#ok');
   });
 });

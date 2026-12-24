@@ -33,19 +33,19 @@ describe.each(['/', '/alprax-flow/'])('auth callback hosting %s', base => {
     await waitFor(() => expect(mocks.reset).toHaveBeenCalledWith('fixture@example.invalid', { redirectTo: `https://fixture.invalid${base}reset-password` }));
   });
   it('Signup preserves app-local canonical consent next in its email callback', async () => {
-    const next = '/.lovable/oauth/consent?authorization_id=fixture'; mocks.location.search = '?next=' + encodeURIComponent(next);
+    const next = '/oauth/consent?authorization_id=fixture'; mocks.location.search = '?next=' + encodeURIComponent(next);
     render(<Signup />);
     for (const [placeholder, value] of [['First Name', 'Test'], ['Last Name', 'User'], ['Email', 'fixture@example.invalid'], ['Password', 'synthetic-password']]) fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
     fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
     await waitFor(() => expect(mocks.signup).toHaveBeenCalled());
-    expect(mocks.signup.mock.calls[0][0].options.emailRedirectTo).toBe(`https://fixture.invalid${base}.lovable/oauth/consent?authorization_id=fixture`);
+    expect(mocks.signup.mock.calls[0][0].options.emailRedirectTo).toBe(`https://fixture.invalid${base}oauth/consent?authorization_id=fixture`);
     expect(mocks.navigate).toHaveBeenCalledWith('/login?next=' + encodeURIComponent(next));
   });
   it('unauthenticated consent redirects to hosted login with app-local next and no fragment transport', async () => {
-    mocks.location.pathname = `${base}.lovable/oauth/consent`; mocks.location.search = '?authorization_id=fixture'; mocks.location.hash = '#private-fixture-fragment';
+    mocks.location.pathname = `${base}oauth/consent`; mocks.location.search = '?authorization_id=fixture'; mocks.location.hash = '#private-fixture-fragment';
     render(<OAuthConsent />); await waitFor(() => expect(mocks.location.href).not.toBe(''));
     const login = new URL(mocks.location.href, mocks.location.origin);
-    expect(login.pathname).toBe(`${base}login`); expect(getNextParam(login.search)).toBe('/.lovable/oauth/consent?authorization_id=fixture');
+    expect(login.pathname).toBe(`${base}login`); expect(getNextParam(login.search)).toBe('/oauth/consent?authorization_id=fixture');
     expect(mocks.location.href).not.toContain('private-fixture-fragment'); expect(mocks.oauth).not.toHaveBeenCalled();
   });
 });

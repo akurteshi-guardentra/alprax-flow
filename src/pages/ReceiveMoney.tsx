@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { AppButton, Column, Screen, TopBar } from '@/components/app/ui';
+import { Actions, AppButton, Screen } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useStellarAccount } from '@/hooks/useStellarAccount';
 import { payLink } from '@/lib/pay-link';
@@ -15,8 +15,8 @@ function CodeImage({ value }: { value: string }) {
     return { size: modules.size, path: cells };
   }, [value]);
   return (
-    <svg role="img" aria-label="Your code" data-link={value} viewBox={`-4 -4 ${size + 8} ${size + 8}`} shapeRendering="crispEdges" className="w-full max-w-[232px] rounded-xl bg-white">
-      <path fill="#0B1533" d={path} />
+    <svg role="img" aria-label="Your code" data-link={value} viewBox={`-4 -4 ${size + 8} ${size + 8}`} shapeRendering="crispEdges" className="mx-auto w-[min(232px,64%)] rounded-[26px] border-2 border-app-line bg-white">
+      <path fill="#3b1a3f" d={path} />
     </svg>
   );
 }
@@ -31,35 +31,26 @@ const ReceiveMoney = () => {
   const ready = !!publicKey && !!email;
 
   return (
-    <Screen>
-      <TopBar title="Receive" onBack={() => navigate('/dashboard')} />
-      <Column className="flex flex-1 flex-col justify-between gap-8 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-1">
-        {!ready ? (
-          isLoading && !publicKey ? <p role="status" className="text-app-muted">Loading your code…</p>
-            : accountsUnavailable || !email ? <p role="alert">We can't show your code right now. Please try again in a moment.</p>
-            : <>
-              <p>Your account isn't ready to get money yet. Finish setting it up first.</p>
-              <AppButton onClick={() => navigate('/dashboard')}>Back to home</AppButton>
-            </>
-        ) : <>
-          <div className="space-y-5">
-            <h2 className="text-[26px] font-bold leading-8 tracking-tight">Get money from anyone on Alprax</h2>
-            <div className="flex flex-col items-center gap-4 rounded-2xl bg-app-surface px-4 py-5 text-center">
-              <CodeImage value={payLink(email)} />
-              <div className="w-full">
-                {name && <p className="break-words text-lg font-semibold tracking-tight">{name}</p>}
-                <p className="break-words text-app-muted">{email}</p>
-              </div>
-            </div>
-            <p className="text-app-muted">They scan this code or open your link. Both show your email, so share them only with people you know.</p>
-            <p className="text-sm text-app-muted">Test money only for now. Real transfers aren't open yet.</p>
-          </div>
-          <div className="space-y-3">
-            <AppButton onClick={() => void shareText('Send me money with Alprax', payLink(email), 'Link copied')}>Share my link</AppButton>
-            <AppButton tone="secondary" onClick={() => void copyText(email, 'Email copied')}>Copy my email</AppButton>
-          </div>
-        </>}
-      </Column>
+    <Screen title="Get money" sub="From anyone on Alprax." onBack={() => navigate('/dashboard')}>
+      {!ready ? (
+        isLoading && !publicKey ? <p role="status">Loading your code…</p>
+          : accountsUnavailable || !email ? <p role="alert">We can't show your code right now. Please try again in a moment.</p>
+          : <>
+            <p>Your account isn't ready to get money yet. Finish setting it up first.</p>
+            <Actions><AppButton onClick={() => navigate('/dashboard')}>Go to Home</AppButton></Actions>
+          </>
+      ) : <>
+        <CodeImage value={payLink(email)} />
+        <div className="mt-3 text-center">
+          {name && <p className="text-lg font-bold [overflow-wrap:anywhere]">{name}</p>}
+          <p className="[overflow-wrap:anywhere]">{email}</p>
+          <p className="mt-2 text-[15px] text-app-muted">They scan this code or open your link. Both show your email, so share them only with people you know. Test money only for now.</p>
+        </div>
+        <Actions>
+          <AppButton onClick={() => void shareText('Send me money with Alprax', payLink(email), 'Link copied')}>Share my link</AppButton>
+          <AppButton tone="secondary" onClick={() => void copyText(email, 'Email copied')}>Copy my email</AppButton>
+        </Actions>
+      </>}
     </Screen>
   );
 };

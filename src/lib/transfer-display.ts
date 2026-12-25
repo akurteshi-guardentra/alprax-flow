@@ -6,9 +6,26 @@ export type TransferState = 'arrived' | 'failed' | 'checking';
 
 const isMoneyCurrency = (value: unknown): value is MoneyCurrency => value === 'EUR' || value === 'USD' || value === 'GBP';
 
+let moneyLocale = 'en-US';
+/** Amounts are written the way they are in the person's own country, like "1.240,50 €" in Germany. */
+export function setMoneyLocale(locale: string) { moneyLocale = locale; }
+
+const moneyFormat = (currency: MoneyCurrency) => new Intl.NumberFormat(moneyLocale, { style: 'currency', currency, currencyDisplay: 'narrowSymbol' });
+
 export function formatMoney(amount: number, currency: MoneyCurrency): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount);
+  return moneyFormat(currency).format(amount);
 }
+
+/** The same amount in pieces, so the cents can be drawn smaller. */
+export function moneyParts(amount: number, currency: MoneyCurrency): { text: string; main: string; cents: string; after: string } {
+  const parts = moneyFormat(currency).formatToParts(amount);
+  const cut = parts.findIndex(part => part.type === 'decimal');
+  const join = (from: number, to?: number) => parts.slice(from, to).map(part => part.value).join('');
+  return { text: join(0), main: join(0, cut), cents: join(cut, cut + 2), after: join(cut + 2).trim() };
+}
+
+/** What stands between whole money and cents, for the amount keypad. */
+export const decimalMark = (): string => new Intl.NumberFormat(moneyLocale).formatToParts(1.5).find(part => part.type === 'decimal')?.value ?? '.';
 
 /** Amount in everyday money. Returns null rather than guess when no recorded amount or live rate exists. */
 export function transferMoney(row: TransferRow, eurRate: number): { amount: number; currency: MoneyCurrency; approximate: boolean } | null {
@@ -75,4 +92,21 @@ export function groupByMonth(rows: TransferRow[], eurRate: number, now = new Dat
       sent: exact && first ? formatMoney(sent.reduce((sum, money) => sum + Math.round((money?.amount ?? 0) * 100), 0) / 100, first.currency) : null,
     };
   });
+}
+
+/** What the newest month's sent money went to, largest first. Null unless every amount is exact and in one currency. */
+export function sentByPerson(rows: TransferRow[], eurRate: number): { currency: MoneyCurrency; total: number; people: { name: string; amount: number }[] } | null {
+  const sent = rows.filter(row => row.transaction_type === 'sent' && transferState(row.status) === 'arrived');
+  const people = new Map<string, number>();
+  let currency: MoneyCurrency | null = null;
+  for (const row of sent) {
+    const money = transferMoney(row, eurRate);
+    if (!money || money.approximate || (currency && money.currency !== currency)) return null;
+    currency = money.currency;
+    const name = transferTitle(row);
+    people.set(name, (people.get(name) ?? 0) + Math.round(money.amount * 100));
+  }
+  if (!currency) return null;
+  const list = [...people].map(([name, cents]) => ({ name, amount: cents / 100 })).sort((a, b) => b.amount - a.amount);
+  return { currency, total: [...people.values()].reduce((sum, cents) => sum + cents, 0) / 100, people: list };
 }

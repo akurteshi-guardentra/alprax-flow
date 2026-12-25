@@ -1,11 +1,11 @@
 import { appBasePath } from '@/lib/app-base';
 import ResetPassword from './pages/ResetPassword';
 
-import React, { useEffect } from "react";
+import React, { useEffect, useLayoutEffect } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import GlobalErrorBoundary from "@/components/error/GlobalErrorBoundary";
@@ -23,7 +23,6 @@ import { performanceMonitor } from "@/utils/performance";
 import { ENV } from "@/config/environment";
 import { useIsMobile } from "@/hooks/use-mobile";
 import Welcome from "./pages/Welcome";
-import Splash from "./pages/Splash";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Dashboard from "./pages/Dashboard";
@@ -38,6 +37,12 @@ import RequestMoney from "./pages/RequestMoney";
 import AddFunds from "./pages/AddFunds";
 import Contacts from "./pages/Contacts";
 import Settings from "./pages/Settings";
+import SignInSafety from "./pages/SignInSafety";
+import Notifications from "./pages/Notifications";
+import ForgotPassword from "./pages/ForgotPassword";
+import { setMe } from "@/components/app/scenery/looks";
+import { landOf } from "@/lib/land";
+import { setMoneyLocale } from "@/lib/transfer-display";
 import Help from "./pages/Help";
 import Setup2FA from "./pages/Setup2FA";
 import BiometricAuthSetup from "./pages/BiometricAuthSetup";
@@ -62,15 +67,25 @@ const queryClient = new QueryClient({
   },
 });
 
+/** Pages in the new look, which carry the menu on computers as well. */
+const REDESIGNED = ['/dashboard', '/send-money', '/receive-money', '/history', '/profile', '/help', '/contacts', '/kyc', '/add-funds', '/setup-2fa'];
+
 const RouteAwareMobileNav: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
-  const location = useLocation();
+  const { pathname } = useLocation();
   const { user } = useAuth();
-  // The redesigned tabs rely on this bar at every screen size.
-  const redesigned = ['/dashboard', '/history'].includes(location.pathname);
+  const redesigned = REDESIGNED.some(path => pathname === path || pathname.startsWith(`${path}/`));
   if (!user || (!isMobile && !redesigned)) return null;
-  const hideOn = ['/payments', '/send-money', '/receive-money', '/history/', '/request', '/add-funds'];
-  const shouldHide = hideOn.some((p) => location.pathname.startsWith(p));
-  return shouldHide ? null : <MobileBottomNav />;
+  // On phones a redesigned screen without room for the menu covers it; older pages are listed here.
+  return ['/payments', '/request', '/login', '/oauth'].some(path => pathname.startsWith(path)) ? null : <MobileBottomNav />;
+};
+
+/** The person's own country sets the scenery and how amounts are written. */
+const CountrySync = ({ children }: { children: React.ReactNode }) => {
+  const { user } = useAuth();
+  const country: unknown = user?.user_metadata?.country;
+  setMoneyLocale(landOf(country).locale);
+  useLayoutEffect(() => setMe(user?.id ?? null, country), [user?.id, country]);
+  return <>{children}</>;
 };
 
 const AppContent = () => {
@@ -104,6 +119,7 @@ const AppContent = () => {
             <TooltipProvider>
               <Toaster position="top-center" />
               <ConnectionStatus />
+              <CountrySync>
               <BrowserRouter basename={appBasePath().slice(0, -1) || "/"}>
                 <Routes>
                   <Route path="/" element={
@@ -116,12 +132,9 @@ const AppContent = () => {
                       <Welcome />
                     </AuthGuard>
                   } />
-                  <Route path="/splash" element={
-                    <AuthGuard requireAuth={false}>
-                      <Splash />
-                    </AuthGuard>
-                  } />
+                  <Route path="/splash" element={<Navigate to="/welcome" replace />} />
                   <Route path="/reset-password" element={<ResetPassword />} />
+                  <Route path="/forgot-password" element={<ForgotPassword />} />
                   <Route path="/login" element={
                     <AuthGuard requireAuth={false}>
                       <Login />
@@ -139,11 +152,11 @@ const AppContent = () => {
                   } />
                   <Route path="/wallet" element={<AuthGuard requireAuth={true}><Wallet /></AuthGuard>} />
                   <Route path="/cards" element={<AuthGuard requireAuth={true}><Wallet /></AuthGuard>} />
-                  <Route path="/profile" element={
-                    <AuthGuard requireAuth={true}>
-                      <Profile />
-                    </AuthGuard>
-                  } />
+                  <Route path="/profile" element={<AuthGuard requireAuth={true}><Settings /></AuthGuard>} />
+                  <Route path="/profile/details" element={<AuthGuard requireAuth={true}><Profile /></AuthGuard>} />
+                  <Route path="/profile/country" element={<AuthGuard requireAuth={true}><Profile section="country" /></AuthGuard>} />
+                  <Route path="/profile/safety" element={<AuthGuard requireAuth={true}><SignInSafety /></AuthGuard>} />
+                  <Route path="/profile/notifications" element={<AuthGuard requireAuth={true}><Notifications /></AuthGuard>} />
                   <Route path="/send-money" element={
                     <AuthGuard requireAuth={true}>
                       <SendMoney />
@@ -189,11 +202,7 @@ const AppContent = () => {
                       <Contacts />
                     </AuthGuard>
                   } />
-                  <Route path="/settings" element={
-                    <AuthGuard requireAuth={true}>
-                      <Settings />
-                    </AuthGuard>
-                  } />
+                  <Route path="/settings" element={<Navigate to="/profile" replace />} />
                   <Route path="/help" element={
                     <AuthGuard requireAuth={true}>
                       <Help />
@@ -259,6 +268,7 @@ const AppContent = () => {
                   </>
                 )}
               </BrowserRouter>
+              </CountrySync>
             </TooltipProvider>
           </AuthProvider>
         </QueryClientProvider>

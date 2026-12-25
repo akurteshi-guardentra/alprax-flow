@@ -5,11 +5,12 @@ import { cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
 // Mock browser APIs that may not be available in the test environment
-global.ResizeObserver = vi.fn().mockImplementation(() => ({
-  observe: vi.fn(),
-  unobserve: vi.fn(),
-  disconnect: vi.fn()
-}));
+// A plain class: suites that reset every mock must not break it.
+global.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 // Node-only generator suites have no browser window; retain the offline guard in both environments.
 if (typeof window !== 'undefined') window.scrollTo = () => {};

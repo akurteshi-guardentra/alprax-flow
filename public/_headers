@@ -3,3 +3,8 @@
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000
+
+# Built files have their content in their name. The time is short on purpose: during an update an address
+# can answer with the start page for a moment, and phones must not keep that for long.
+/assets/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=31536000

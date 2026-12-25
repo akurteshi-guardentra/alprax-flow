@@ -18,6 +18,8 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
     ],
+    // Phones that no longer get updates too, such as an iPhone 7 (iOS 15).
+    build: { target: ['es2020', 'chrome87', 'edge88', 'firefox78', 'safari14'] },
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),

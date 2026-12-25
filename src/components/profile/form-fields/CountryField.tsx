@@ -1,11 +1,6 @@
-
-import { Label } from "@/components/ui/label";
-import { CountrySelector } from "@/components/ui/country-selector";
+import { SelectField } from "@/components/app/ui";
+import { SIGNUP_COUNTRIES } from "@/lib/constants/countries";
 import { Profile } from "@/types/profile";
-import { motion } from "framer-motion";
-import { useOptimizedAnimations } from "@/hooks/use-optimized-animations";
-import { useNetworkAwareLoading } from "@/hooks/use-network-aware-loading";
-import { useDataSaverMode } from "@/hooks/use-data-saver";
 
 interface CountryFieldProps {
   profile: Profile | null;
@@ -13,41 +8,14 @@ interface CountryFieldProps {
 }
 
 export const CountryField = ({ profile, setProfile }: CountryFieldProps) => {
-  const { shouldAnimate, getTransition } = useOptimizedAnimations();
-  const { isDataSaverEnabled, isLowEndDevice } = useDataSaverMode();
-
-  const handleCountryChange = (countryCode: string) => {
-    if (profile) {
-      setProfile({
-        ...profile,
-        country: countryCode
-      });
-    }
-  };
-
+  const value = profile?.country || '';
+  // Older profiles may hold a name, or a country that isn't offered at sign-up. Keep it until the person changes it.
+  const known = SIGNUP_COUNTRIES.some(([code]) => code === value);
   return (
-    <motion.div 
-      className="space-y-2"
-      initial={shouldAnimate ? { opacity: 0, x: -10 } : undefined}
-      animate={{ opacity: 1, x: 0 }}
-      transition={getTransition({ duration: 0.3, delay: 0.2 })}
-    >
-      <Label htmlFor="country" className="text-white">
-        Country
-      </Label>
-      <div className="relative">
-        <CountrySelector
-          value={profile?.country || ""}
-          onSelect={handleCountryChange}
-          className="bg-white/10 border-white/20 text-white"
-        />
-      </div>
-      
-      {isDataSaverEnabled && (
-        <div className="text-xs text-white/50 mt-1">
-          Data saver mode: Country list optimized
-        </div>
-      )}
-    </motion.div>
+    <SelectField label="Where do you live?" autoComplete="country" value={value} onChange={event => { if (profile) setProfile({ ...profile, country: event.target.value }); }}>
+      {!value && <option value="" disabled>Choose a country</option>}
+      {value && !known && <option value={value}>{value}</option>}
+      {SIGNUP_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+    </SelectField>
   );
 };

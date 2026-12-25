@@ -23,8 +23,8 @@ beforeEach(() => { vi.clearAllMocks(); mocks.owner = 'A'; mocks.loading = false;
 afterEach(() => { cleanup(); expect(fetch).not.toHaveBeenCalled(); vi.unstubAllGlobals(); });
 describe('Contacts owned display and tool boundary', () => {
   it('shows owned saved contacts and only navigates with the selected current row', () => {
-    render(view()); expect(tool().execute()).toContain('saved-A: Alice'); fireEvent.click(screen.getByRole('button', { name: 'Send' })); expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('/send-money', { state: { selectedContact: mocks.recipients[0] } });
-    expect(screen.queryByText('Add samples')).not.toBeInTheDocument(); expect(screen.getByText(/Adding, editing and deleting/)).toBeInTheDocument();
+    render(view()); expect(tool().execute()).toContain('saved-A: Alice'); fireEvent.click(screen.getByRole('button', { name: 'Send to Alice' })); expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('/send-money', { state: { selectedContact: mocks.recipients[0] } });
+    expect(screen.queryByText('Add samples')).not.toBeInTheDocument(); expect(screen.getByText(/You can't add, change or remove people/)).toBeInTheDocument();
   });
   it('blocks retained tools and navigation across A-B-A', () => {
     const mounted = render(view()); const oldTool = tool(); const oldSend = send(); mocks.owner = 'B'; mocks.recipients = [recipient('B', 'Bob')]; mounted.rerender(view()); expect(screen.queryByText('Alice')).not.toBeInTheDocument(); expect(tool().execute()).toContain('Bob'); expect(() => oldTool.execute()).toThrow(); oldSend();
@@ -34,10 +34,10 @@ describe('Contacts owned display and tool boundary', () => {
     const mounted = render(view()); const oldTool = tool(); const oldSend = send(); mocks.recipients = []; mounted.rerender(view()); oldSend(); expect(mocks.navigate).not.toHaveBeenCalled(); expect(oldTool.execute()).not.toContain('Alice'); mounted.unmount(); expect(() => oldTool.execute()).toThrow(); oldSend(); expect(mocks.navigate).not.toHaveBeenCalled();
   });
   it('distinguishes empty, unavailable and retry without exposing raw errors', () => {
-    mocks.recipients = []; const mounted = render(view()); expect(screen.getByText('No contacts yet')).toBeInTheDocument(); mocks.error = new Error('private'); mounted.rerender(view()); expect(screen.getByRole('alert')).toHaveTextContent('Contacts are unavailable.'); expect(() => tool().execute()).toThrow(); expect(screen.queryByText('private')).not.toBeInTheDocument(); fireEvent.click(screen.getByText('Retry')); expect(mocks.refetch).toHaveBeenCalledOnce();
+    mocks.recipients = []; const mounted = render(view()); expect(screen.getByText('Nobody saved yet')).toBeInTheDocument(); mocks.error = new Error('private'); mounted.rerender(view()); expect(screen.getByRole('alert')).toHaveTextContent("We can't show your people right now."); expect(() => tool().execute()).toThrow(); expect(screen.queryByText('private')).not.toBeInTheDocument(); fireEvent.click(screen.getByText('Try again')); expect(mocks.refetch).toHaveBeenCalledOnce();
   });
   it('hides foreign rows and loading/logout data from view and tool', () => {
-    mocks.recipients = [recipient('B')]; const mounted = render(view()); expect(screen.queryByText('Alice')).not.toBeInTheDocument(); expect(tool().execute()).not.toContain('Alice'); mocks.loading = true; mounted.rerender(view()); expect(screen.getByText('Loading contacts...')).toBeInTheDocument(); expect(tool().execute()).not.toContain('Alice'); mocks.loading = false; mocks.owner = null; mounted.rerender(view()); expect(() => tool().execute()).toThrow(); expect(screen.getByRole('alert')).toBeInTheDocument();
+    mocks.recipients = [recipient('B')]; const mounted = render(view()); expect(screen.queryByText('Alice')).not.toBeInTheDocument(); expect(tool().execute()).not.toContain('Alice'); mocks.loading = true; mounted.rerender(view()); expect(screen.getByText('Loading your people…')).toBeInTheDocument(); expect(tool().execute()).not.toContain('Alice'); mocks.loading = false; mocks.owner = null; mounted.rerender(view()); expect(() => tool().execute()).toThrow(); expect(screen.getByRole('alert')).toBeInTheDocument();
   });
   it('rejects retained retry after owner switch', () => {
     mocks.error = new Error('unavailable'); const mounted = render(view()); const retry = send(); mocks.owner = 'B'; mounted.rerender(view()); retry(); expect(mocks.refetch).not.toHaveBeenCalled();

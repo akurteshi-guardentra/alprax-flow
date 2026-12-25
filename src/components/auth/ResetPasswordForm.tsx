@@ -1,11 +1,7 @@
-import { useState, useRef, useLayoutEffect } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { KeyRound, Eye, EyeOff, Check, AlertTriangle } from "lucide-react";
-import { motion } from "framer-motion";
-
+import { useState, useRef, useLayoutEffect } from 'react';
+import { AlertTriangle, Check } from 'lucide-react';
+import { Actions, AppButton, PasswordField } from '@/components/app/ui';
 import { toast } from "sonner";
-
 
 export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (password: string) => Promise<boolean> }) => {
   const mounted = useRef(false);
@@ -13,13 +9,11 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
   useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [passwordStrength, setPasswordStrength] = useState({
     score: 0,
     message: "Password is too weak",
-    color: "bg-destructive",
   });
 
   // Password strength checker function
@@ -28,7 +22,6 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
       return {
         score: 0,
         message: "Password is required",
-        color: "bg-destructive",
       };
     }
 
@@ -40,33 +33,27 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
     if (/[^A-Za-z0-9]/.test(password)) score += 1;
 
     let message = "";
-    let color = "";
 
     switch (score) {
       case 0:
       case 1:
         message = "Password is too weak";
-        color = "bg-destructive";
         break;
       case 2:
         message = "Password is weak";
-        color = "bg-warning";
         break;
       case 3:
         message = "Password is good";
-        color = "bg-primary";
         break;
       case 4:
       case 5:
         message = "Password is strong";
-        color = "bg-success";
         break;
       default:
         message = "Password is too weak";
-        color = "bg-destructive";
     }
 
-    return { score, message, color };
+    return { score, message };
   };
 
   const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -106,129 +93,41 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
       if (mounted.current) setIsLoading(false);
     }
   };
+  if (isSuccess) {
+    return (
+      <div role="status">
+        <h2>Password reset successful!</h2>
+        <p className="mt-1">Your password has been changed. You can return to the sign-in page when ready.</p>
+      </div>
+    );
+  }
+  const same = password === confirmPassword;
   return (
-    <div className="space-y-6">
-      {!isSuccess ? (
-        <>
-          <div className="text-center space-y-2">
-            <h2 className="text-3xl font-bold text-white">Reset password</h2>
-            <p className="text-white/60">Enter your new password below</p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-6 mt-6">
-            <div className="space-y-4">
-              <div>
-                <label htmlFor="password" className="text-sm text-white/80 block mb-2">
-                  New Password
-                </label>
-                <div className="relative">
-                  <KeyRound className="absolute left-3 top-3 h-5 w-5 text-white/40" />
-                  <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    value={password}
-                    onChange={handlePasswordChange}
-                    className="pl-10 pr-10 bg-white/10 border-white/10 text-white placeholder:text-white/40 h-12 transition-all focus:ring-2 focus:ring-primary/50"
-                    placeholder="Create a secure password"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-3 text-white/40 hover:text-white"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-5 w-5" />
-                    ) : (
-                      <Eye className="h-5 w-5" />
-                    )}
-                  </button>
-                </div>
-
-                {/* Password strength indicator */}
-                {password && (
-                  <div className="mt-2 space-y-1">
-                    <div className="flex gap-1 h-1">
-                      {[1, 2, 3, 4].map((segment) => (
-                        <div
-                          key={segment}
-                          className={`h-full flex-1 rounded-full ${
-                            segment <= passwordStrength.score
-                              ? passwordStrength.color
-                              : "bg-white/10"
-                          }`}
-                        />
-                      ))}
-                    </div>
-                    <p className="text-xs text-white/60">{passwordStrength.message}</p>
-                  </div>
-                )}
+    <form onSubmit={handleSubmit}>
+      <p className="mb-4 text-app-muted">Enter your new password below</p>
+      <div className="space-y-4">
+        <div>
+          <PasswordField label="New Password" value={password} onChange={handlePasswordChange} autoComplete="new-password" required />
+          {password && (
+            <div className="mt-2">
+              <div aria-hidden className="flex h-1.5 gap-1.5">
+                {[1, 2, 3, 4].map(part => <div key={part} className={`flex-1 rounded-full ${part <= passwordStrength.score ? (passwordStrength.score < 3 ? 'bg-app-accent' : 'bg-app-success') : 'bg-app-line'}`} />)}
               </div>
-
-              <div>
-                <label htmlFor="confirmPassword" className="text-sm text-white/80 block mb-2">
-                  Confirm Password
-                </label>
-                <div className="relative">
-                  <KeyRound className="absolute left-3 top-3 h-5 w-5 text-white/40" />
-                  <Input
-                    id="confirmPassword"
-                    type={showPassword ? "text" : "password"}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="pl-10 bg-white/10 border-white/10 text-white placeholder:text-white/40 h-12 transition-all focus:ring-2 focus:ring-primary/50"
-                    placeholder="Confirm your password"
-                    required
-                  />
-                </div>
-
-                {/* Password match indicator */}
-                {confirmPassword && (
-                  <div className="mt-2 flex items-center gap-1">
-                    {password === confirmPassword ? (
-                      <>
-                        <Check className="h-4 w-4 text-success" />
-                        <p className="text-xs text-success">Passwords match</p>
-                      </>
-                    ) : (
-                      <>
-                        <AlertTriangle className="h-4 w-4 text-destructive" />
-                        <p className="text-xs text-destructive">Passwords don't match</p>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
+              <p className="mt-1.5 text-sm text-app-muted">{passwordStrength.message}</p>
             </div>
-
-            <Button
-              type="submit"
-              className="w-full bg-primary hover:bg-primary-light text-white h-12 text-base font-medium transition-all"
-              disabled={isLoading || !onSubmitPassword}
-            >
-              {isLoading ? "Resetting..." : "Reset password"}
-            </Button>
-          </form>
-        </>
-      ) : (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="space-y-8 text-center"
-        >
-          <div className="mx-auto bg-success/20 w-20 h-20 rounded-full flex items-center justify-center">
-            <Check className="h-10 w-10 text-success" />
-          </div>
-
-          <div className="space-y-2">
-            <h2 className="text-2xl font-bold text-white">Password reset successful!</h2>
-            <p className="text-white/60 max-w-sm mx-auto">
-              Your password has been changed successfully.
-              You can return to the sign-in page when ready.
-            </p>
-          </div>
-        </motion.div>
-      )}
-    </div>
+          )}
+        </div>
+        <div>
+          <PasswordField label="Confirm Password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" required />
+          {confirmPassword && (
+            <div className={`mt-2 flex items-center gap-1.5 text-sm font-semibold ${same ? 'text-app-success' : 'text-app-link'}`}>
+              {same ? <Check aria-hidden className="h-4 w-4" /> : <AlertTriangle aria-hidden className="h-4 w-4" />}
+              <p>{same ? 'Passwords match' : "Passwords don't match"}</p>
+            </div>
+          )}
+        </div>
+      </div>
+      <Actions><AppButton type="submit" disabled={isLoading || !onSubmitPassword}>{isLoading ? 'Resetting...' : 'Reset password'}</AppButton></Actions>
+    </form>
   );
 };

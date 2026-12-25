@@ -1,7 +1,8 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { AppButton, Column, CostList, Screen, TopBar } from '@/components/app/ui';
-import { RouteLine } from '@/components/app/RouteLine';
+import { lookFor } from '@/components/app/scenery/looks';
+import { AppButton, CostList, Note, Screen, TextLink } from '@/components/app/ui';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
+import { townOf } from '@/lib/land';
 import { shareText } from '@/lib/share';
 import { formatMoney, transferMoney, transferState, type TransferRow } from '@/lib/transfer-display';
 
@@ -22,13 +23,10 @@ const Receipt = () => {
 
   if (!row) {
     return (
-      <Screen>
-        <TopBar title="Receipt" onBack={() => navigate('/history')} />
-        <Column className="pt-6">
-          {isLoading ? <p role="status" className="text-app-muted">Loading your receipt…</p>
-            : error ? <div role="alert"><p>We can't show this receipt right now.</p><button type="button" onClick={retry} className="min-h-11 font-semibold text-app-blue underline">Try again</button></div>
-            : <p>We couldn't find this transfer in your history.</p>}
-        </Column>
+      <Screen title="Receipt" onBack={() => navigate('/history')}>
+        {isLoading ? <p role="status">Loading your receipt…</p>
+          : error ? <div role="alert"><p>We can't show this receipt right now.</p><TextLink onClick={retry}>Try again</TextLink></div>
+          : <p>We couldn't find this transfer in your history.</p>}
       </Screen>
     );
   }
@@ -39,9 +37,11 @@ const Receipt = () => {
   const when = new Date(row.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const number = (row.confirmation_id || row.id.slice(0, 8)).toUpperCase();
   const received = row.transaction_type === 'received';
-  const showRoute = (row.transaction_type === 'sent' || received) && state !== 'failed';
-  const other = { name: row.recipient_name || (received ? 'Sender' : 'Recipient'), detail: row.recipient_country ?? undefined };
-  const you = { name: 'You' };
+  const showPeople = row.transaction_type === 'sent' || received;
+  const name = row.recipient_name || (received ? 'the sender' : 'the other person');
+  const where = row.recipient_country ? ` in ${row.recipient_country}` : '';
+  // Money you got flies home to you; money still being checked waits halfway.
+  const flight = !showPeople ? null : state === 'checking' ? { from: 0, to: 0.45 } : state === 'failed' ? { from: 0, to: 0 } : received ? { from: 1, to: 0 } : { from: 0, to: 1 };
 
   const share = async () => {
     const text = [`Alprax receipt ${number}`, headline(row), amount && `${money?.approximate ? 'About ' : ''}${amount}`, when, 'Test money with no real value'].filter(Boolean).join('\n');
@@ -49,31 +49,25 @@ const Receipt = () => {
   };
 
   return (
-    <Screen>
-      <TopBar title="Receipt" onBack={() => navigate('/history')} />
-      <Column className="flex flex-1 flex-col justify-between gap-8 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-4">
-        <div className="space-y-7">
-          <div>
-            <h2 className="break-words text-[26px] font-bold leading-8 tracking-tight">{headline(row)}</h2>
-            <p className="mt-1.5 break-words text-[44px] font-bold leading-[54px] tracking-[-0.035em] tabular-nums">{amount ?? 'Amount unavailable'}</p>
-            {money?.approximate && <p className="text-sm text-app-muted">About this much at today's rate</p>}
-            {state === 'arrived' && <p className="mt-1 font-semibold text-app-success">Arrived</p>}
-          </div>
-          {showRoute && <RouteLine state={state === 'arrived' ? 'arrived' : 'moving'} from={received ? other : you} to={received ? you : other} />}
-          {state === 'checking' && (
-            <div role="status" className="rounded-2xl bg-app-warning-soft p-4">
-              <p className="font-semibold text-app-warning">Please don't send it again</p>
-              <p className="mt-1">We don't know yet whether this transfer finished. Check back here before you try another one.</p>
-            </div>
-          )}
-          <CostList lines={[{ label: 'Date', value: when }, { label: 'Receipt number', value: number }, { label: 'Money', value: 'Test money' }]} />
-        </div>
-        <div className="space-y-3">
-          {state === 'arrived' && <AppButton tone="secondary" onClick={() => void share()}>Share receipt</AppButton>}
-          {state === 'checking' && <AppButton tone="secondary" onClick={() => navigate('/help')}>Get help</AppButton>}
-          <AppButton onClick={() => navigate('/dashboard')}>{state === 'arrived' ? 'Done' : 'Back to home'}</AppButton>
-        </div>
-      </Column>
+    <Screen sheet view={state === 'arrived' && row.transaction_type === 'sent' ? 'sent' : 'amount'} onBack={() => navigate('/history')} top={<p>Receipt</p>} title={headline(row)}
+      sub={<>
+        <span className="font-bold tabular-nums">{amount ?? 'Amount unavailable'}</span>
+        {showPeople && ` ${received ? 'from' : 'to'} ${name}${where}`}
+        {money?.approximate && <span className="block text-[15px]">About this much at today's rate</span>}
+      </>}
+      scene={{ flight, other: showPeople ? { look: lookFor(name), town: townOf(row.recipient_country) } : undefined }}>
+      {state === 'checking' && <Note role="status" title="Please don't send it again" className="mb-2">We don't know yet whether this transfer finished. Check back here before you try another one.</Note>}
+      {state === 'failed' && <Note title="Before you try again" className="mb-2">Look at your balance on Home first, to see that your money is there.</Note>}
+      <CostList lines={[
+        ...(state === 'arrived' ? [{ label: 'Status', value: <span className="text-app-success">Arrived</span> }] : []),
+        { label: 'Date', value: when }, { label: 'Receipt number', value: number }, { label: 'Money', value: 'Test money' },
+      ]} />
+      <div className="mt-4 flex flex-row-reverse gap-3">
+        <AppButton className="!px-3" onClick={() => navigate('/dashboard')}>{state === 'arrived' ? 'Done' : 'Go to Home'}</AppButton>
+        {state === 'arrived'
+          ? <AppButton className="!px-3" tone="secondary" onClick={() => void share()}>Share receipt</AppButton>
+          : <AppButton className="!px-3" tone="secondary" onClick={() => navigate('/help')}>Get help</AppButton>}
+      </div>
     </Screen>
   );
 };

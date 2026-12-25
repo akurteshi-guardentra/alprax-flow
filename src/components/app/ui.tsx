@@ -1,5 +1,5 @@
 import './swallow.css';
-import { useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { ChevronDown, ChevronLeft, Eye, EyeOff, type LucideIcon } from 'lucide-react';
 import { moneyParts, type MoneyCurrency } from '@/lib/transfer-display';
 import { cn } from '@/lib/utils';
@@ -32,10 +32,36 @@ interface ScreenProps {
   children: ReactNode;
 }
 
+/** How far down each visited screen was, by the browser's own name for the visit. */
+const depths = new Map<string, number>();
+
+/** Going back to a list returns to the same place in it; the next step of a task starts at the top. */
+function useScrollMemory(step: string) {
+  const screen = useRef<HTMLElement>(null);
+  const [visit] = useState(() => String((window.history.state as { key?: unknown } | null)?.key ?? ''));
+  const shown = useRef(step);
+  useLayoutEffect(() => {
+    if (screen.current && visit) screen.current.scrollTop = depths.get(visit) ?? 0;
+  }, [visit]);
+  useEffect(() => {
+    const element = screen.current;
+    if (!element || !visit) return;
+    const remember = () => depths.set(visit, element.scrollTop);
+    element.addEventListener('scroll', remember, { passive: true });
+    return () => element.removeEventListener('scroll', remember);
+  }, [visit]);
+  useLayoutEffect(() => {
+    if (shown.current !== step && screen.current) screen.current.scrollTop = 0;
+    shown.current = step;
+  }, [step]);
+  return screen;
+}
+
 export function Screen({ view = 'form', title, sub, hero, top, onBack, nav = false, sheet = false, wide = false, scene, children }: ScreenProps) {
   const me = useMe();
+  const screen = useScrollMemory(`${view} ${typeof top === 'string' ? top : ''}`);
   return (
-    <main className="ax" data-view={view} data-nav={nav || undefined} data-sheet={sheet || undefined} data-wide={wide || undefined}>
+    <main ref={screen} className="ax" data-view={view} data-nav={nav || undefined} data-sheet={sheet || undefined} data-wide={wide || undefined}>
       <Logo className="desk ax-desk" />
       <section className="ax-hero">
         <Scene me={me.look} mountains={me.mountains} {...scene} view={view} sheet={sheet} />

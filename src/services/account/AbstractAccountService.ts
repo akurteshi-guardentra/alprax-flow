@@ -4,7 +4,7 @@
  */
 
 import { supabase } from '@/integrations/supabase/client';
-import { captureCreationOwner, createStellarAccountForUser } from '@/lib/stellar/enhanced-account';
+import type { captureCreationOwner as CaptureCreationOwner } from '@/lib/stellar/enhanced-account';
 import { 
   convertXLMToFiat, 
 
@@ -30,8 +30,10 @@ export class AbstractAccountService {
   static async createAccount(userId: string, isCurrent: () => boolean = () => true): Promise<UserAccount> {
     if (creatingOwners.has(userId)) throw new Error('Wallet creation already in progress');
     creatingOwners.add(userId);
-    let scope: Awaited<ReturnType<typeof captureCreationOwner>> | undefined;
+    let scope: Awaited<ReturnType<typeof CaptureCreationOwner>> | undefined;
     try {
+      // Loaded here, because it brings the whole Stellar SDK and most visits never create an account.
+      const { captureCreationOwner, createStellarAccountForUser } = await import('@/lib/stellar/enhanced-account');
       scope = await captureCreationOwner(userId, isCurrent);
       scope.assertCurrent();
       const { data: profile, error: profileError } = await supabase.from('profiles')

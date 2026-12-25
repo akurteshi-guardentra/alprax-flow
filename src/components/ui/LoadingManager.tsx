@@ -1,7 +1,6 @@
 
 import React, { createContext, useContext, useState, ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 
 interface LoadingState {
   [key: string]: boolean;
@@ -77,29 +76,16 @@ function GlobalLoadingOverlay() {
   const criticalOperations = ['payment', 'auth', 'stellar-transaction'];
   const hasCriticalLoading = criticalOperations.some(op => loadingStates[op]);
 
+  if (!hasCriticalLoading) return null;
   return (
-    <AnimatePresence>
-      {hasCriticalLoading && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center"
-        >
-          <motion.div
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.9, opacity: 0 }}
-            className="bg-white/10 backdrop-blur-lg rounded-xl p-8 text-center border border-white/20"
-          >
-            <LoadingSpinner size="lg" text="Processing..." className="text-white" />
-            <p className="text-white/80 mt-4 text-sm">
-              Please don't close this window
-            </p>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center">
+      <div className="bg-white/10 backdrop-blur-lg rounded-xl p-8 text-center border border-white/20">
+        <LoadingSpinner size="lg" text="Processing..." className="text-white" />
+        <p className="text-white/80 mt-4 text-sm">
+          Please don't close this window
+        </p>
+      </div>
+    </div>
   );
 }
 

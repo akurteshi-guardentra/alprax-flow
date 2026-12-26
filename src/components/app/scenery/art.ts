@@ -115,28 +115,41 @@ export type Town = keyof typeof TOWNS;
 
 const snow = ([px, py]: number[]) =>
   `<path d="M${px} ${py}C${px + 8} ${py + 2} ${px + 24} ${py + 26} ${px + 40} ${py + 50}l-18-7l-14 14l-16-13l-16 10C${px - 18} ${py + 28} ${px - 8} ${py + 2} ${px} ${py}Z" fill="var(--ax-snow)"/>`;
-export const MOUNTAINS = `<path d="M-900 60V-90C-700-190-620-130-540-170S-380-280-330-270S-200-120-120-150S60-300 120-290S250-140 330-170S480-262 540-252S680-130 760-160S920-296 980-284S1130-130 1210-160S1400-270 1460-260S1640-120 1800-170V60Z" fill="var(--ax-m1)"/>${[
+/** More of the same skyline on both sides, so a very wide window never shows where the world ends. */
+const ridge = (from: number, to: number, high: number, low: number) => {
+  let path = '';
+  for (let x = from, i = 0; x <= to; x += 300, i++) {
+    const y = i % 2 ? -low - (i % 3) * 10 : -high + (i % 3) * 14;
+    path += `S${x - 110} ${y} ${x} ${y}`;
+  }
+  return path;
+};
+
+export const MOUNTAINS = `<path d="M-3300 60V-150${ridge(-3000, -1200, 280, 140)}S-1000-40-900-90C-700-190-620-130-540-170S-380-280-330-270S-200-120-120-150S60-300 120-290S250-140 330-170S480-262 540-252S680-130 760-160S920-296 980-284S1130-130 1210-160S1400-270 1460-260S1640-120 1800-170${ridge(2120, 5720, 280, 140)}V60Z" fill="var(--ax-m1)"/>${[
   [-340, -272],
   [112, -291],
   [530, -253],
   [968, -286],
   [1450, -261],
+  [2115, -282],
+  [2715, -254],
+  [3315, -268],
 ]
   .map(snow)
   .join(
     '',
-  )}<path d="M-900 60V-60C-640-150-500-60-330-90S-40-190 90-150S330-60 470-90S760-180 900-140S1230-50 1380-100S1640-150 1800-90V60Z" fill="var(--ax-m2)" opacity=".75"/>`;
-export const HILLS = `<path d="M-900 90V-40C-700-110-520-20-330-60S20-110 210-60S560-10 740-56S1100-112 1300-60S1700-20 2100-70V90Z" fill="var(--ax-h1)"/>${[-420, -380, -60, -20, 24, 390, 424, 830, 866, 905, 1240, 1500].map((x, i) => (i % 3 ? poplar : tree)(x, 0.5, -46 + Math.sin(x) * 8)).join('')}<path d="M-900 90V-10C-600-60-420 10-200-22S240-66 420-20S800-54 1000-24S1500-60 2100-16V90Z" fill="var(--ax-h2)"/>`;
-export const GROUND = `<path d="M-900 400V-2C-500-16-100 6 380 0C400 0 404 14 412 18H556C566 14 570 0 590 0C900-14 1200 8 2500-4V400Z" fill="var(--ax-g1)"/>
+  )}<path d="M-3300 60V-100${ridge(-3000, -1200, 80, 150)}S-1000-24-900-60C-640-150-500-60-330-90S-40-190 90-150S330-60 470-90S760-180 900-140S1230-50 1380-100S1640-150 1800-90${ridge(2120, 5720, 80, 150)}V60Z" fill="var(--ax-m2)" opacity=".75"/>`;
+export const HILLS = `<path d="M-3300 90V-40${ridge(-3000, -1200, 80, 30)}S-1000-5-900-40C-700-110-520-20-330-60S20-110 210-60S560-10 740-56S1100-112 1300-60S1700-20 2100-70${ridge(2700, 5720, 30, 90)}V90Z" fill="var(--ax-h1)"/>${[-420, -380, -60, -20, 24, 390, 424, 830, 866, 905, 1240, 1500].map((x, i) => (i % 3 ? poplar : tree)(x, 0.5, -46 + Math.sin(x) * 8)).join('')}<path d="M-3300 90V-20${ridge(-3000, -1200, 50, 10)}S-1000 7-900-10C-600-60-420 10-200-22S240-66 420-20S800-54 1000-24S1500-60 2100-16${ridge(3000, 5720, 50, 10)}V90Z" fill="var(--ax-h2)"/>`;
+export const GROUND = `<path d="M-4000 400V-2H-900C-500-16-100 6 380 0C400 0 404 14 412 18H556C566 14 570 0 590 0C900-14 1200 8 2500-4H6000V400Z" fill="var(--ax-g1)"/>
 <path d="M398 8C410 40 330 70 300 120L250 400H700L640 130C590 80 560 50 574 8Z" fill="var(--ax-w1)"/><g stroke="var(--ax-w2)" stroke-width="5" stroke-linecap="round"><path class="rip" d="M430 26h44"/><path class="rip" style="animation-delay:-2s" d="M490 44h52"/><path class="rip" style="animation-delay:-1s" d="M390 66h60"/><path class="rip" style="animation-delay:-3s" d="M500 86h66"/></g>
-<path d="M-900 26C-500 14 0 34 330 24V38C0 48-500 30-900 42Z" fill="var(--ax-path)"/><path d="M620 24C900 16 1300 34 2500 20V36C1300 50 900 32 620 38Z" fill="var(--ax-path)"/>
+<path d="M-4000 26H-900C-500 14 0 34 330 24V38C0 48-500 30-900 42H-4000Z" fill="var(--ax-path)"/><path d="M620 24C900 16 1300 34 2500 20H6000V36H2500C1300 50 900 32 620 38Z" fill="var(--ax-path)"/>
 ${poplar(-250, 1.1)}${tree(-190, 1)}${tree(-560, 1.1)}${poplar(-500, 1)}${poplar(-440, 1.2)}
 ${house(-120, 88, 122, 'var(--ax-wc)', 'var(--ax-roof2)')}${house(-20, 150, 150, 'var(--ax-wa)', 'var(--ax-roof)', { n: 3, r: 52 })}
 <rect x="92" y="-206" width="16" height="34" fill="var(--ax-roof2)"/>${[0, 1, 2].map(i => `<circle class="smk" style="animation-delay:${-i * 1.7}s" cx="100" cy="-212" r="8" fill="var(--ax-cloud)"/>`).join('')}
 <path d="M-8-98h126v5H-8z" fill="var(--ax-roof2)"/>${[4, 40, 76].map(x => `<g transform="translate(${x + 14}-98)"><path d="M-12 0h24l-3-9h-18z" fill="var(--ax-roof)"/><circle cx="-7" cy="-13" r="5" fill="#ff8fa0"/><circle cx="1" cy="-16" r="5" fill="var(--ax-sun)"/><circle cx="8" cy="-12" r="5" fill="#ff8fa0"/></g>`).join('')}
 <g stroke="#8d5a44" stroke-width="4" stroke-linecap="round"><path d="M312 0v-26M352 0v-26M306-18h70"/></g>
-${tree(330, 0.7)}${tree(1010, 1.05)}${poplar(1066, 1.1)}${poplar(1104, 0.9)}${tree(1160, 0.8)}${tree(1960, 1)}${poplar(2010, 1.1)}${tree(2090, 0.9)}`;
-export const BUSHES = [-420, -300, 40, 330, 700, 980, 1240, 1500, 1800, 2100, 2400, 2700]
+${tree(330, 0.7)}${tree(1010, 1.05)}${poplar(1066, 1.1)}${poplar(1104, 0.9)}${tree(1160, 0.8)}${tree(1960, 1)}${poplar(2010, 1.1)}${tree(2090, 0.9)}${[2620, 3240, 3900, 4600].map(x => tree(x, 1) + poplar(x + 60, 1.1) + poplar(x + 340, 0.9)).join('')}`;
+export const BUSHES = [-420, -300, 40, 330, 700, 980, 1240, 1500, 1800, 2100, 2400, 2700, 3000, 3300, 3600, 3900, 4200]
   .map(
     (x, i) =>
       `<g transform="translate(${x} 78)"><path d="M-46 0C-50-26-26-34-14-24C-6-46 22-42 22-22C40-30 54-12 48 0Z" fill="var(--ax-tree2)"/>${i % 2 ? '<circle cx="-18" cy="-14" r="5" fill="#ff8fa0"/><circle cx="8" cy="-24" r="5" fill="#ffc84e"/><circle cx="30" cy="-11" r="5" fill="#ff8fa0"/>' : ''}</g>`,

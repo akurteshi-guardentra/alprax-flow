@@ -1,86 +1,32 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { parsePersonSearch } from '../_shared/person-search.ts';
+import { secondStepMissing } from '../_shared/second-step.ts';
+
+const reply = (status: number, body: object) => new Response(JSON.stringify(body), {
+  status, headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+});
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
-  }
-
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return new Response(JSON.stringify({ error: 'Missing authorization' }), {
-        status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
+    const token = /^Bearer (\S+)$/.exec(req.headers.get('Authorization') ?? '')?.[1];
+    if (!token) return reply(401, { error: 'Missing authorization' });
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const { data: caller, error: callerError } = await admin.auth.getUser(token);
+    if (callerError || !caller?.user) return reply(401, { error: 'Unauthorized' });
+    if (secondStepMissing(token, caller.user)) return reply(403, { error: 'Finish signing in with your code first' });
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-
-    // Verify caller
-    const userClient = createClient(supabaseUrl, anonKey, {
-      global: { headers: { Authorization: authHeader } },
+    const search = parsePersonSearch(await req.json().catch(() => null));
+    if (!search) return reply(400, { error: 'Invalid search' });
+    const { data, error } = await admin.rpc('find_person', {
+      p_caller: caller.user.id, p_kind: search.kind, p_value: search.value,
     });
-    const { data: userData, error: userErr } = await userClient.auth.getUser();
-    if (userErr || !userData?.user) {
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-        status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    const body = await req.json().catch(() => ({}));
-    const email = (body?.email || '').toString().trim().toLowerCase();
-
-    // Basic validation
-    if (!email || email.length < 5 || email.length > 255 || !email.includes('@') || email.includes('%') || email.includes('_')) {
-      return new Response(JSON.stringify({ error: 'Invalid email' }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    // Use service-role client via the hardened SECURITY DEFINER RPC
-    const admin = createClient(supabaseUrl, serviceKey);
-    // Cannot call find_user_by_email as service role (checks auth.uid()), so query directly
-    const { data: authUser, error: e1 } = await admin
-      .schema('auth')
-      .from('users')
-      .select('id, email')
-      .eq('email', email)
-      .maybeSingle<{ id: string; email: string }>();
-
-    if (e1 || !authUser || authUser.id === userData.user.id) {
-      return new Response(JSON.stringify({ data: [] }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    const { data: stellar } = await admin
-      .from('stellar_accounts')
-      .select('id')
-      .eq('user_id', authUser.id)
-      .maybeSingle();
-
-    return new Response(
-      JSON.stringify({
-        data: [
-          {
-            user_id: authUser.id,
-            email: authUser.email,
-            has_stellar_account: !!stellar,
-          },
-        ],
-      }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
-  } catch (err) {
-    console.error('find-user-by-email error', err);
-    return new Response(JSON.stringify({ error: 'Internal error' }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    if (error?.code === 'PT429') return reply(429, { error: 'Too many searches. Try again later.' });
+    // A failure must not look like "nobody found".
+    if (error || !Array.isArray(data)) return reply(503, { error: 'Search unavailable' });
+    return reply(200, { data });
+  } catch {
+    return reply(500, { error: 'Internal error' });
   }
 });

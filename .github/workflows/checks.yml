@@ -54,6 +54,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run test:payment-recovery
 
+      - name: Stellar payment tests
+        if: ${{ !cancelled() }}
+        run: npm run test:stellar
+
+      - name: Person search tests
+        if: ${{ !cancelled() }}
+        run: npm run test:find-person
+
       - name: Identity-check record tests
         if: ${{ !cancelled() }}
         run: npm run test:identity-records

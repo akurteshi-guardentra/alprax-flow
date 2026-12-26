@@ -34,6 +34,15 @@ Push `develop` first: previews need the `alprax-dev` site to exist.
 In each Supabase project, set Authentication > URL Configuration to that site's
 address, or email links and password resets will point to the wrong place.
 
+## Dev backend
+
+`.github/workflows/dev-backend.yml` adds the payment server and the person search
+to the dev Supabase project whenever their code changes on `develop`. It needs
+the secret `SUPABASE_ACCESS_TOKEN`: a Supabase token limited to the dev project,
+with read and write on Database, Edge Functions and Edge function secrets.
+Without it, the workflow changes nothing. The first run prints the public
+`STELLAR_AUTH_KEY` for the `dev` environment.
+
 ## Smoke test
 
 `e2e/smoke.spec.ts` only reads, so it is safe on prod.

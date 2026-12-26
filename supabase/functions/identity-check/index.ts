@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
-import { isSigned, openCheck, readResult } from '../_shared/identity-check.ts';
+import { askState, isSigned, openCheck, readNews } from '../_shared/identity-check.ts';
 import { secondStepMissing } from '../_shared/second-step.ts';
 
 const maxMessage = 1_000_000;
@@ -34,17 +34,24 @@ async function start(req: Request) {
   return reply(200, { url: check.url });
 }
 
-/** The provider reports a result. Its signature is the only proof that it is real. */
+/**
+ * The provider reports news. Its signature is the only proof that it is real.
+ * The message itself is never logged, because it holds personal details.
+ */
 async function result(req: Request) {
   if (Number(req.headers.get('Content-Length') ?? 0) > maxMessage) return reply(413, { error: 'Too large' });
   const body = new Uint8Array(await req.arrayBuffer());
   if (body.length > maxMessage) return reply(413, { error: 'Too large' });
   const signed = await isSigned(body, req.headers.get('X-Signature'), Deno.env.get('DIDIT_WEBHOOK_SECRET') ?? '');
   if (!signed) return reply(401, { error: 'Invalid signature' });
-  const news = readResult(JSON.parse(new TextDecoder().decode(body)));
+  const news = readNews(JSON.parse(new TextDecoder().decode(body)));
   if (!news) return reply(200, { kept: false });
+  // Taken before asking, so that of two answers the later question wins.
+  const at = new Date().toISOString();
+  const state = await askState(Deno.env.get('DIDIT_API_KEY') ?? '', news);
+  if (!state) return reply(200, { kept: false });
   const { data, error } = await database().rpc('identity_check_result', {
-    p_owner: news.owner, p_session: news.session, p_state: news.state, p_at: news.at,
+    p_owner: news.owner, p_session: news.session, p_state: state, p_at: at,
   });
   // A 5xx answer makes the provider send it again.
   if (error) return reply(503, { error: 'Not kept' });

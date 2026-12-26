@@ -6,8 +6,6 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getSessio
 vi.mock('onfido-sdk-ui', () => ({ default: mocks.sdk, Onfido: { init: mocks.sdk } }));
 vi.mock('@/hooks/useKYC', () => ({ useKYC: () => ({ status: mocks.status, documents: [], isLoading: false, error: null, uploadDocument: mocks.upload, refreshKYCStatus: mocks.refresh, cancelVerification: mocks.cancel }) }));
 vi.mock('@/components/kyc/KYCVerificationForm', () => ({ default: mocks.form }));
-vi.mock('@/components/kyc/KYCStatus', () => ({ default: () => <div>Existing verification status</div> }));
-vi.mock('@/components/kyc/AdminKYCVerification', () => ({ default: () => <div>Admin view</div> }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }));
 vi.mock('framer-motion', () => ({ motion: { div: ({children}: {children: React.ReactNode}) => <div>{children}</div> } }));
 import OnfidoKYC from '@/components/kyc/OnfidoKYC';
@@ -28,27 +26,21 @@ describe('verification unavailable boundary', () => {
     await act(async () => { await Promise.resolve(); }); view.unmount();
     expect(completed).not.toHaveBeenCalled(); expect(nextCompleted).not.toHaveBeenCalled(); expectNoCollection();
   });
-  it('Basic tab explains unavailability before mounting any upload form', () => {
+  it('explains that ID checks are closed without offering any upload', async () => {
     render(<StrictMode><KYC /></StrictMode>);
-    expect(screen.getByRole('heading', { name: 'Document upload unavailable' })).toBeTruthy();
-    expect(screen.getByText('Existing verification status')).toBeTruthy(); expectNoCollection();
-  });
-  it('switching verification tabs never requests a token or collects files', async () => {
-    render(<StrictMode><KYC /></StrictMode>);
-    fireEvent.click(screen.getByRole('button', { name: 'Pro Verification' }));
-    expect(screen.getByRole('heading', { name: 'Pro verification unavailable' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Basic Upload' }));
-    expect(screen.getByRole('heading', { name: 'Document upload unavailable' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Have your ID ready' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Nothing is collected here.');
     await act(async () => { await Promise.resolve(); }); expect(mocks.refresh).not.toHaveBeenCalled(); expectNoCollection();
     expect(screen.queryByText(/ONFIDO_API_TOKEN|instant checks/)).toBeNull();
   });
-  it('preserves verified status and dashboard navigation', () => {
-    mocks.status = 'verified'; render(<KYC />);
-    expect(screen.getByText('KYC Verification Complete')).toBeTruthy(); fireEvent.click(screen.getByRole('button', { name: 'Return to Dashboard' }));
+  it.each([
+    ['verified', 'Your ID check is done.'],
+    ['pending', "You don't need to do anything now."],
+    ['rejected', "We couldn't read your ID well enough."],
+  ])('shows the %s status, collects nothing and leads home', (status, text) => {
+    mocks.status = status; render(<KYC />);
+    expect(screen.getByRole('status').textContent).toBe(text);
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Home' }));
     expect(mocks.navigate).toHaveBeenCalledWith('/dashboard'); expectNoCollection();
-  });
-  it('preserves pending status without opening a collection flow', () => {
-    mocks.status = 'pending'; render(<KYC />);
-    expect(screen.getByText('Verification In Progress')).toBeTruthy(); expectNoCollection();
   });
 });

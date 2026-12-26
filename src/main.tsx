@@ -1,59 +1,17 @@
-
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { loadFirstPage } from './app-pages';
 import './index.css';
 import { MobileOptimizations } from '@/components/mobile/MobileOptimizations'
+import { appBasePath } from '@/lib/app-base'
 import { logger } from '@/utils/logger'
 import { monitor } from '@/utils/monitoring'
-import { MemoryManager } from '@/utils/memory-management'
 import { NetworkResilience } from '@/utils/network-resilience'
-import { errorTracker } from '@/utils/error-tracking'
-import { performanceProfiler } from '@/utils/performance-profiler'
-import { prefetchManager } from '@/utils/prefetch-utils'
-import { preloader } from '@/utils/preloader'
-import { browserDetection } from '@/utils/browser-detection'
-import { deploymentHealthChecker } from '@/utils/deployment-health'
-import { bundleOptimizer } from '@/utils/bundle-optimization'
 
-// Initialize all production utilities
 monitor.initialize()
-MemoryManager.initialize()
 NetworkResilience.initialize()
-// ErrorTracker initializes itself when imported
-
-// Initialize performance profiling
-performanceProfiler.timing('app_init_start', performance.now())
-
-// Check browser compatibility
-const browserInfo = browserDetection.getBrowserInfo()
-const compatibilityIssues = browserDetection.getCompatibilityIssues()
-if (compatibilityIssues.length > 0) {
-  logger.warn('Browser compatibility issues detected', {
-    metadata: { issues: compatibilityIssues, browserInfo }
-  })
-}
-
-// Enable smart prefetching
-prefetchManager.enableSmartPrefetching()
-
-// Initialize bundle optimization
-bundleOptimizer.initialize()
-
-// Preload critical resources
-preloader.preloadCriticalPath({
-  css: [],
-  js: [],
-  images: []
-})
-
-// Run initial health check
-deploymentHealthChecker.runHealthChecks().then(health => {
-  logger.info('Initial health check completed', { metadata: { health } })
-})
-
-// Performance monitoring
-const startTime = performance.now()
+// The error tracker starts itself when App imports it.
 
 // Error boundary for uncaught errors
 window.addEventListener('error', (event) => {
@@ -76,48 +34,21 @@ window.addEventListener('unhandledrejection', (event) => {
   })
 })
 
+/** Only a hint for which file to load first. Whether someone is signed in is decided by AuthContext. */
+function hasSession() {
+  try { return Object.keys(localStorage).some(key => /^sb-.+-auth-token$/.test(key)) } catch { return false }
+}
+loadFirstPage(window.location.pathname.slice(appBasePath().length - 1), hasSession())
+
 const container = document.getElementById("root");
 if (!container) {
   throw new Error("Root element not found");
 }
 
-const root = createRoot(container);
-
-// Use StrictMode only in development for better debugging
-const isDevelopment = import.meta.env.DEV;
-
-root.render(
-  isDevelopment ? (
-    <React.StrictMode>
-      <MobileOptimizations>
-        <App />
-      </MobileOptimizations>
-    </React.StrictMode>
-  ) : (
-    <MobileOptimizations>
-      <App />
-    </MobileOptimizations>
-  )
+const app = (
+  <MobileOptimizations>
+    <App />
+  </MobileOptimizations>
 );
-
-// Log app startup time and performance metrics
-window.addEventListener('load', async () => {
-  const loadTime = performance.now() - startTime
-  
-  // Get core web vitals
-  const coreWebVitals = await performanceProfiler.getCoreWebVitals()
-  const memoryUsage = performanceProfiler.getMemoryUsage()
-  const performanceSummary = performanceProfiler.getPerformanceSummary()
-  
-  logger.info('App loaded', { 
-    metadata: { 
-      loadTime,
-      coreWebVitals,
-      memoryUsage,
-      performanceSummary,
-      browserInfo
-    }
-  })
-  
-  performanceProfiler.timing('app_init_complete', loadTime)
-})
+// Use StrictMode only in development for better debugging
+createRoot(container).render(import.meta.env.DEV ? <React.StrictMode>{app}</React.StrictMode> : app);

@@ -29,7 +29,7 @@ describe.each(['/', '/alprax-flow/'])('auth callback hosting %s', base => {
     await waitFor(() => expect(mocks.reset).toHaveBeenCalledWith('fixture@example.invalid', { redirectTo: `https://fixture.invalid${base}reset-password` }));
   });
   it('Forgot form reset callback uses the same hosting boundary', async () => {
-    render(<ForgotPasswordForm onBackToLogin={vi.fn()} />); fireEvent.change(screen.getByPlaceholderText('Enter your email'), { target: { value: 'fixture@example.invalid' } }); fireEvent.click(screen.getByRole('button', { name: 'Reset password' }));
+    render(<ForgotPasswordForm onBackToLogin={vi.fn()} />); fireEvent.change(screen.getByPlaceholderText('Enter your email'), { target: { value: 'fixture@example.invalid' } }); fireEvent.click(screen.getByRole('button', { name: 'Send the link' }));
     await waitFor(() => expect(mocks.reset).toHaveBeenCalledWith('fixture@example.invalid', { redirectTo: `https://fixture.invalid${base}reset-password` }));
   });
   it('Signup preserves app-local canonical consent next in its email callback', async () => {

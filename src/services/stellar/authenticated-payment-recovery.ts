@@ -20,12 +20,16 @@ export async function recoverAuthenticatedPayment(
     check();
     if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)
       || (attemptId !== undefined && (typeof attemptId !== 'string' || !uuid.test(attemptId)))) return unresolved();
-    const response = await requestAuthenticatedPayment(ownerId, { kind: 'recover', source, attemptId }, signal, config);
+    const response = await requestAuthenticatedPayment(ownerId, attemptId === undefined
+      ? { kind: 'recover', source, hash } : { kind: 'recover', source, attemptId }, signal, config);
     check();
     if (!response || typeof response !== 'object' || Array.isArray(response)) return unresolved();
     const value = response as Record<string, unknown>;
     const status = value.status, returnedId = value.attemptId, returnedHash = value.hash, ledger = value.ledger;
-    if ((status !== 'confirmed' && status !== 'failed') || returnedHash !== hash
+    if (status === 'absent' && attemptId === undefined && returnedHash === hash) {
+      return Object.freeze({ status: 'absent' as const, hash });
+    }
+    if ((status !== 'confirmed' && status !== 'failed' && status !== 'expired') || returnedHash !== hash
       || typeof returnedId !== 'string' || !uuid.test(returnedId)
       || (attemptId !== undefined && returnedId !== attemptId)
       || typeof ledger !== 'number' || !Number.isSafeInteger(ledger) || ledger <= 0) return unresolved();

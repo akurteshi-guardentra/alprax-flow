@@ -14,10 +14,10 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => mocks.auth }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: mocks.getUser }, from: mocks.from } }));
 vi.mock('@/lib/security/encryption', () => ({ encryptStellarSecret: mocks.encrypt }));
 vi.mock('@stellar/stellar-sdk', () => ({
-  Horizon: { Server: class { loadAccount = mocks.load; } },
   Keypair: { random: mocks.random },
-  StrKey: { isValidEd25519PublicKey: (value: string) => mocks.keys.includes(value) },
 }));
+vi.mock('@/lib/stellar/read-account', () => ({ readAccount: mocks.load }));
+vi.mock('@/lib/stellar/address', () => ({ isAccountAddress: (value: string) => mocks.keys.includes(value) }));
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }));
 import { useStellarAccount } from '@/hooks/useStellarAccount';
 

@@ -1,21 +1,23 @@
 {
-  "name": "Alprax Financial",
+  "name": "Alprax",
   "short_name": "Alprax",
-  "description": "Account and payment activity workspace",
+  "description": "Send money to your people, wherever they live",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0F172A",
-  "theme_color": "#3B82F6",
-  "orientation": "portrait-primary",
-  "categories": ["finance", "business", "productivity"],
+  "background_color": "#fffaf2",
+  "theme_color": "#a9dcf0",
+  "categories": ["finance"],
   "lang": "en",
   "dir": "ltr",
   "icons": [
-    { "src": "favicon.ico", "sizes": "48x48", "type": "image/x-icon" }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "View Account", "short_name": "Account", "url": "dashboard" }
+    { "name": "Send money", "short_name": "Send", "url": "send-money" },
+    { "name": "History", "url": "history" }
   ],
   "launch_handler": { "client_mode": "navigate-existing" }
 }

@@ -1,0 +1,65 @@
+import { Keypair } from '@stellar/stellar-sdk';
+import type { VerifiedAuthClient } from '../../../supabase/functions/_shared/payment-identity-adapter.ts';
+import { secondStepMissing } from '../../../supabase/functions/_shared/second-step.ts';
+import type { AttemptRpc } from '../../../supabase/functions/_shared/payment-attempt-repository.ts';
+import { createWalletChallengeIssuer } from './ownership-issuance';
+import { createWalletOwnershipRuntime } from './ownership-runtime';
+import { createWalletOwnershipHandler } from './ownership-handler';
+import { createStellarReservationRuntime } from './reservation-runtime';
+import { createStellarReservationHandler } from './reservation-handler';
+import { createStellarRecoveryRuntime } from './recovery-runtime';
+import { createStellarRecoveryHandler } from './recovery-handler';
+
+type Configuration = {
+  auth: VerifiedAuthClient;
+  /** Calls the stellar_* database functions with the service role. */
+  rpc: AttemptRpc;
+  /** Secret key that signs ownership challenges. It holds no funds. */
+  authSecret: string;
+  homeDomain: string;
+  webAuthDomain: string;
+  allowedOrigins: string[];
+  fetcher?: typeof fetch;
+};
+
+/** An account with an authenticator app counts as signed in only after its code. */
+function requireSecondStep(client: VerifiedAuthClient): VerifiedAuthClient {
+  return { auth: { getUser: async token => {
+    const result = await client.auth.getUser(token) as { data?: { user?: Parameters<typeof secondStepMissing>[1] | null } } | null;
+    const user = result?.data?.user;
+    return user && secondStepMissing(token, user) ? { data: { user: null }, error: null } : result;
+  } } };
+}
+
+/** HTTP routes of the stellar-payments Edge Function. Testnet only. */
+export function createStellarPaymentsServer(config: Configuration) {
+  const { rpc, homeDomain, webAuthDomain, fetcher } = config;
+  const auth = requireSecondStep(config.auth);
+  const signer = Keypair.fromSecret(config.authSecret);
+  const routes: Record<string, (request: Request) => Promise<Response>> = {
+    '/ownership/challenge': createWalletOwnershipHandler({ mode: 'issue',
+      run: createWalletChallengeIssuer({ auth, rpc, signer, homeDomain, webAuthDomain }) }),
+    '/ownership/complete': createWalletOwnershipHandler({ mode: 'complete',
+      run: createWalletOwnershipRuntime({ auth, rpc, serverKey: signer.publicKey(), homeDomain, webAuthDomain, nowMs: Date.now, fetcher }) }),
+    '/reserve': createStellarReservationHandler(createStellarReservationRuntime({ auth, rpc,
+      nowSeconds: () => Math.floor(Date.now() / 1000) })),
+    '/recover': createStellarRecoveryHandler(createStellarRecoveryRuntime({ auth, readRpc: rpc, confirmRpc: rpc, fetcher })),
+  };
+  return async (request: Request): Promise<Response> => {
+    const origin = request.headers.get('Origin');
+    const allowed = origin !== null && config.allowedOrigins.includes(origin);
+    const path = new URL(request.url).pathname.replace(/^(\/functions\/v1)?\/stellar-payments/, '');
+    const route = new Map(Object.entries(routes)).get(path);
+    const response = origin !== null && !allowed ? new Response(null, { status: 403 })
+      : !route ? new Response(null, { status: 404 })
+      : request.method === 'OPTIONS' ? new Response(null, { status: 204 })
+      : await route(request);
+    response.headers.set('Vary', 'Origin');
+    if (allowed) {
+      response.headers.set('Access-Control-Allow-Origin', origin);
+      response.headers.set('Access-Control-Allow-Methods', 'POST');
+      response.headers.set('Access-Control-Allow-Headers', 'authorization, content-type');
+    }
+    return response;
+  };
+}

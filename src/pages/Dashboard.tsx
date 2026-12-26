@@ -5,7 +5,7 @@ import { OnboardingFlow } from "@/components/onboarding/OnboardingFlow";
 
 const Dashboard = () => {
   const { user, loading } = useAuth();
-  if (loading || !user) return <p role="status" className="min-h-dvh bg-white p-6 text-app-muted">Loading your account...</p>;
+  if (loading || !user) return <p role="status" className="min-h-dvh bg-app-card p-6 text-app-muted">Loading your account...</p>;
   return <OwnedDashboard key={user.id} ownerId={user.id} />;
 };
 

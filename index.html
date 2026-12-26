@@ -35,22 +35,30 @@
         }
       }());
     </script>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Alprax — Account and Payment Activity</title>
     <meta name="description" content="Manage your account and review payment activity." />
     <meta property="og:title" content="Alprax — Account and Payment Activity" />
     <meta property="og:description" content="Manage your account and review payment activity." />
     <meta property="og:type" content="website" />
     <!-- PWA Meta Tags -->
-    <meta name="theme-color" content="#3B82F6">
+    <meta name="theme-color" content="#a9dcf0" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#1c1a47" media="(prefers-color-scheme: dark)">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Alprax">
-    <meta name="msapplication-TileColor" content="#3B82F6">
+    <meta name="msapplication-TileColor" content="#cf2946">
     
     <!-- PWA Links -->
     <link rel="manifest" href="%BASE_URL%manifest.json">
     <link rel="icon" type="image/x-icon" sizes="48x48" href="%BASE_URL%favicon.ico">
+    <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%apple-touch-icon.png">
+    <style>
+      /* Shown until the app starts, in the colours of its own loading screen. */
+      .start { position: fixed; inset: 0; display: grid; place-items: center; background: #fffaf2; }
+      .start img { width: 84px; height: 84px; border-radius: 20px; }
+      @media (prefers-color-scheme: dark) { .start { background: #2c1d45; } }
+    </style>
     
     <!-- Security Headers -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; connect-src 'self' https:; font-src 'self' https:;">
@@ -64,7 +72,7 @@
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="start"><img src="%BASE_URL%icon-192.png" alt="Alprax" width="84" height="84" /></div></div>
 
     <script type="module" src="/src/main.tsx"></script>
   </body>

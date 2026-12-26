@@ -4,7 +4,8 @@ import { absoluteAppUrl } from '@/lib/app-base';
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Column, Screen, TopBar } from "@/components/app/ui";
+import { Screen } from "@/components/app/ui";
+import { getNextParam, withNext } from "@/lib/next-redirect";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { TwoFactorForm } from "@/components/auth/TwoFactorForm";
 import { NumberAuthForm } from "@/components/auth/NumberAuthForm";
@@ -40,7 +41,8 @@ const Login = () => {
     if (committedResetScope.current !== resetScope || !resetScope.eligible || pendingReset.current) return;
     const email = resetScope.email.trim();
     if (!email) {
-      toast.error('Please enter your email first');
+      const next = getNextParam();
+      navigate(next ? withNext('/forgot-password', next) : '/forgot-password');
       return;
     }
     const request = {};
@@ -95,16 +97,10 @@ const Login = () => {
   );
 };
 
+const under: Record<string, string> = { 'Welcome back': 'Sign in to Alprax.', 'Enter your code': "It's in your sign-in app." };
+
 function LoginScreen({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
-  return (
-    <Screen>
-      <TopBar onBack={onBack} />
-      <Column className="flex flex-1 flex-col gap-5 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-1">
-        <h1 className="text-[26px] font-bold leading-8 tracking-tight">{title}</h1>
-        {children}
-      </Column>
-    </Screen>
-  );
+  return <Screen title={title} sub={under[title]} onBack={onBack}>{children}</Screen>;
 }
 
 export default Login;

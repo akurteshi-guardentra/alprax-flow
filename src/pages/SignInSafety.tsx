@@ -1,0 +1,49 @@
+import { useRef, useState } from 'react';
+import { ChevronRight, IdCard, Lock, Smartphone } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { AppButton, Line, RoundIcon, Screen } from '@/components/app/ui';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
+import { absoluteAppUrl } from '@/lib/app-base';
+
+const SignInSafety = () => {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const email = user?.email;
+  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const busy = useRef(false);
+
+  // A new password always goes through the email link; being signed in is not enough.
+  const askForLink = async () => {
+    if (!email || busy.current) return;
+    busy.current = true;
+    setState('sending');
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: absoluteAppUrl('/reset-password') });
+      if (error) throw error;
+      setState('sent');
+    } catch {
+      setState('idle');
+      toast.error("We couldn't send the link. Please try again.");
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  const next = <ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />;
+  return (
+    <Screen nav title="Sign-in and safety" onBack={() => navigate('/profile')}>
+      <div className="flex items-center gap-3.5 py-2">
+        <Line lead={<RoundIcon icon={Lock} />} title="Password" detail={state === 'sent' ? `A link is on its way to ${email}` : "We'll email you a link to change it"} />
+      </div>
+      <AppButton tone="secondary" className="mb-4 mt-2" disabled={!email || state !== 'idle'} onClick={() => void askForLink()}>
+        {state === 'sent' ? 'Check your email' : state === 'sending' ? 'Sending…' : 'Email me the link'}
+      </AppButton>
+      <button type="button" className="ax-row" onClick={() => navigate('/setup-2fa')}><Line lead={<RoundIcon icon={Smartphone} />} title="Sign-in codes" detail="Ask for a code from your app" end={next} /></button>
+      <button type="button" className="ax-row" onClick={() => navigate('/kyc')}><Line lead={<RoundIcon icon={IdCard} />} title="ID check" detail="Confirm who you are" end={next} /></button>
+    </Screen>
+  );
+};
+
+export default SignInSafety;

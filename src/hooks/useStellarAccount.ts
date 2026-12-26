@@ -2,9 +2,11 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { Horizon, Keypair, StrKey } from '@stellar/stellar-sdk';
+import type { Horizon } from '@stellar/stellar-sdk';
 import { toast } from 'sonner';
 import { encryptStellarSecret } from '@/lib/security/encryption';
+import { isAccountAddress } from '@/lib/stellar/address';
+import { readAccount } from '@/lib/stellar/read-account';
 
 export interface Balance {
   asset_type: string;
@@ -37,7 +39,6 @@ export interface StellarAccountData {
 }
 
 type OwnerScope = { ownerId: string | null };
-const server = new Horizon.Server('https://horizon-testnet.stellar.org');
 const accountKey = (ownerId: string | null) => ['stellar', 'accounts', ownerId] as const;
 const balanceKey = (ownerId: string | null, publicKey?: string) => ['stellar', 'account', ownerId, publicKey, 'balance'] as const;
 
@@ -79,7 +80,7 @@ export function useStellarAccount() {
   const stellarAccounts = ownerId && !accountsError && ownedAccounts?.ownerId === ownerId ? ownedAccounts.accounts : undefined;
   const primaryAccount = stellarAccounts?.[0];
   const publicKey = primaryAccount?.public_key;
-  const validPublicKey = typeof publicKey === 'string' && StrKey.isValidEd25519PublicKey(publicKey);
+  const validPublicKey = isAccountAddress(publicKey);
   const accountScope = useMemo(() => ({ owner: scope, publicKey }), [scope, publicKey]);
   const currentAccountScope = useRef<typeof accountScope | null>(null);
   useLayoutEffect(() => {
@@ -94,8 +95,8 @@ export function useStellarAccount() {
     queryFn: async () => {
       const verifiedOwner = await verifyOwner();
       if (!isCurrentAccount() || !publicKey) throw new Error('Account changed');
-      let account: Awaited<ReturnType<typeof server.loadAccount>>;
-      try { account = await server.loadAccount(publicKey); }
+      let account: Awaited<ReturnType<typeof readAccount>>;
+      try { account = await readAccount(publicKey); }
       catch { throw new Error('Balance unavailable'); }
       if (!isCurrentAccount() || account.id !== publicKey || account.account_id !== publicKey
         || !Array.isArray(account.balances)
@@ -130,11 +131,12 @@ export function useStellarAccount() {
     setSetupScope(scope);
     let created = false;
     try {
+      const { Keypair } = await import('@stellar/stellar-sdk');
       const verifiedOwner = await verifyOwner();
       if (!isCurrent()) return;
       const keypair = Keypair.random();
       const newPublicKey = keypair.publicKey();
-      if (!StrKey.isValidEd25519PublicKey(newPublicKey)) throw new Error('Invalid generated account');
+      if (!isAccountAddress(newPublicKey)) throw new Error('Invalid generated account');
       const encryptedSecret = await encryptStellarSecret(keypair.secret());
       await verifyOwner();
       const { data, error } = await supabase.from('stellar_accounts').insert({

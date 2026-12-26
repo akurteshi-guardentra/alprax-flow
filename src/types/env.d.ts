@@ -8,6 +8,10 @@ interface ImportMetaEnv {
   // API & Services
   readonly VITE_STELLAR_NETWORK?: string;
   readonly VITE_HORIZON_URL?: string;
+  /** 'true' only on the dev site: allows sending test XLM. */
+  readonly VITE_ENABLE_TEST_PAYMENTS?: string;
+  /** Public key that signs wallet ownership challenges. */
+  readonly VITE_STELLAR_AUTH_KEY?: string;
   readonly VITE_SUPABASE_URL: string;
   readonly VITE_SUPABASE_ANON_KEY: string;
   

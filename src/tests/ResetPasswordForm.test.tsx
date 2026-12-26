@@ -57,13 +57,14 @@ describe('ResetPasswordForm capability boundary', () => {
     expect(screen.getByText("Passwords don't match")).toBeInTheDocument();
     fill();
     expect(screen.getByText('Passwords match')).toBeInTheDocument();
-    const toggle = screen.getAllByRole('button').find(button => button.getAttribute('type') === 'button');
-    if (!toggle) throw new Error('Missing visibility toggle');
-    fireEvent.click(toggle);
+    const toggles = screen.getAllByRole('button').filter(button => button.getAttribute('type') === 'button' && /show/i.test(button.getAttribute('aria-label') ?? button.textContent ?? ''));
+    expect(toggles).toHaveLength(2);
+    toggles.forEach(toggle => fireEvent.click(toggle));
     expect(screen.getByLabelText('New Password')).toHaveAttribute('type', 'text');
     expect(screen.getByLabelText('Confirm Password')).toHaveAttribute('type', 'text');
-    fireEvent.click(toggle);
+    toggles.forEach(toggle => fireEvent.click(toggle));
     expect(screen.getByLabelText('New Password')).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText('Confirm Password')).toHaveAttribute('type', 'password');
   });
 
   it.each([

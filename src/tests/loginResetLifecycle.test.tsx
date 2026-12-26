@@ -63,7 +63,7 @@ describe('Login reset request lifecycle', () => {
   });
   it('does not send empty email or start during login loading', async () => {
     mocks.email = ' '; const view = render(<Login />, { wrapper }); await act(async () => { await mocks.form!.onForgotPassword(); });
-    expect(mocks.error).toHaveBeenCalledWith('Please enter your email first'); expect(mocks.reset).not.toHaveBeenCalled();
+    expect(mocks.navigate).toHaveBeenCalledWith('/forgot-password'); expect(mocks.reset).not.toHaveBeenCalled();
     mocks.email = 'owner-a@example.invalid'; mocks.loading = true; view.rerender(<Login />); await act(async () => { await mocks.form!.onForgotPassword(); }); expect(mocks.reset).not.toHaveBeenCalled();
   });
 });

@@ -37,11 +37,8 @@ export function AuthGuard({
 
   if (loading) {
     return (
-      <div className="min-h-screen modern-gradient flex items-center justify-center">
-        <div className="text-center">
-          <Loader2 className="h-8 w-8 text-white animate-spin mx-auto mb-4" />
-          <p className="text-white/70">Loading...</p>
-        </div>
+      <div className="flex min-h-dvh items-center justify-center bg-app-card text-app-ink">
+        <p role="status" className="flex items-center gap-3 font-semibold"><Loader2 aria-hidden className="h-6 w-6 animate-spin" />Loading…</p>
       </div>
     );
   }

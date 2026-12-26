@@ -74,23 +74,17 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        // Approved app design (Figma "Alprax app screens")
+        // Approved app design. Day and night values live in src/components/app/swallow.css.
         app: {
-          navy: "#0B1533",
-          raised: "#1A2750",
-          "navy-muted": "#B7C3E3",
-          route: "#60A5FA",
-          surface: "#F1F4FA",
-          line: "#D9DFEB",
-          control: "#7D89A6",
-          ink: "#0B1533",
-          muted: "#525E7C",
-          blue: "#1D4ED8",
-          "blue-dark": "#1E40AF",
-          soft: "#E6EDFF",
-          success: "#047857",
-          warning: "#92400E",
-          "warning-soft": "#FDF0DA",
+          ink: "var(--ax-ink)",
+          muted: "var(--ax-mute)",
+          card: "var(--ax-card)",
+          soft: "var(--ax-soft)",
+          line: "var(--ax-line)",
+          accent: "var(--ax-red)",
+          link: "var(--ax-link)",
+          success: "var(--ax-in)",
+          "on-success": "var(--ax-on-in)",
         },
         // Glass effect colors
         glass: {

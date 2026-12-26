@@ -35,12 +35,13 @@ it('shows Add Funds unavailable upfront without collecting an amount or starting
   render(<StrictMode><MemoryRouter initialEntries={['/add-funds']}>
     <Routes><Route path="/add-funds" element={<AddFunds />} /><Route path="/dashboard" element={<h1>Dashboard fixture</h1>} /></Routes>
   </MemoryRouter></StrictMode>);
-  expect(screen.getByRole('heading', { name: 'Add Funds' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Funding unavailable' })).toBeDisabled();
+  expect(screen.getByRole('heading', { name: 'Add money' })).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('No payment can be started from this screen.');
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
   act(() => vi.advanceTimersByTime(10000));
   expect(fetch).not.toHaveBeenCalled();
   expect(screen.queryByText(/Successfully added|Funding completed|Processing Payment/)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /back/i }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(screen.getByRole('heading', { name: 'Dashboard fixture' })).toBeInTheDocument();
 });

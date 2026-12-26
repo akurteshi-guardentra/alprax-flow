@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AppButton, Column, PasswordField, Screen, SelectField, TextField, TopBar } from '@/components/app/ui';
+import { Actions, AppButton, PasswordField, Screen, SelectField, TextField, TextLink } from '@/components/app/ui';
 import { supabase } from '@/integrations/supabase/client';
 import { absoluteAppUrl } from '@/lib/app-base';
 import { SIGNUP_COUNTRIES } from '@/lib/constants/countries';
@@ -54,31 +54,26 @@ const Signup = () => {
   };
 
   return (
-    <Screen>
-      <TopBar onBack={() => navigate('/welcome')} />
-      <Column className="flex flex-1 flex-col pb-[calc(2rem+env(safe-area-inset-bottom))] pt-1">
-        <h1 className="mb-5 text-[26px] font-bold tracking-tight">Create your account</h1>
-        <form onSubmit={handleSignUp} className="flex flex-1 flex-col justify-between gap-8">
-          <div className="space-y-5">
-            <SelectField label="Where do you live?" value={form.country} onChange={set('country')} autoComplete="country" required>
-              <option value="" disabled>Choose a country</option>
-              {SIGNUP_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-            </SelectField>
-            <div className="grid grid-cols-2 gap-3">
-              <TextField label="First name" value={form.firstName} onChange={set('firstName')} autoComplete="given-name" required />
-              <TextField label="Last name" value={form.lastName} onChange={set('lastName')} autoComplete="family-name" required />
-            </div>
-            <TextField label="Email" type="email" value={form.email} onChange={set('email')} autoComplete="email" required />
-            <PasswordField label="Password" value={form.password} onChange={set('password')} hint={`At least ${MIN_PASSWORD} characters`}
-              minLength={MIN_PASSWORD} autoComplete="new-password" required />
+    <Screen title="Create your account" onBack={() => navigate('/welcome')}>
+      <form onSubmit={handleSignUp}>
+        <div className="space-y-4">
+          <SelectField label="Where do you live?" value={form.country} onChange={set('country')} autoComplete="country" required>
+            <option value="" disabled>Choose a country</option>
+            {SIGNUP_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+          </SelectField>
+          <div className="grid grid-cols-2 gap-3">
+            <TextField label="First name" value={form.firstName} onChange={set('firstName')} autoComplete="given-name" required />
+            <TextField label="Last name" value={form.lastName} onChange={set('lastName')} autoComplete="family-name" required />
           </div>
-          <div className="space-y-3.5">
-            <p className="text-sm text-app-muted">You'll need a passport or ID card before your first transfer.</p>
-            <AppButton type="submit" disabled={isLoading}>{isLoading ? 'Creating account…' : 'Create account'}</AppButton>
-            <button type="button" onClick={toLogin} className="min-h-11 w-full text-sm font-semibold text-app-blue hover:underline">Already have an account? Sign in</button>
-          </div>
-        </form>
-      </Column>
+          <TextField label="Email" type="email" value={form.email} onChange={set('email')} autoComplete="email" required />
+          <PasswordField label="Password" value={form.password} onChange={set('password')} hint={`At least ${MIN_PASSWORD} characters`}
+            minLength={MIN_PASSWORD} autoComplete="new-password" required />
+        </div>
+        <Actions>
+          <AppButton type="submit" disabled={isLoading}>{isLoading ? 'Creating account…' : 'Create account'}</AppButton>
+          <TextLink onClick={toLogin}>Already have an account? Sign in</TextLink>
+        </Actions>
+      </form>
     </Screen>
   );
 };

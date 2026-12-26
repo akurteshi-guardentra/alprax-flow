@@ -36,7 +36,8 @@ Deno.serve(async (req) => {
     const client = createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: authHeader } },
     });
-    const { data: userData, error } = await client.auth.getUser();
+    // The token must be passed: this client holds no session of its own.
+    const { data: userData, error } = await client.auth.getUser(authHeader.replace(/^Bearer /i, ''));
     if (error || !userData?.user) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), {
         status: 401,

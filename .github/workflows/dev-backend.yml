@@ -12,6 +12,7 @@ on:
       - 'src/services/stellar/**'
       - 'supabase/functions/_shared/**'
       - 'supabase/functions/find-user-by-email/**'
+      - 'supabase/functions/wallet-encryption-key/**'
 
 permissions:
   contents: read
@@ -55,9 +56,9 @@ jobs:
           npm run build:functions
           npm install --prefix "$RUNNER_TEMP/cli" --no-save supabase@3.8.0
           echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
-          # A workdir of its own: only these two functions can be deployed.
+          # A workdir of its own: only these functions can be deployed.
           mkdir -p "$RUNNER_TEMP/dev/supabase/functions"
-          cp -r supabase/functions/{_shared,find-user-by-email,stellar-payments} "$RUNNER_TEMP/dev/supabase/functions/"
+          cp -r supabase/functions/{_shared,find-user-by-email,stellar-payments,wallet-encryption-key} "$RUNNER_TEMP/dev/supabase/functions/"
           printf 'project_id = "%s"\n[functions.stellar-payments]\nentrypoint = "./functions/stellar-payments/index.js"\n' \
             "$SUPABASE_PROJECT" > "$RUNNER_TEMP/dev/supabase/config.toml"
 
@@ -98,19 +99,32 @@ jobs:
             rm "$RUNNER_TEMP/server.env"
           fi
 
+      # Existing wallets can be opened only if a user's key stays the same.
+      - name: Check that the live wallet key is made the same way
+        if: steps.token.outputs.ready
+        run: |
+          mkdir -p "$RUNNER_TEMP/live/supabase"
+          printf 'project_id = "%s"\n' "$SUPABASE_PROJECT" > "$RUNNER_TEMP/live/supabase/config.toml"
+          supabase functions download wallet-encryption-key --workdir "$RUNNER_TEMP/live" --remote="$SUPABASE_PROJECT" --use-api --yes
+          live=$(find "$RUNNER_TEMP/live" -path '*wallet-encryption-key*' -name index.ts | head -1)
+          echo "Live version: $(git hash-object "$live")"
+          key() { sed -n '/new TextEncoder()/,/JSON.stringify({ key/p' "$1"; }
+          [ -n "$(key "$live")" ] && diff <(key "$live") <(key supabase/functions/wallet-encryption-key/index.ts)
+
       - name: Deploy the functions
         if: steps.token.outputs.ready
         run: |
           remote=(--workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT" --use-api --yes --no-verify-jwt)
-          # Both check the sign-in themselves, before anything else.
+          # Each checks the sign-in itself, before anything else.
           supabase functions deploy stellar-payments "${remote[@]}"
           supabase functions deploy find-user-by-email "${remote[@]}"
+          supabase functions deploy wallet-encryption-key "${remote[@]}"
 
-      - name: Check that both refuse strangers
+      - name: Check that they refuse strangers
         if: steps.token.outputs.ready
         run: |
           sleep 10
-          for path in stellar-payments/reserve find-user-by-email; do
+          for path in stellar-payments/reserve find-user-by-email wallet-encryption-key; do
             status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $DEV_SITE" -H 'Content-Type: application/json' \
               -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$path")
             echo "$path: $status"

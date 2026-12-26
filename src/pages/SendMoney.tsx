@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Delete, Search, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppButton, Avatar, CostList, Line, Note, RoundIcon, Screen, TextLink } from '@/components/app/ui';
+import { CheckAndSend } from '@/components/app/CheckAndSend';
 import { SlideToSend } from '@/components/app/SlideToSend';
 import { SomeoneNew } from '@/components/app/SomeoneNew';
 import { lookFor } from '@/components/app/scenery/looks';
@@ -11,10 +12,12 @@ import { useFavoriteRecipients } from '@/hooks/useFavoriteRecipients';
 import { useUserAccount } from '@/hooks/useUserAccount';
 import { townOf } from '@/lib/land';
 import { payLinkHandle } from '@/lib/pay-link';
+import { isAccountAddress } from '@/lib/stellar/address';
 import { decimalMark, formatMoney } from '@/lib/transfer-display';
+import { testPaymentsEnabled } from '@/services/stellar/test-payment-config';
 
 type SendCurrency = 'EUR' | 'USD';
-type Recipient = { name: string; detail?: string; handle?: string };
+type Recipient = { name: string; detail?: string; handle?: string; address?: string | null };
 const quickAmounts = [20, 50, 100, 200];
 const firstName = (person: Recipient) => person.name.includes('@') ? person.name : person.name.trim().split(/\s+/)[0];
 const typedAmount = /^\d{1,7}(\.\d{0,2})?$/;
@@ -139,11 +142,11 @@ const SendMoney = () => {
   const currency = chosenCurrency ?? (preferred === 'USD' ? 'USD' : 'EUR');
   const saved = recipientsError ? undefined : recipients?.find(candidate => candidate.id === personId && candidate.user_id === user?.id);
 
-  const person: Recipient | null = newPerson ?? (saved ? { name: saved.recipient_name, detail: saved.country } : null);
+  const person: Recipient | null = newPerson ?? (saved ? { name: saved.recipient_name, detail: saved.country, address: isAccountAddress(saved.stellar_address) ? saved.stellar_address : null } : null);
 
   if (addingNew) {
     return <SomeoneNew initialHandle={linkHandle} onBack={() => setAddingNew(false)} onConfirm={found => {
-      setNewPerson({ name: found.name ?? found.handle, detail: found.country ?? undefined, handle: found.handle });
+      setNewPerson({ name: found.name ?? found.handle, detail: found.country ?? undefined, handle: found.handle, address: found.address });
       setChecking(false);
       setAddingNew(false);
     }} />;
@@ -155,6 +158,8 @@ const SendMoney = () => {
     return <AmountStep person={person} amount={amount} currency={currency} onAmount={setAmount} onCurrency={setCurrency}
       onBack={() => { setPersonId(null); setNewPerson(null); }} onContinue={() => setChecking(true)} />;
   }
+
+  if (testPaymentsEnabled) return <CheckAndSend person={person} cents={cents} currency={currency} onBack={() => setChecking(false)} />;
 
   // Independent of the disabled control: this handler cannot start a transfer.
   const handleSend = () => { toast.error('Sending is not available yet. Nothing was sent.'); };

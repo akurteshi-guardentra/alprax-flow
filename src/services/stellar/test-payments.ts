@@ -1,27 +1,11 @@
-import { SUPABASE_URL } from '@/config/supabase';
 import { browserWalletDependencies } from './authenticated-wallet';
 import { createDurableReviewedPayment } from './durable-reviewed-payment';
-import { OWNERSHIP_HOME_DOMAIN } from './ownership-domain';
 import { proveWalletOwnership } from './ownership-client';
 import { createPaymentTransport } from './payment-transport';
 import { settleSavedPayment } from './saved-payment';
+import { testPaymentConfig as config } from './test-payment-config';
 
-/** Dev-only switch for sending test XLM. Both values are set only for the dev
- * site, so every other build has no way to send.
- */
-export function readTestPaymentConfig(env: { VITE_ENABLE_TEST_PAYMENTS?: string; VITE_STELLAR_AUTH_KEY?: string }, supabaseUrl: string) {
-  const serverKey = env.VITE_STELLAR_AUTH_KEY?.trim();
-  if (env.VITE_ENABLE_TEST_PAYMENTS !== 'true' || !serverKey) return null;
-  const base = `${new URL(supabaseUrl).origin}/functions/v1/stellar-payments`;
-  return Object.freeze({
-    reserveUrl: `${base}/reserve`, recoverUrl: `${base}/recover`,
-    ownership: { challengeUrl: `${base}/ownership/challenge`, completeUrl: `${base}/ownership/complete`,
-      serverKey, homeDomain: OWNERSHIP_HOME_DOMAIN, webAuthDomain: new URL(supabaseUrl).host },
-  });
-}
-
-const config = readTestPaymentConfig(import.meta.env, SUPABASE_URL);
-export const testPaymentsEnabled = config !== null;
+export { testPaymentsEnabled } from './test-payment-config';
 
 type Request = Parameters<typeof createDurableReviewedPayment>[0];
 const proven = new Set<string>();

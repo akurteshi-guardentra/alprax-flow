@@ -25,7 +25,14 @@ Deno.serve(async (req) => {
     if (error?.code === 'PT429') return reply(429, { error: 'Too many searches. Try again later.' });
     // A failure must not look like "nobody found".
     if (error || !Array.isArray(data)) return reply(503, { error: 'Search unavailable' });
-    return reply(200, { data });
+    const person = data[0];
+    if (!person?.has_stellar_account) return reply(200, { data });
+    // Where their money goes: the same account the app shows them as their own.
+    const { data: account, error: accountError } = await admin.from('stellar_accounts').select('public_key')
+      .eq('user_id', person.user_id).order('is_primary', { ascending: false }).order('created_at', { ascending: false })
+      .limit(1).maybeSingle();
+    if (accountError || !account) return reply(503, { error: 'Search unavailable' });
+    return reply(200, { data: [{ ...person, stellar_address: account.public_key }] });
   } catch {
     return reply(500, { error: 'Internal error' });
   }

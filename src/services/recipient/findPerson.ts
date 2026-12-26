@@ -1,5 +1,6 @@
 import { SIGNUP_COUNTRIES } from '@/lib/constants/countries';
 import { supabase } from '@/integrations/supabase/client';
+import { isAccountAddress } from '@/lib/stellar/address';
 import { cleanUsername, isUsername } from '@/lib/username';
 
 export interface FoundPerson {
@@ -9,6 +10,8 @@ export interface FoundPerson {
   name: string | null;
   country: string | null;
   canReceive: boolean;
+  /** Where their money goes, or null when the server didn't say. */
+  address: string | null;
 }
 
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null);
@@ -43,5 +46,6 @@ export async function findPerson(handle: string): Promise<FoundPerson | null> {
   // The server repeats an email, and never tells one to someone who searched by username.
   const expected = isEmail(handle) ? handle : null;
   if (rows.length !== 1 || !row || (text(row.email)?.toLowerCase() ?? null) !== expected) throw new Error('Search unavailable');
-  return { handle, name: text(row.display_name), country: countryName(text(row.country)), canReceive: row.has_stellar_account === true };
+  return { handle, name: text(row.display_name), country: countryName(text(row.country)), canReceive: row.has_stellar_account === true,
+    address: isAccountAddress(row.stellar_address) ? row.stellar_address : null };
 }

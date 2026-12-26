@@ -34,7 +34,7 @@ export async function readPayments(publicKey: string, ownerId: string): Promise<
       completed_at: operation.created_at, amount, from_asset: asset, to_asset: asset, fee: 0,
       status: operation.transaction_successful ? 'completed' : 'failed',
       transaction_type: from === publicKey ? 'sent' : opening ? 'funding' : 'received',
-      confirmation_id: null, error_message: null, exchange_rate_at_time: null, fees_saved: null, fiat_amount: null,
+      confirmation_id: operation.transaction_hash.slice(0, 8), error_message: null, exchange_rate_at_time: null, fees_saved: null, fiat_amount: null,
       fiat_currency: null, memo: null, recipient_country: null, recipient_name: null, transfer_category: null, transfer_purpose: null,
     }];
   });

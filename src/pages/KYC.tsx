@@ -1,14 +1,22 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Actions, AppButton, CostList, Line, Note, Screen, StepNumber } from '@/components/app/ui';
-import { startIdentityCheck, testIdCheckOpen, useIdentityCheck } from '@/hooks/useIdentityCheck';
+import { startIdentityCheck, testIdCheckOpen, useIdentityCheck, type IdentityCheckPart } from '@/hooks/useIdentityCheck';
 
 const steps = [
   ['Photo of your ID', 'Passport, ID card or residence permit'],
   ['Photo of your face', 'To check that the ID is yours'],
-  ['We check them', "We'll tell you when it's done"],
+  ['Your phone number', 'We send you a code'],
+  ['Your home address', 'A bill or bank statement with your name on it'],
+  ['We check them', "Also against the official lists that every money service must use"],
 ];
-const testNote = <Note title="This is a test" className="mt-3">Don't use your real ID. The test page has sample documents, and nothing is really checked. It may still ask for a photo of your face, and our ID-check partner Didit keeps it.</Note>;
+const advice: Record<IdentityCheckPart, [string, string]> = {
+  id: ['Your ID', 'Put it on a dark table, near a window, and keep your fingers off the edges.'],
+  face: ['Your face', 'Find good light, and take off a hat or sunglasses.'],
+  phone: ['Your phone number', 'Use your own number, and type in the newest code.'],
+  address: ['Your home address', 'Use a recent bill or bank statement that shows your full name and address.'],
+};
+const testNote = <Note title="This is a test" className="mt-3">Don't use your real ID, bills or phone number. The test page has sample documents, and nothing is really checked. It may still ask for a photo of your face, and our ID-check partner Didit keeps it.</Note>;
 
 /** Photos are taken on the ID-check provider's page. Alprax itself never receives them. */
 const KYC = () => {
@@ -17,7 +25,7 @@ const KYC = () => {
   // The provider adds this when it sends someone back. Its status there proves nothing, so it isn't read.
   const isBack = params.has('verificationSessionId');
   const [open, setOpen] = useState(testIdCheckOpen);
-  const { state, waiting, failed } = useIdentityCheck(open, isBack);
+  const { state, problems, waiting, failed } = useIdentityCheck(open, isBack);
   const [starting, setStarting] = useState(false);
   const [problem, setProblem] = useState(false);
   const back = () => navigate('/profile/safety');
@@ -58,9 +66,9 @@ const KYC = () => {
   }
   if (open && (state === 'checking' || waiting)) {
     return (
-      <Screen title="We're checking your ID" sub="You can close Alprax." onBack={back}>
+      <Screen title="We're checking your details" sub="You can close Alprax." onBack={back}>
         <p role="status" className="mb-3">You don't need to do anything now.</p>
-        <CostList lines={[{ label: 'Your ID', value: waiting ? 'Waiting for the result' : 'Received' }]} />
+        <CostList lines={[{ label: 'Your details', value: waiting ? 'Waiting for the result' : 'Received' }]} />
         {testNote}
         <Actions>{home()}</Actions>
       </Screen>
@@ -68,9 +76,9 @@ const KYC = () => {
   }
   if (open && state === 'declined') {
     return (
-      <Screen title="We couldn't confirm your ID" onBack={back}>
-        <p role="status" className="mb-4">You can try again with a new photo or a different ID.</p>
-        <Note title="For the next photo">Put the card on a dark table, near a window, and keep your fingers off the edges.</Note>
+      <Screen title="We couldn't confirm your details" onBack={back}>
+        <p role="status" className="mb-4">{problems.length ? `${problems.length > 1 ? 'These parts' : 'This part'} didn't work. You can try again.` : 'You can try again. If it still doesn\'t work, contact us.'}</p>
+        {problems.map(part => <Note key={part} title={advice[part][0]} className="mt-3">{advice[part][1]}</Note>)}
         {testNote}
         {sorry}
         <Actions>{startButton('Try again')}{home('secondary')}</Actions>

@@ -3,17 +3,17 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { askState, isSigned, openCheck, readNews } from '../../supabase/functions/_shared/identity-check.ts';
+import { askAnswer, isSigned, openCheck, readNews } from '../../supabase/functions/_shared/identity-check.ts';
 
 const id = n => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
 const [ana, ben, first, second] = [1, 2, 8, 9].map(id);
 let db;
 const value = async (sql, args) => Object.values((await db.query(sql, args)).rows[0])[0];
 const result = (owner, session, state, at) => value('select public.identity_check_result($1,$2,$3,$4)', [owner, session, state, at]);
-async function mine(user, claims = {}) {
+async function mine(user, claims = {}, name = 'my_identity_check') {
   await db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ sub: user, aal: 'aal1', ...claims })]);
   await db.exec('set role authenticated');
-  try { return await value('select public.my_identity_check()'); } finally { await db.exec('reset role'); }
+  try { return (await db.query(`select public.${name}() as answer`)).rows[0].answer; } finally { await db.exec('reset role'); }
 }
 
 before(async () => {
@@ -28,7 +28,8 @@ before(async () => {
     create table public.stellar_accounts(user_id uuid);
     insert into auth.users(id) values ('${ana}'), ('${ben}');
     insert into public.profiles(id) values ('${ana}');`);
-  for (const name of ['20261225120000_find_person', '20261226150000_usernames', '20261226170000_identity_checks', '20261226170000_identity_checks'])
+  for (const name of ['20261225120000_find_person', '20261226150000_usernames', '20261226170000_identity_checks', '20261226170000_identity_checks',
+    '20261226210000_identity_check_problems', '20261226210000_identity_check_problems'])
     await db.exec(await readFile(new URL(`../../supabase/migrations/${name}.sql`, import.meta.url), 'utf8'));
 });
 after(() => db?.close());
@@ -52,6 +53,19 @@ test('an older message does not replace a newer result', async () => {
   assert.equal(await mine(ana), 'approved');
 });
 
+test('keeps the problems of the newest result only', async () => {
+  const save = (at, problems) => value('select public.identity_check_result($1,$2,$3,$4,$5)', [ana, first, 'declined', at, problems]);
+  const details = () => mine(ana, {}, 'my_identity_check_details');
+  assert.equal(await save('2026-12-26T11:00:00Z', ['id', 'address']), true);
+  assert.deepEqual(await details(), { state: 'declined', problems: ['address', 'id'] });
+  assert.equal(await save('2026-12-26T10:30:00Z', ['phone']), false);
+  assert.deepEqual((await details()).problems, ['address', 'id']);
+  await assert.rejects(save('2026-12-26T12:00:00Z', ['lists']), /check constraint/);
+  assert.equal(await result(ana, first, 'approved', '2026-12-26T12:00:00Z'), true); // Without problems, as the older server asks.
+  assert.deepEqual(await details(), { state: 'approved', problems: [] });
+  assert.equal(await mine(ben, {}, 'my_identity_check_details'), null);
+});
+
 test('the latest check counts', async () => {
   await value('select public.identity_check_started($1,$2)', [ana, second]);
   assert.equal(await mine(ana), 'started');
@@ -65,7 +79,7 @@ test('browsers cannot write, read the tables or skip the sign-in code', async ()
   for (const role of ['anon', 'authenticated']) {
     await db.exec(`set role ${role}`);
     try {
-      for (const sql of ['select * from identity_checks.sessions', `select public.identity_check_attempt('${ana}')`,
+      for (const sql of ['select * from identity_checks.sessions', 'select * from identity_checks.problems', `select public.identity_check_attempt('${ana}')`,
         `select public.identity_check_started('${ana}','${id(6)}')`, `select public.identity_check_result('${ana}','${second}','approved',now())`])
         await assert.rejects(db.query(sql), /permission denied/);
     } finally { await db.exec('reset role'); }
@@ -102,21 +116,36 @@ test('reads fresh test news and ignores everything else', () => {
   assert.equal(readNews(null), null);
 });
 
+const checks = ['id_verifications', 'liveness_checks', 'face_matches', 'phone_verifications', 'poa_verifications', 'aml_screenings'];
+const full = Object.fromEntries(checks.map(name => [name, [{ status: 'Approved' }]]));
+let sent;
+const ask = (change, status = 200) => askAnswer('key', { owner: ana, session: first }, async (url, init) => {
+  sent = { url, ...init };
+  return new Response(JSON.stringify({ session_id: first, vendor_data: ana, status: 'Approved', ...full, ...change }), { status });
+});
+
 test('takes the state from the provider, not from the message', async () => {
-  const news = { owner: ana, session: first };
-  let sent;
-  const ask = (change, status = 200) => askState('key', news, async (url, init) => {
-    sent = { url, ...init };
-    return new Response(JSON.stringify({ session_id: first, vendor_data: ana, status: 'Approved', ...change }), { status });
-  });
-  assert.equal(await ask({}), 'approved');
+  assert.deepEqual(await ask({}), { state: 'approved', problems: [] });
   assert.equal(sent.url, `https://verification.didit.me/v3/session/${first}/decision/`);
   assert.equal(sent.headers['x-api-key'], 'key');
   for (const [status, state] of [['Not Started', 'started'], ['Resubmitted', 'started'], ['In Review', 'checking'], ['Declined', 'declined'],
-    ['Kyc Expired', 'closed'], ['KYC Expired', 'closed']]) assert.equal(await ask({ status }), state);
+    ['Kyc Expired', 'closed'], ['KYC Expired', 'closed']]) assert.equal((await ask({ status })).state, state);
   assert.equal(await ask({}, 404), null);
   for (const change of [{ vendor_data: ben }, { session_id: second }, { status: 'constructor' }, { status: null }]) await assert.rejects(ask(change));
   await assert.rejects(ask({}, 401), /401/);
+});
+
+test('an approval counts only if every check ran', async () => {
+  for (const name of checks) for (const value of [null, undefined, [], [null], [{ status: 'Not Finished' }]])
+    assert.equal((await ask({ [name]: value })).state, 'checking', name);
+  assert.equal((await ask({ poa_verifications: [{ status: 'Declined' }] })).state, 'approved'); // A reviewer decided.
+});
+
+test('names the failed parts, but never a match on the official lists', async () => {
+  const declined = [{ status: 'Declined' }];
+  assert.deepEqual((await ask({ status: 'Declined', liveness_checks: declined, face_matches: declined, poa_verifications: declined })).problems, ['face', 'address']);
+  assert.deepEqual(await ask({ status: 'Declined', aml_screenings: declined }), { state: 'declined', problems: [] });
+  assert.deepEqual(await ask({ status: 'In Review', aml_screenings: [{ status: 'In Review' }], poa_verifications: declined }), { state: 'checking', problems: [] });
 });
 
 test('opens a check in test mode and trusts only the provider\'s own page', async () => {

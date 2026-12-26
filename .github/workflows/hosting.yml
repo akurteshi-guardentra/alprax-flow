@@ -45,7 +45,8 @@ jobs:
       VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
       VITE_SUPABASE_PROJECT_ID: ${{ vars.SUPABASE_PROJECT_ID }}
-      VITE_STELLAR_AUTH_KEY: ${{ vars.STELLAR_AUTH_KEY }}
+      # Public key of the dev payment server. The Dev backend workflow made it.
+      VITE_STELLAR_AUTH_KEY: ${{ vars.STELLAR_AUTH_KEY || 'GB46TVA2DMGHPXCTJG24KDBWNGBXXQ5UUJTPMAU2ZVCV6JY6KPJWQ7S5' }}
     steps:
       - name: Require prod's own settings
         if: env.TARGET == 'prod'

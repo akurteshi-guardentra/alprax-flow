@@ -26,8 +26,9 @@ These three are public values. Never store a Supabase service-role key here. A
 prod deployment stops if one is missing, so prod can't use dev's data. The `dev`
 environment uses the project in `.env` unless it has the same variables.
 
-Environment `dev` only: `STELLAR_AUTH_KEY`, the public key of the dev payment
-server. It turns on sending test XLM. Prod builds ignore it.
+`STELLAR_AUTH_KEY` in `hosting.yml` is the public key of the dev payment server.
+It turns on sending test XLM on dev. Prod builds ignore it. If the server gets a
+new key, change it there or set the variable in the `dev` environment.
 
 Push `develop` first: previews need the `alprax-dev` site to exist.
 
@@ -40,8 +41,8 @@ address, or email links and password resets will point to the wrong place.
 to the dev Supabase project whenever their code changes on `develop`. It needs
 the secret `SUPABASE_ACCESS_TOKEN`: a Supabase token limited to the dev project,
 with read and write on Database, Edge Functions and Edge function secrets.
-Without it, the workflow changes nothing. The first run prints the public
-`STELLAR_AUTH_KEY` for the `dev` environment.
+Without it, the workflow changes nothing. The first run printed the public
+`STELLAR_AUTH_KEY` used in `hosting.yml`.
 
 ## Smoke test
 

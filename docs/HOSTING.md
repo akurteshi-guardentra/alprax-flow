@@ -38,12 +38,30 @@ address, or email links and password resets will point to the wrong place.
 
 ## Dev backend
 
-`.github/workflows/dev-backend.yml` adds the payment server and the person search
-to the dev Supabase project whenever their code changes on `develop`. It needs
+`.github/workflows/dev-backend.yml` adds the payment server, the person search and the
+ID check to the dev Supabase project whenever their code changes on `develop`. It needs
 the secret `SUPABASE_ACCESS_TOKEN`: a Supabase token limited to the dev project,
 with read and write on Database, Edge Functions and Edge function secrets.
 Without it, the workflow changes nothing. The first run printed the public
 `STELLAR_AUTH_KEY` used in `hosting.yml`.
+
+## ID check
+
+`/kyc` on dev opens Didit's page in test mode. Prod builds leave it closed. Test
+results stay in the `identity_checks` schema and never mark a profile as verified.
+A live Didit key is refused, and live results can't be stored without a new migration.
+
+In Didit (business.didit.me), in the **Sandbox** application:
+
+1. Publish a workflow with ID, liveness and face match, and copy its ID.
+2. Create an API key.
+3. Under Developers > Webhooks, add
+   `https://<project>.supabase.co/functions/v1/identity-check/result`
+   with version v3 and the event `status.updated`, and copy its secret.
+
+In Supabase, under Edge Functions > Secrets, save them as `DIDIT_WORKFLOW_ID`,
+`DIDIT_API_KEY` and `DIDIT_WEBHOOK_SECRET`. Until all three exist, `/kyc` says that
+ID checks aren't open. Never use real documents in test mode: Didit stores the photos.
 
 ## Smoke test
 

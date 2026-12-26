@@ -1981,6 +1981,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      my_identity_check: { Args: never; Returns: string | null }
       my_username: { Args: never; Returns: string | null }
       log_sensitive_operation: {
         Args: { operation_type: string; record_id?: string; table_name: string }

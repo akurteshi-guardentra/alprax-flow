@@ -76,6 +76,8 @@ jobs:
           if [ "$TARGET" = dev ] && [ -n "$VITE_STELLAR_AUTH_KEY" ]; then
             export VITE_ENABLE_TEST_PAYMENTS=true
           fi
+          # ID checks run only on dev, in the provider's test mode.
+          if [ "$TARGET" = dev ]; then export VITE_ENABLE_TEST_ID_CHECK=true; fi
           npm run build
           echo "{\"commit\":\"$GITHUB_SHA\"}" > dist/version.json
           if [ "$TARGET" != prod ]; then

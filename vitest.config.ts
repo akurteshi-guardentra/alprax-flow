@@ -93,6 +93,7 @@ export default defineConfig({
       'src/tests/onboardingCreationOwner.test.tsx',
       'src/tests/deviceOrientationLifecycle.test.tsx',
       'src/tests/kycUnavailable.test.tsx',
+      'src/tests/identityCheck.test.tsx',
       'src/tests/AbstractAccountService.test.ts',
       'src/tests/fundingSelectorUnavailable.test.tsx',
       'src/tests/appBase.test.ts',

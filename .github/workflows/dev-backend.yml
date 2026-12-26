@@ -14,6 +14,7 @@ on:
       - 'supabase/functions/confirm-payment/**'
       - 'supabase/functions/create-payment-intent/**'
       - 'supabase/functions/find-user-by-email/**'
+      - 'supabase/functions/identity-check/**'
       - 'supabase/functions/wallet-encryption-key/**'
 
 permissions:
@@ -60,7 +61,7 @@ jobs:
           echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
           # A workdir of its own: only these functions can be deployed.
           mkdir -p "$RUNNER_TEMP/dev/supabase/functions"
-          cp -r supabase/functions/{_shared,confirm-payment,create-payment-intent,find-user-by-email,stellar-payments,wallet-encryption-key} "$RUNNER_TEMP/dev/supabase/functions/"
+          cp -r supabase/functions/{_shared,confirm-payment,create-payment-intent,find-user-by-email,identity-check,stellar-payments,wallet-encryption-key} "$RUNNER_TEMP/dev/supabase/functions/"
           printf 'project_id = "%s"\n[functions.stellar-payments]\nentrypoint = "./functions/stellar-payments/index.js"\n' \
             "$SUPABASE_PROJECT" > "$RUNNER_TEMP/dev/supabase/config.toml"
 
@@ -82,6 +83,7 @@ jobs:
           add stellar_payments.attempts 20261225090000_stellar_payments.sql
           add person_search.searches 20261225120000_find_person.sql
           add person_search.usernames 20261226150000_usernames.sql
+          add identity_checks.sessions 20261226170000_identity_checks.sql
 
       - name: Set the payment server's settings
         if: steps.token.outputs.ready
@@ -122,12 +124,13 @@ jobs:
           supabase functions deploy stellar-payments "${remote[@]}"
           supabase functions deploy find-user-by-email "${remote[@]}"
           supabase functions deploy wallet-encryption-key "${remote[@]}"
+          supabase functions deploy identity-check "${remote[@]}"
 
       - name: Check that they refuse strangers
         if: steps.token.outputs.ready
         run: |
           sleep 10
-          for path in stellar-payments/reserve find-user-by-email wallet-encryption-key; do
+          for path in stellar-payments/reserve find-user-by-email wallet-encryption-key identity-check/start identity-check/result; do
             status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $DEV_SITE" -H 'Content-Type: application/json' \
               -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$path")
             echo "$path: $status"

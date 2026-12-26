@@ -1955,6 +1955,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      choose_username: { Args: { p_name: string; p_save?: boolean }; Returns: string }
       cleanup_old_completed_orders: { Args: never; Returns: undefined }
       find_user_by_email: {
         Args: { search_email: string }
@@ -1980,6 +1981,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      my_username: { Args: never; Returns: string | null }
       log_sensitive_operation: {
         Args: { operation_type: string; record_id?: string; table_name: string }
         Returns: undefined

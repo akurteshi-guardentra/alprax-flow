@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { Actions, AppButton, Screen } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { useUsername } from '@/hooks/useUsername';
 import { useStellarAccount } from '@/hooks/useStellarAccount';
 import { payLink } from '@/lib/pay-link';
 import { copyText, shareText } from '@/lib/share';
@@ -25,30 +26,34 @@ const ReceiveMoney = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { publicKey, isLoading, accountsUnavailable } = useStellarAccount();
+  const { username, failed } = useUsername();
   const email = user?.email;
+  // The username keeps the email private, so wait until it's known whether there is one.
+  const known = username !== undefined || failed;
+  const handle = username ? `@${username}` : email;
   const first: unknown = user?.user_metadata?.first_name, last: unknown = user?.user_metadata?.last_name;
   const name = [first, last].filter(part => typeof part === 'string' && part).join(' ');
-  const ready = !!publicKey && !!email;
+  const ready = !!publicKey && !!handle && known;
 
   return (
     <Screen title="Get money" sub="From anyone on Alprax." onBack={() => navigate('/dashboard')}>
       {!ready ? (
-        isLoading && !publicKey ? <p role="status">Loading your code…</p>
+        (isLoading && !publicKey) || (publicKey && email && !known) ? <p role="status">Loading your code…</p>
           : accountsUnavailable || !email ? <p role="alert">We can't show your code right now. Please try again in a moment.</p>
           : <>
             <p>Your account isn't ready to get money yet. Finish setting it up first.</p>
             <Actions><AppButton onClick={() => navigate('/dashboard')}>Go to Home</AppButton></Actions>
           </>
       ) : <>
-        <CodeImage value={payLink(email)} />
+        <CodeImage value={payLink(handle)} />
         <div className="mt-3 text-center">
           {name && <p className="text-lg font-bold [overflow-wrap:anywhere]">{name}</p>}
-          <p className="[overflow-wrap:anywhere]">{email}</p>
-          <p className="mt-2 text-[15px] text-app-muted">They scan this code or open your link. Both show your email, so share them only with people you know. Test money only for now.</p>
+          <p className="[overflow-wrap:anywhere]">{handle}</p>
+          <p className="mt-2 text-[15px] text-app-muted">{username ? 'They scan this code, open your link or type your username. Your email stays private.' : 'They scan this code or open your link. Both show your email, so share them only with people you know.'} Test money only for now.</p>
         </div>
         <Actions>
-          <AppButton onClick={() => void shareText('Send me money with Alprax', payLink(email), 'Link copied')}>Share my link</AppButton>
-          <AppButton tone="secondary" onClick={() => void copyText(email, 'Email copied')}>Copy my email</AppButton>
+          <AppButton onClick={() => void shareText('Send me money with Alprax', payLink(handle), 'Link copied')}>Share my link</AppButton>
+          <AppButton tone="secondary" onClick={() => void copyText(handle, username ? 'Username copied' : 'Email copied')}>{username ? 'Copy my username' : 'Copy my email'}</AppButton>
         </Actions>
       </>}
     </Screen>

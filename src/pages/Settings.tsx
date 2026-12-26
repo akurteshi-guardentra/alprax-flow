@@ -1,10 +1,12 @@
-import { Bell, ChevronRight, Globe, HelpCircle, Lock, LogOut, Shuffle, User, Users } from 'lucide-react';
+import { AtSign, Bell, ChevronRight, Globe, HelpCircle, Lock, LogOut, Shuffle, User, Users } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { nextLook, useMe } from '@/components/app/scenery/looks';
 import { AppButton, Avatar, Line, RoundIcon, Screen } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { useUsername } from '@/hooks/useUsername';
 
 const rows = [
+  { icon: AtSign, to: '/profile/username', title: 'Your username', detail: 'So people can find you' },
   { icon: User, to: '/profile/details', title: 'Your details', detail: 'Name, phone, picture' },
   { icon: Users, to: '/contacts', title: 'Your people', detail: 'Everyone you saved' },
   { icon: Lock, to: '/profile/safety', title: 'Sign-in and safety', detail: 'Password, sign-in codes, ID check' },
@@ -18,6 +20,7 @@ const Settings = () => {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const { look } = useMe();
+  const { username } = useUsername();
   const first: unknown = user?.user_metadata?.first_name, last: unknown = user?.user_metadata?.last_name;
   const name = [first, last].filter(part => typeof part === 'string' && part).join(' ');
   return (
@@ -28,7 +31,7 @@ const Settings = () => {
         {rows.map(({ icon, to, title, detail }) => (
           <li key={to}>
             <button type="button" className="ax-row" onClick={() => navigate(to)}>
-              <Line lead={<RoundIcon icon={icon} />} title={title} detail={detail} end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
+              <Line lead={<RoundIcon icon={icon} />} title={title} detail={username && to === '/profile/username' ? `@${username}` : detail} end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
             </button>
           </li>
         ))}

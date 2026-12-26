@@ -15,6 +15,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
 } }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }));
 vi.mock('@/lib/next-redirect', () => ({ consumeNextOr: mocks.consumeNext }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ session: null }) }));
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }));
 vi.mock('@supabase/supabase-js', () => { throw new Error('Real client forbidden'); });
 import { useLogin } from '@/hooks/useLogin';

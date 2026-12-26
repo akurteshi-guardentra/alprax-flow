@@ -11,8 +11,9 @@ import KYC from '@/pages/KYC';
 const real = window.location;
 let client: QueryClient;
 const flush = (ms = 10) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-const open = async (state: string | null, address = '/kyc') => {
-  m.rpc.mockResolvedValue({ data: state, error: null });
+const answer = (state: string | null, problems: string[] = []) => ({ data: state && { state, problems }, error: null });
+const open = async (state: string | null, address = '/kyc', problems: string[] = []) => {
+  m.rpc.mockResolvedValue(answer(state, problems));
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[address]}><KYC /></MemoryRouter></QueryClientProvider>);
   await flush();
 };
@@ -41,8 +42,8 @@ it('warns against real documents and opens the provider page', async () => {
 it.each([
   [{ data: { url: 'https://didit.me.evil.example/' }, error: null }],
   [{ data: null, error: new Error('down') }],
-])('stays here when the check cannot be opened', async answer => {
-  m.invoke.mockResolvedValue(answer);
+])('stays here when the check cannot be opened', async reply => {
+  m.invoke.mockResolvedValue(reply);
   await open(null); await press('Start');
   expect(screen.getByRole('alert')).toHaveTextContent("couldn't be opened");
   expect(m.assign).not.toHaveBeenCalled();
@@ -57,7 +58,7 @@ it('says so when the provider is not set up', async () => {
 it.each([
   ['approved', /real ID hasn't been checked/, 'Test again'],
   ['checking', /don't need to do anything/, 'Go to Home'],
-  ['declined', /try again with a new photo/, 'Try again'],
+  ['declined', /If it still doesn't work, contact us/, 'Try again'],
   ['closed', null, 'Start'],
   ['started', null, 'Continue'],
 ])('shows the %s state', async (state, words, button) => {
@@ -68,7 +69,7 @@ it.each([
 it('waits for the real result on return and never believes the address', async () => {
   await open('started', '/kyc?verificationSessionId=x&status=Approved');
   expect(screen.getByText('Waiting for the result')).toBeInTheDocument();
-  m.rpc.mockResolvedValue({ data: 'approved', error: null });
+  m.rpc.mockResolvedValue(answer('approved'));
   await flush(3100);
   expect(screen.getByRole('heading', { name: 'Test check passed' })).toBeInTheDocument();
 });
@@ -83,4 +84,9 @@ it('stops waiting after a minute and lets the person continue', async () => {
 it('does not show a state it could not read', async () => {
   await open('verified'); await flush(5000);
   expect(screen.getByRole('status')).toHaveTextContent("can't show your ID check");
+});
+it('says which part failed', async () => {
+  await open('declined', '/kyc', ['address', 'lists']);
+  expect(screen.getByText(/recent bill or bank statement/)).toBeInTheDocument();
+  expect(screen.queryByText(/dark table/)).toBeNull();
 });

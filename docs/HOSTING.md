@@ -53,7 +53,9 @@ A live Didit key is refused, and live results can't be stored without a new migr
 
 In Didit (business.didit.me), in the **Sandbox** application:
 
-1. Publish a workflow with ID, liveness and face match, and copy its ID.
+1. Publish a workflow with ID, liveness, face match, phone, proof of address and AML
+   screening, and copy its ID. AML matches must go to review. An approval from a workflow
+   that misses one of these stays at "checking".
 2. Create an API key.
 3. Under Developers > Webhooks, add
    `https://<project>.supabase.co/functions/v1/identity-check/result`
@@ -61,7 +63,8 @@ In Didit (business.didit.me), in the **Sandbox** application:
 
 In Supabase, under Edge Functions > Secrets, save them as `DIDIT_WORKFLOW_ID`,
 `DIDIT_API_KEY` and `DIDIT_WEBHOOK_SECRET`. Until all three exist, `/kyc` says that
-ID checks aren't open. Never use real documents in test mode: Didit stores the photos.
+ID checks aren't open. People are told which part failed, but never that
+they matched a sanctions or political-exposure list. Never use real documents in test mode: Didit stores the photos.
 
 ## Smoke test
 

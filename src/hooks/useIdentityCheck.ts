@@ -6,6 +6,16 @@ import { supabase } from '@/integrations/supabase/client';
 export type IdentityCheckState = 'none' | 'started' | 'checking' | 'approved' | 'declined' | 'closed';
 const STATES: readonly unknown[] = ['started', 'checking', 'approved', 'declined', 'closed'] satisfies IdentityCheckState[];
 
+export type IdentityCheckPart = 'id' | 'face' | 'phone' | 'address';
+const PARTS: readonly unknown[] = ['id', 'face', 'phone', 'address'] satisfies IdentityCheckPart[];
+
+function readCheck(data: unknown): { state: IdentityCheckState; problems: IdentityCheckPart[] } {
+  if (data === null) return { state: 'none', problems: [] };
+  const { state, problems } = data as Record<string, unknown>;
+  if (!STATES.includes(state) || !Array.isArray(problems)) throw new Error('ID check unavailable');
+  return { state: state as IdentityCheckState, problems: problems.filter(part => PARTS.includes(part)) };
+}
+
 /** ID checks exist only on the dev site, in the provider's test mode. */
 export const testIdCheckOpen = () => import.meta.env.VITE_ENABLE_TEST_ID_CHECK === 'true';
 
@@ -29,13 +39,14 @@ export function useIdentityCheck(open: boolean, waiting: boolean) {
     staleTime: 0,
     refetchInterval: ({ state }) => patient && (!state.data || state.data.state === 'started') ? 3000 : false,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('my_identity_check');
-      if (error || (data !== null && !STATES.includes(data))) throw new Error('ID check unavailable');
-      return { ownerId, state: (data ?? 'none') as IdentityCheckState };
+      const { data, error } = await supabase.rpc('my_identity_check_details');
+      if (error) throw new Error('ID check unavailable');
+      return { ownerId, ...readCheck(data) };
     },
   });
-  const state = ownerId && query.data?.ownerId === ownerId ? query.data.state : undefined;
-  return { state, waiting: patient && state === 'started', failed: query.isError && state === undefined };
+  const mine = ownerId && query.data?.ownerId === ownerId ? query.data : undefined;
+  const state = mine?.state;
+  return { state, problems: mine?.problems ?? [], waiting: patient && state === 'started', failed: query.isError && state === undefined };
 }
 
 /** Asks for the provider's page. Null means that ID checks aren't set up. Any failure throws. */

@@ -27,7 +27,8 @@ export async function recoverAuthenticatedPayment(
     const value = response as Record<string, unknown>;
     const status = value.status, returnedId = value.attemptId, returnedHash = value.hash, ledger = value.ledger;
     if (status === 'absent' && attemptId === undefined && returnedHash === hash) {
-      return Object.freeze({ status: 'absent' as const, hash });
+      // open: a different payment still blocks this wallet. Unknown counts as open.
+      return Object.freeze({ status: 'absent' as const, hash, open: value.open !== false });
     }
     if ((status !== 'confirmed' && status !== 'failed' && status !== 'expired') || returnedHash !== hash
       || typeof returnedId !== 'string' || !uuid.test(returnedId)

@@ -13,8 +13,9 @@ const sendOnTestnet: SubmitPayment | undefined = testPaymentsEnabled
   : undefined;
 
 function outcomeText(outcome: unknown): string {
-  const { status, previous, hash, ledger } = (outcome ?? {}) as Partial<{ status: Outcome['status']; previous: boolean; hash: string; ledger: number }>;
+  const { status, previous, open, hash, ledger } = (outcome ?? {}) as Partial<{ status: Outcome['status']; previous: boolean; open: boolean; hash: string; ledger: number }>;
   if (status === 'not-sent') return 'Nothing was sent. Check your balance and the recipient, then review the payment again.';
+  if (previous && open) return 'An earlier payment is still being checked, so this one was not sent. Try again in about 6 minutes.';
   if (previous && status && status !== 'unresolved') return 'An earlier payment was still open and is now settled. This payment was not sent. Review it again to send it.';
   if (status === 'confirmed') return `Payment confirmed in ledger ${ledger}. Transaction: ${hash}`;
   if (status === 'failed') return 'The network rejected this payment. The amount was not sent.';

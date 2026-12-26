@@ -15,6 +15,7 @@ the deployment. The Cloudflare account ID is in `wrangler.jsonc`.
 Repository, under Settings > Secrets and variables > Actions:
 
 - Secret `CLOUDFLARE_API_TOKEN`
+- Secrets `TEST_USER_1_PASSWORD` and `TEST_USER_2_PASSWORD`, for the payment test
 - Variable `PROD_ENABLED`, set to `true` once prod's own Supabase project is ready
 - Variable `PROD_URL`, the address of the prod site. This starts the hourly test.
 
@@ -52,3 +53,10 @@ Without it, the workflow changes nothing. The first run printed the public
 - A deployed site: `SMOKE_URL=https://... npm run test:e2e`
 
 Checks tagged `@hosted` need the real backend and run only against a deployed site.
+
+## Payment test
+
+`e2e/payment.spec.ts` signs in as our two test users and sends free test XLM.
+It runs after every deploy to dev, never on previews or prod, and is skipped
+while the two passwords are not saved. If an earlier run was cut off, it waits
+up to 7 minutes for that payment to expire.

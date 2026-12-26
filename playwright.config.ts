@@ -13,7 +13,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0, // A pass on retry is reported as flaky.
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [['github'], ['list'], ['html', { open: 'never' }]] : 'list',
-  grepInvert: hosted ? undefined : /@hosted/,
+  grepInvert: hosted ? undefined : /@hosted|@payments/,
   use: { baseURL: hosted || local, screenshot: 'only-on-failure' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },

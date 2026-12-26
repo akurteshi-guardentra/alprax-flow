@@ -35,7 +35,7 @@
     "test:payment-postgres": "node scripts/verify/payment-postgres.mjs",
     "test:payment-recovery": "node --experimental-strip-types --test scripts/verify/payment-recovery-integration.test.mjs",
     "test:e2e": "playwright test",
-    "test:identity-records": "node --test scripts/verify/identity-records.test.mjs scripts/verify/account-records.test.mjs scripts/verify/new-user-profile.test.mjs scripts/verify/second-sign-in-step.test.mjs",
+    "test:identity-records": "node --experimental-strip-types --test scripts/verify/identity-check.test.mjs scripts/verify/identity-records.test.mjs scripts/verify/account-records.test.mjs scripts/verify/new-user-profile.test.mjs scripts/verify/second-sign-in-step.test.mjs",
     "build:functions": "esbuild src/services/stellar/payments-function.ts --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=supabase/functions/stellar-payments/index.js",
     "test:testnet": "vitest run -c scripts/verify/testnet-payments.config.mts",
     "test:stellar": "node --test scripts/verify/stellar-*.test.mjs scripts/verify/stellar-*.test.cjs && vitest run -c scripts/verify/vitest-stellar-receive.config.mts && npm run build:functions",

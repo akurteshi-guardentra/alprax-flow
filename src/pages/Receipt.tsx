@@ -11,7 +11,7 @@ function headline(row: TransferRow): string {
   if (state === 'failed') return "This didn't go through";
   if (state === 'checking') return "We're still checking";
   if (row.transaction_type === 'received') return 'You got money';
-  if (row.transaction_type === 'sent') return row.recipient_name ? `${row.recipient_name.trim().split(/\s+/)[0]} has your money` : 'Your money arrived';
+  if (row.transaction_type === 'sent') return row.recipient_name && !row.recipient_name.includes('@') ? `${row.recipient_name.trim().split(/\s+/)[0]} has your money` : 'Your money arrived';
   return 'Done';
 }
 
@@ -19,7 +19,7 @@ const Receipt = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { transactions, isLoading, error, retry, fiatRate } = useTransactionHistory();
-  const row = transactions.find(candidate => candidate.id === id);
+  const row = transactions.find(candidate => candidate.id === id || candidate.stellar_tx_hash === id);
 
   if (!row) {
     return (

@@ -75,3 +75,25 @@ test('a payment is confirmed although the network reply was lost @payments', asy
   await send(sender, address, '0.1');
   expect(sent).toBe(1);
 });
+
+test('the Send screen pays someone found by email, with a receipt on both sides @payments', async () => {
+  // A fixed price: the public price service limits how often GitHub's machines may ask.
+  await sender.route('https://api.coingecko.com/**', route => route.fulfill({
+    json: { stellar: { eur: 0.2, usd: 0.25, gbp: 0.15 } }, headers: { 'access-control-allow-origin': '*' } }));
+  await sender.goto('/send-money');
+  await sender.getByRole('button', { name: /^Send to someone new/ }).click();
+  await sender.getByLabel('Their email or @username').fill('alprax.test2@guardentra.com');
+  await sender.getByRole('button', { name: 'Find them' }).click();
+  await sender.getByRole('button', { name: "Yes, that's them" }).click();
+  await sender.getByLabel(/^Amount in /).fill('0.05');
+  await sender.getByRole('button', { name: 'Continue' }).click();
+  await expect(sender.getByText('This is test money')).toBeVisible();
+  // One press asks, the second one sends, like sliding it across.
+  await sender.getByRole('button', { name: /^Send / }).click();
+  await sender.getByRole('button', { name: /^Send / }).click();
+  await expect(sender).toHaveURL(/\/history\/[0-9a-f]{64}$/, { timeout: 60_000 });
+  const hash = sender.url().slice(-64);
+  await expect(sender.getByText(hash.slice(0, 8).toUpperCase(), { exact: true })).toBeVisible();
+  await expect(sender.getByText('Arrived', { exact: true })).toBeVisible();
+  await expectReceipt(receiver, hash, 'You got money');
+});

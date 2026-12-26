@@ -151,3 +151,8 @@
     @apply min-h-[40px] py-2;
   }
 }
+
+/* Older pages stay clear of the notch and the home bar. The redesigned screens do this themselves. */
+.mobile-safe-area {
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}

@@ -1,7 +1,6 @@
 
 import { isAccountNotFound } from '@/services/stellar/result-code-error';
-import { accountExists } from './account-lookup';
-import { server } from './config';
+import { readAccount } from './read-account';
 
 /**
  * Fetch account balance from Stellar network
@@ -11,7 +10,7 @@ import { server } from './config';
 export async function getBalance(publicKey: string): Promise<{ asset: string; balance: string }[]> {
   try {
     console.log(`Fetching balance for: ${publicKey}`);
-    const account = await server.loadAccount(publicKey);
+    const account = await readAccount(publicKey);
     console.log('Account loaded successfully');
     
     return account.balances.map(balance => ({
@@ -34,5 +33,6 @@ export async function getBalance(publicKey: string): Promise<{ asset: string; ba
  * @returns true if account exists, false if it doesn't; rejects if the network can't answer
  */
 export async function checkAddressExists(address: string): Promise<boolean> {
+  const { accountExists } = await import('./account-lookup');
   return accountExists(address);
 }

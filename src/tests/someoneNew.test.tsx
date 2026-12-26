@@ -22,12 +22,13 @@ afterEach(cleanup);
 it('finds a person, asks for a check, and still ends at a disabled send', async () => {
   m.invoke.mockResolvedValue(answer({ user_id: 'x', email: friend, has_stellar_account: true }));
   open();
-  fireEvent.click(screen.getByRole('button', { name: 'Send to someone new' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Send to someone new/ }));
   await search(' Friend@Example.invalid ');
   expect(m.invoke).toHaveBeenCalledExactlyOnceWith('find-user-by-email', { body: { email: friend } });
   expect(screen.getByText('Only send to people you know')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: "Yes, that's them" }));
-  fireEvent.click(screen.getByRole('button', { name: '€50' }));
+  // Phones and computers each have their own row of amounts; the style sheet shows one.
+  fireEvent.click(screen.getAllByRole('button', { name: '€50' })[0]);
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   expect(screen.getByText(friend)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Send €50.00' })).toBeDisabled();
@@ -36,7 +37,7 @@ it('finds a person, asks for a check, and still ends at a disabled send', async 
 
 it('offers an invitation only when the server says nobody uses the email', async () => {
   m.invoke.mockResolvedValue(answer());
-  open(); fireEvent.click(screen.getByRole('button', { name: 'Send to someone new' }));
+  open(); fireEvent.click(screen.getByRole('button', { name: /^Send to someone new/ }));
   await search();
   expect(screen.getByText("They're not on Alprax yet")).toBeInTheDocument();
   expect(screen.getByText(/Create your account here: http.*\/signup$/)).toBeInTheDocument();
@@ -48,7 +49,7 @@ it.each([
   ['an answer about someone else', answer({ email: 'other@example.invalid', has_stellar_account: true })],
 ])('does not claim the person is missing after %s', async (_name, response) => {
   m.invoke.mockResolvedValue(response);
-  open(); fireEvent.click(screen.getByRole('button', { name: 'Send to someone new' }));
+  open(); fireEvent.click(screen.getByRole('button', { name: /^Send to someone new/ }));
   await search();
   expect(screen.getByRole('alert')).toHaveTextContent("We can't search right now");
   expect(screen.queryByText("They're not on Alprax yet")).not.toBeInTheDocument();
@@ -56,7 +57,7 @@ it.each([
 
 it('shows the short name and country when the server shares them', async () => {
   m.invoke.mockResolvedValue(answer({ email: friend, display_name: 'Test P.', country: 'XK', has_stellar_account: true }));
-  open(); fireEvent.click(screen.getByRole('button', { name: 'Send to someone new' }));
+  open(); fireEvent.click(screen.getByRole('button', { name: /^Send to someone new/ }));
   await search();
   expect(screen.getByText('Test P.')).toBeInTheDocument();
   expect(screen.getByText('Kosovo')).toBeInTheDocument();
@@ -65,21 +66,21 @@ it('shows the short name and country when the server shares them', async () => {
 
 it('says to wait after too many searches', async () => {
   m.invoke.mockResolvedValue({ data: null, error: Object.assign(new Error('limited'), { context: { status: 429 } }) });
-  open(); fireEvent.click(screen.getByRole('button', { name: 'Send to someone new' }));
+  open(); fireEvent.click(screen.getByRole('button', { name: /^Send to someone new/ }));
   await search();
   expect(screen.getByRole('alert')).toHaveTextContent('Please try again later');
 });
 
 it('stops at a person who has not finished setting up', async () => {
   m.invoke.mockResolvedValue(answer({ email: friend, has_stellar_account: false }));
-  open(); fireEvent.click(screen.getByRole('button', { name: 'Send to someone new' }));
+  open(); fireEvent.click(screen.getByRole('button', { name: /^Send to someone new/ }));
   await search();
   expect(screen.getByRole('status')).toHaveTextContent("They can't get money yet");
   expect(screen.queryByRole('button', { name: "Yes, that's them" })).not.toBeInTheDocument();
 });
 
 it('rejects your own or an incomplete email without searching', async () => {
-  open(); fireEvent.click(screen.getByRole('button', { name: 'Send to someone new' }));
+  open(); fireEvent.click(screen.getByRole('button', { name: /^Send to someone new/ }));
   await search('me@example.invalid'); expect(screen.getByRole('alert')).toHaveTextContent("That's your own email");
   await search('friend'); expect(screen.getByRole('alert')).toHaveTextContent('Enter their full email');
   expect(m.invoke).not.toHaveBeenCalled();
@@ -88,7 +89,7 @@ it('rejects your own or an incomplete email without searching', async () => {
 it('ignores a late answer for an email that was changed', async () => {
   let finish!: (value: unknown) => void;
   m.invoke.mockReturnValue(new Promise(resolve => { finish = resolve; }));
-  open(); fireEvent.click(screen.getByRole('button', { name: 'Send to someone new' }));
+  open(); fireEvent.click(screen.getByRole('button', { name: /^Send to someone new/ }));
   await search();
   fireEvent.change(screen.getByLabelText('Their email'), { target: { value: 'second@example.invalid' } });
   await act(async () => { finish(answer({ email: friend, has_stellar_account: true })); });

@@ -63,11 +63,11 @@ describe('isolated reset request lifecycle', () => {
     render(<ForgotPasswordForm onBackToLogin={vi.fn()} />); submit();
     await waitFor(() => expect(screen.getByText('Check your email')).toBeInTheDocument());
     const request = deferred(); mocks.reset.mockReturnValueOnce(request.promise);
-    fireEvent.click(screen.getByRole('button', { name: 'try again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send it again' }));
     const sending = screen.getByRole('button', { name: 'Sending...' }); expect(sending).toBeDisabled(); fireEvent.click(sending);
     expect(mocks.reset).toHaveBeenCalledTimes(2);
     await act(async () => request.resolve({ error: new Error('failure') }));
-    fireEvent.click(screen.getByRole('button', { name: 'try again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send it again' }));
     await waitFor(() => expect(mocks.reset).toHaveBeenCalledTimes(3));
     expect(mocks.reset.mock.calls.every(([email]) => email === 'fixture@example.invalid')).toBe(true);
   });

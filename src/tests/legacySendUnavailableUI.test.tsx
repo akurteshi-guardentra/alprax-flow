@@ -19,6 +19,13 @@ vi.mock('@/components/app/ui', async importOriginal => {
     return <actual.AppButton {...props} />;
   } };
 });
+vi.mock('@/components/app/SlideToSend', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/components/app/SlideToSend')>();
+  return { SlideToSend: (props: Parameters<typeof actual.SlideToSend>[0]) => {
+    if (props.disabled) m.handlers.push(props.onSend);
+    return <actual.SlideToSend {...props} />;
+  } };
+});
 vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => ({ balance: [{ balance: '0', asset: 'XLM' }], isFunding: false, fundAccount: m.fund, publicKey: 'fake' }) }));
 vi.mock('@/hooks/useRealTimeExchangeRates', () => ({ useRealTimeExchangeRates: () => ({ rates: { EUR: 1 }, isLoading: false }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
@@ -78,8 +85,8 @@ it('uses only a saved person of this owner when one is passed in', () => {
   cleanup();
   open('saved');
   expect(screen.getByLabelText('Amount in euros')).toBeInTheDocument();
-  expect(screen.getByText('Saved recipient')).toBeInTheDocument();
-  expect(screen.queryByText('Injected name')).not.toBeInTheDocument();
+  expect(screen.getByText('To Saved in Kosovo')).toBeInTheDocument();
+  expect(screen.queryByText(/Injected/)).not.toBeInTheDocument();
 });
 
 it('contains Quick Pay review and its embedded top-up while preserving input', () => {

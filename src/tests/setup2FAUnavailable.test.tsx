@@ -22,9 +22,9 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 it('shows unavailable enrollment without generating secrets, requesting codes or making calls', () => {
   const { container } = mount();
-  expect(screen.getByRole('heading', { name: 'Two-factor setup unavailable' })).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('No enrollment can be started from this screen.');
-  const setup = screen.getByRole('button', { name: 'Setup unavailable' });
+  expect(screen.getByRole('heading', { name: "Sign-in codes aren't open yet" })).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent("You can't set it up from this screen yet.");
+  const setup = screen.getByRole('button', { name: 'Not open yet' });
   expect(setup).toBeDisabled();
   fireEvent.click(setup);
   act(() => vi.advanceTimersByTime(10000));

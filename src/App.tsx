@@ -1,20 +1,18 @@
 import { appBasePath } from '@/lib/app-base';
 import ResetPassword from './pages/ResetPassword';
 
-import React, { useEffect } from "react";
+import { Loader2 } from "lucide-react";
+import React, { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import GlobalErrorBoundary from "@/components/error/GlobalErrorBoundary";
 import { LoadingProvider } from "@/components/ui/LoadingManager";
 import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
-import { PerformanceInfo } from "@/components/ui/performance-info";
-import { DeviceInfoPanel } from "@/components/mobile/DeviceInfoPanel";
-import { ProductionDebugPanel } from "@/components/debug/ProductionDebugPanel";
 import { InstallPrompt } from "@/components/ui/InstallPrompt";
 import { UpdatePrompt } from "@/components/ui/UpdatePrompt";
 import { authService } from "@/services/AuthService";
@@ -23,33 +21,34 @@ import { performanceMonitor } from "@/utils/performance";
 import { ENV } from "@/config/environment";
 import { useIsMobile } from "@/hooks/use-mobile";
 import Welcome from "./pages/Welcome";
-import Splash from "./pages/Splash";
-import Login from "./pages/Login";
-import Signup from "./pages/Signup";
-import Dashboard from "./pages/Dashboard";
-import Profile from "./pages/Profile";
-import ModernPayments from "./pages/ModernPayments"; // The actual send money form
-import Payments from "./pages/Payments"; // Payment methods management
-import SendMoney from "./pages/SendMoney"; // Simple send money page
-import History from "./pages/History";
-import Receipt from "./pages/Receipt";
-import ReceiveMoney from "./pages/ReceiveMoney"; // Simple receive money page
-import RequestMoney from "./pages/RequestMoney";
-import AddFunds from "./pages/AddFunds";
-import Contacts from "./pages/Contacts";
-import Settings from "./pages/Settings";
-import Help from "./pages/Help";
-import Setup2FA from "./pages/Setup2FA";
-import BiometricAuthSetup from "./pages/BiometricAuthSetup";
-import KYC from "./pages/KYC";
-import Analytics from "./pages/Analytics";
-import SystemHealth from "./pages/SystemHealth";
-import TestDashboard from "./pages/TestDashboard";
-import MultiUserTesting from "./pages/MultiUserTesting";
-import AutoPay from "./pages/AutoPay";
-import NotFound from "./pages/NotFound";
-import Wallet from "./pages/Wallet";
-import OAuthConsent from "./pages/OAuthConsent";
+import { Dashboard, ForgotPassword, History, loadMainPages, Login, page, Receipt, ReceiveMoney, SendMoney, Settings, Signup } from "./app-pages";
+import { setMe } from "@/components/app/scenery/looks";
+import { landOf } from "@/lib/land";
+import { setMoneyLocale } from "@/lib/transfer-display";
+
+const Profile = page(() => import("./pages/Profile"));
+const ModernPayments = page(() => import("./pages/ModernPayments")); // The actual send money form
+const Payments = page(() => import("./pages/Payments")); // Payment methods management
+const RequestMoney = page(() => import("./pages/RequestMoney"));
+const AddFunds = page(() => import("./pages/AddFunds"));
+const Contacts = page(() => import("./pages/Contacts"));
+const SignInSafety = page(() => import("./pages/SignInSafety"));
+const Notifications = page(() => import("./pages/Notifications"));
+const Help = page(() => import("./pages/Help"));
+const Setup2FA = page(() => import("./pages/Setup2FA"));
+const BiometricAuthSetup = page(() => import("./pages/BiometricAuthSetup"));
+const KYC = page(() => import("./pages/KYC"));
+const Analytics = page(() => import("./pages/Analytics"));
+const SystemHealth = page(() => import("./pages/SystemHealth"));
+const TestDashboard = page(() => import("./pages/TestDashboard"));
+const MultiUserTesting = page(() => import("./pages/MultiUserTesting"));
+const AutoPay = page(() => import("./pages/AutoPay"));
+const NotFound = page(() => import("./pages/NotFound"));
+const Wallet = page(() => import("./pages/Wallet"));
+const OAuthConsent = page(() => import("./pages/OAuthConsent"));
+const PerformanceInfo = lazy(() => import("@/components/ui/performance-info").then(file => ({ default: file.PerformanceInfo })));
+const DeviceInfoPanel = lazy(() => import("@/components/mobile/DeviceInfoPanel").then(file => ({ default: file.DeviceInfoPanel })));
+const ProductionDebugPanel = lazy(() => import("@/components/debug/ProductionDebugPanel").then(file => ({ default: file.ProductionDebugPanel })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -62,15 +61,33 @@ const queryClient = new QueryClient({
   },
 });
 
+/** Pages in the new look, which carry the menu on computers as well. */
+const REDESIGNED = ['/dashboard', '/send-money', '/receive-money', '/history', '/profile', '/help', '/contacts', '/kyc', '/add-funds', '/setup-2fa'];
+
 const RouteAwareMobileNav: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
-  const location = useLocation();
+  const { pathname } = useLocation();
   const { user } = useAuth();
-  // The redesigned tabs rely on this bar at every screen size.
-  const redesigned = ['/dashboard', '/history'].includes(location.pathname);
+  const redesigned = REDESIGNED.some(path => pathname === path || pathname.startsWith(`${path}/`));
   if (!user || (!isMobile && !redesigned)) return null;
-  const hideOn = ['/payments', '/send-money', '/receive-money', '/history/', '/request', '/add-funds'];
-  const shouldHide = hideOn.some((p) => location.pathname.startsWith(p));
-  return shouldHide ? null : <MobileBottomNav />;
+  // On phones a redesigned screen without room for the menu covers it; older pages are listed here.
+  return ['/payments', '/request', '/login', '/oauth'].some(path => pathname.startsWith(path)) ? null : <MobileBottomNav />;
+};
+
+/** The same quiet screen as while the sign-in is checked, so the two don't flicker. */
+const PageLoading = () => (
+  <div className="flex min-h-dvh items-center justify-center bg-app-card text-app-ink">
+    <p role="status" className="flex items-center gap-3 font-semibold"><Loader2 aria-hidden className="h-6 w-6 animate-spin" />Loading…</p>
+  </div>
+);
+
+/** The person's own country sets the scenery and how amounts are written. */
+const CountrySync = ({ children }: { children: React.ReactNode }) => {
+  const { user, loading } = useAuth();
+  const country: unknown = user?.user_metadata?.country;
+  setMoneyLocale(landOf(country).locale);
+  useLayoutEffect(() => setMe(user?.id ?? null, country), [user?.id, country]);
+  useEffect(() => loading ? undefined : loadMainPages(!!user?.id), [loading, user?.id]);
+  return <>{children}</>;
 };
 
 const AppContent = () => {
@@ -104,7 +121,9 @@ const AppContent = () => {
             <TooltipProvider>
               <Toaster position="top-center" />
               <ConnectionStatus />
+              <CountrySync>
               <BrowserRouter basename={appBasePath().slice(0, -1) || "/"}>
+                <Suspense fallback={<PageLoading />}>
                 <Routes>
                   <Route path="/" element={
                     <AuthGuard requireAuth={false}>
@@ -116,12 +135,9 @@ const AppContent = () => {
                       <Welcome />
                     </AuthGuard>
                   } />
-                  <Route path="/splash" element={
-                    <AuthGuard requireAuth={false}>
-                      <Splash />
-                    </AuthGuard>
-                  } />
+                  <Route path="/splash" element={<Navigate to="/welcome" replace />} />
                   <Route path="/reset-password" element={<ResetPassword />} />
+                  <Route path="/forgot-password" element={<ForgotPassword />} />
                   <Route path="/login" element={
                     <AuthGuard requireAuth={false}>
                       <Login />
@@ -139,11 +155,11 @@ const AppContent = () => {
                   } />
                   <Route path="/wallet" element={<AuthGuard requireAuth={true}><Wallet /></AuthGuard>} />
                   <Route path="/cards" element={<AuthGuard requireAuth={true}><Wallet /></AuthGuard>} />
-                  <Route path="/profile" element={
-                    <AuthGuard requireAuth={true}>
-                      <Profile />
-                    </AuthGuard>
-                  } />
+                  <Route path="/profile" element={<AuthGuard requireAuth={true}><Settings /></AuthGuard>} />
+                  <Route path="/profile/details" element={<AuthGuard requireAuth={true}><Profile /></AuthGuard>} />
+                  <Route path="/profile/country" element={<AuthGuard requireAuth={true}><Profile section="country" /></AuthGuard>} />
+                  <Route path="/profile/safety" element={<AuthGuard requireAuth={true}><SignInSafety /></AuthGuard>} />
+                  <Route path="/profile/notifications" element={<AuthGuard requireAuth={true}><Notifications /></AuthGuard>} />
                   <Route path="/send-money" element={
                     <AuthGuard requireAuth={true}>
                       <SendMoney />
@@ -189,11 +205,7 @@ const AppContent = () => {
                       <Contacts />
                     </AuthGuard>
                   } />
-                  <Route path="/settings" element={
-                    <AuthGuard requireAuth={true}>
-                      <Settings />
-                    </AuthGuard>
-                  } />
+                  <Route path="/settings" element={<Navigate to="/profile" replace />} />
                   <Route path="/help" element={
                     <AuthGuard requireAuth={true}>
                       <Help />
@@ -248,17 +260,19 @@ const AppContent = () => {
                   <Route path="/oauth/consent" element={<OAuthConsent />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>
-                <InstallPrompt />
+                </Suspense>
                 <UpdatePrompt />
                 <RouteAwareMobileNav isMobile={isMobile} />
+                <InstallPrompt />
                 {ENV.FEATURES.ENABLE_DEBUG_PANEL && (
-                  <>
+                  <Suspense fallback={null}>
                     {import.meta.env.DEV && <PerformanceInfo />}
                     {import.meta.env.DEV && <DeviceInfoPanel />}
                     <ProductionDebugPanel />
-                  </>
+                  </Suspense>
                 )}
               </BrowserRouter>
+              </CountrySync>
             </TooltipProvider>
           </AuthProvider>
         </QueryClientProvider>

@@ -38,6 +38,9 @@ export default defineConfig({
     include: [
       'src/tests/mcpServer.test.ts',
       'src/tests/oauthReturnPath.test.ts',
+      'src/tests/accountAddress.test.ts',
+      'src/tests/phoneBehaviour.test.tsx',
+      'src/tests/appPages.test.tsx',
       'src/tests/offlineNetwork.test.ts',
       'src/tests/transactionRendering.test.tsx',
       'src/tests/storageInfo.test.ts',
@@ -126,6 +129,8 @@ export default defineConfig({
       'src/tests/contactsOwnershipBoundary.test.tsx',
       'src/tests/performanceMetricsBoundary.test.tsx',
       'src/tests/appScreens.test.tsx',
+      'src/tests/slideToSend.test.tsx',
+      'src/tests/land.test.ts',
       'src/tests/someoneNew.test.tsx',
       'src/tests/fundingStep.test.tsx',
       'src/tests/fundingSettlement.test.ts',

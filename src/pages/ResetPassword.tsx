@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Actions, AppButton } from '@/components/app/ui';
 import { LoginContainer } from '@/components/auth/LoginContainer';
 import { ResetPasswordForm } from '@/components/auth/ResetPasswordForm';
 import { passwordRecovery } from '@/integrations/supabase/client';
@@ -15,25 +16,29 @@ export default function ResetPassword() {
     return () => value.release();
   }, [state.generation]);
   const active = lease?.generation === state.generation ? lease.value : null;
+  const choosing = (state.status === 'ready' || state.status === 'updating') && !!active;
   return (
-    <LoginContainer onBack={() => navigate('/login')}>
-      {(state.status === 'ready' || state.status === 'updating') && active ? (
+    <LoginContainer title={choosing ? 'Choose a new password' : 'Reset your password'} onBack={() => navigate('/login')}>
+      {choosing && active ? (
         <ResetPasswordForm key={state.generation} onSubmitPassword={password => active.submit(password)} />
       ) : state.status === 'checking' || state.status === 'captured' ? (
         <p role="status">Checking your password reset link...</p>
-      ) : state.status === 'success' ? (
+      ) : state.status === 'success' ? <>
         <div role="status">
           <h2>Password updated</h2>
-          <p>Your password has been updated.</p>
-          <button type="button" onClick={() => navigate('/dashboard')}>Continue</button>
+          <p className="mt-1">Your password has been updated.</p>
         </div>
-      ) : (
+        <Actions><AppButton onClick={() => navigate('/dashboard')}>Continue</AppButton></Actions>
+      </> : <>
         <div role="status">
           <h2>Password reset link required</h2>
-          <p>Open a fresh password reset link from your email. A normal signed-in session cannot open this form.</p>
-          <button type="button" onClick={() => navigate('/login')}>Back to sign in</button>
+          <p className="mt-1">Open the newest link we emailed you. If it no longer works, ask for a new one.</p>
         </div>
-      )}
+        <Actions>
+          <AppButton onClick={() => navigate('/forgot-password')}>Email me a new link</AppButton>
+          <AppButton tone="secondary" onClick={() => navigate('/login')}>Back to sign in</AppButton>
+        </Actions>
+      </>}
     </LoginContainer>
   );
 }

@@ -126,7 +126,7 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
   if (!ownsProfile) return <p role="status">{authLoading ? "Loading avatar..." : "Avatar unavailable for this account."}</p>;
 
   return (
-    <div className="flex justify-center mb-6">
+    <div className="mb-5 flex justify-center">
       <motion.div 
         className="relative"
         initial={shouldAnimate ? { scale: 0.9, opacity: 0 } : undefined}
@@ -134,7 +134,7 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
         transition={getTransition({ type: 'spring', stiffness: 300, damping: 25 })}
       >
         <div 
-          className={`${isLowEndDevice ? 'w-20 h-20' : 'w-24 h-24'} rounded-full bg-white/10 flex items-center justify-center overflow-hidden`}
+          className={`${isLowEndDevice ? 'w-20 h-20' : 'w-24 h-24'} rounded-full bg-app-soft flex items-center justify-center overflow-hidden`}
         >
           {optimizedAvatarUrl ? (
             <img 
@@ -145,7 +145,7 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
               onError={() => { if (current()) setUploaded({ scope, url: null }); }}
             />
           ) : (
-            <User className={`${isLowEndDevice ? 'h-10 w-10' : 'h-12 w-12'} text-white/60`} />
+            <User className={`${isLowEndDevice ? 'h-10 w-10' : 'h-12 w-12'} text-app-muted`} />
           )}
         </div>
         
@@ -161,7 +161,7 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
         <Button 
           size="icon"
           aria-label="Choose avatar"
-          className="absolute bottom-0 right-0 rounded-full bg-primary hover:bg-primary/90"
+          className="absolute -bottom-1 -right-3 h-11 w-11 rounded-full bg-app-accent text-white hover:bg-app-accent"
           onClick={triggerFileInput}
           disabled={uploading}
         >

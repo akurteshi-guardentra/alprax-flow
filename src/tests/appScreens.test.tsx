@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { groupByMonth, transferAmountText, transferState, type TransferRow } from '@/lib/transfer-display';
+import { groupByMonth, sentByPerson, transferAmountText, transferState, type TransferRow } from '@/lib/transfer-display';
 
 const state = vi.hoisted(() => ({
   account: null as { balance: number; currency: string } | null, accountError: null as Error | null,
@@ -75,8 +75,15 @@ it('shows arrived, failed and missing transfers for what they are', () => {
 it('filters history and links each row to its receipt', () => {
   state.transactions = [row({}), row({ id: 'two', transaction_type: 'received', recipient_name: 'Besnik Berisha' })];
   render(<History />, { wrapper: MemoryRouter });
-  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  expect(screen.getAllByRole('link')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', { name: 'Received' }));
-  expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByRole('link', { name: /Besnik Berisha/ })).toHaveAttribute('href', '/history/two');
+});
+
+it('adds up who got money this month only when every amount is exact', () => {
+  const rows = [row({}), row({ id: 'two', fiat_amount: 50.1 }), row({ id: 'three', recipient_name: 'Besnik Berisha', fiat_amount: 200 }), row({ id: 'four', status: 'failed', fiat_amount: 999 }), row({ id: 'five', transaction_type: 'received', fiat_amount: 999 })];
+  expect(sentByPerson(rows, 0)).toEqual({ currency: 'EUR', total: 350.1, people: [{ name: 'Besnik Berisha', amount: 200 }, { name: 'Drita Krasniqi', amount: 150.1 }] });
+  expect(sentByPerson([...rows, row({ id: 'six', fiat_currency: 'USD' })], 0)).toBeNull();
+  expect(sentByPerson([...rows, row({ id: 'seven', fiat_amount: null, fiat_currency: null })], 0.1)).toBeNull();
 });

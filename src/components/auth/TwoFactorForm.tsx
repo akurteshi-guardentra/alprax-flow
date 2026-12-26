@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { AppButton, TextField } from '@/components/app/ui';
+import { Actions, AppButton, TextField } from '@/components/app/ui';
 
 interface TwoFactorFormProps {
   twoFactorCode: string;
@@ -9,9 +9,9 @@ interface TwoFactorFormProps {
 }
 
 export const TwoFactorForm = ({ twoFactorCode, setTwoFactorCode, isLoading, onSubmit }: TwoFactorFormProps) => (
-  <form onSubmit={onSubmit} className="flex flex-1 flex-col justify-between gap-8">
-    <TextField label="6-digit code" hint="Open your authenticator app to see it." value={twoFactorCode} onChange={event => setTwoFactorCode(event.target.value.replace(/[^0-9]/g, ''))}
+  <form onSubmit={onSubmit}>
+    <TextField className="ax-code" label="6-digit code" hint="Open your sign-in app to see it." value={twoFactorCode} onChange={event => setTwoFactorCode(event.target.value.replace(/[^0-9]/g, ''))}
       maxLength={6} pattern="[0-9]*" inputMode="numeric" autoComplete="one-time-code" required />
-    <AppButton type="submit" disabled={isLoading || twoFactorCode.length !== 6}>{isLoading ? 'Checking…' : 'Continue'}</AppButton>
+    <Actions><AppButton type="submit" disabled={isLoading || twoFactorCode.length !== 6}>{isLoading ? 'Checking…' : 'Continue'}</AppButton></Actions>
   </form>
 );

@@ -3,7 +3,7 @@ import { Avatar, BigMoney, Screen, TextLink } from '@/components/app/ui';
 import { LOOKS, lookFor } from '@/components/app/scenery/looks';
 import { TransferList } from '@/components/app/TransferList';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
-import { formatMoney, groupByMonth, sentByPerson, transferTitle } from '@/lib/transfer-display';
+import { formatMoney, groupByMonth, sentByPerson } from '@/lib/transfer-display';
 
 const filters = [['all', 'All'], ['sent', 'Sent'], ['received', 'Received']] as const;
 
@@ -13,7 +13,7 @@ const History = () => {
   const rows = filter === 'all' ? transactions : transactions.filter(row => row.transaction_type === filter);
   const newest = isLoading || error ? undefined : groupByMonth(transactions, fiatRate)[0];
   const sent = newest ? sentByPerson(newest.rows, fiatRate) : null;
-  const names = [...new Set((error ? [] : transactions).map(transferTitle))].slice(0, 3);
+  const names = [...new Set((error ? [] : transactions).flatMap(row => row.recipient_name ?? []))].slice(0, 3);
   return (
     <Screen nav view="history" top={sent ? <h1>History</h1> : undefined} title={sent ? undefined : 'History'}
       scene={{ people: names.length > 0 ? names.map(name => ({ key: name, look: lookFor(name), name: name.split(/\s+/)[0] })) : [{ key: 'a', look: LOOKS[2] }, { key: 'b', look: LOOKS[3] }] }}

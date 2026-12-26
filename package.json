@@ -35,7 +35,11 @@
     "test:payment-postgres": "node scripts/verify/payment-postgres.mjs",
     "test:payment-recovery": "node --experimental-strip-types --test scripts/verify/payment-recovery-integration.test.mjs",
     "test:e2e": "playwright test",
-    "test:identity-records": "node --test scripts/verify/identity-records.test.mjs scripts/verify/account-records.test.mjs"
+    "test:identity-records": "node --test scripts/verify/identity-records.test.mjs scripts/verify/account-records.test.mjs",
+    "build:functions": "esbuild src/services/stellar/payments-function.ts --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=supabase/functions/stellar-payments/index.js",
+    "test:testnet": "vitest run -c scripts/verify/testnet-payments.config.mts",
+    "test:stellar": "node --test scripts/verify/stellar-*.test.mjs scripts/verify/stellar-*.test.cjs && vitest run -c scripts/verify/vitest-stellar-receive.config.mts && npm run build:functions",
+    "test:find-person": "node --experimental-strip-types --test scripts/verify/find-person.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.2.0",
@@ -128,6 +132,7 @@
     "@vitejs/plugin-react-swc": "^4.3.3",
     "autoprefixer": "^10.4.20",
     "cross-env": "^7.0.3",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^5.1.0-rc.0",
     "eslint-plugin-react-refresh": "^0.4.9",

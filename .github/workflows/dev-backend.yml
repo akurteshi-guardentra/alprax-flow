@@ -1,6 +1,6 @@
 name: Dev backend
 
-# Sets up the payment server and the person search in the dev Supabase project.
+# Sets up the payment servers and the person search in the dev Supabase project.
 # Does nothing until the secret SUPABASE_ACCESS_TOKEN exists. That token should
 # reach only the dev project: Database, Edge Functions and Edge function secrets.
 on:
@@ -11,6 +11,8 @@ on:
       - 'package-lock.json'
       - 'src/services/stellar/**'
       - 'supabase/functions/_shared/**'
+      - 'supabase/functions/confirm-payment/**'
+      - 'supabase/functions/create-payment-intent/**'
       - 'supabase/functions/find-user-by-email/**'
       - 'supabase/functions/wallet-encryption-key/**'
 
@@ -58,7 +60,7 @@ jobs:
           echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
           # A workdir of its own: only these functions can be deployed.
           mkdir -p "$RUNNER_TEMP/dev/supabase/functions"
-          cp -r supabase/functions/{_shared,find-user-by-email,stellar-payments,wallet-encryption-key} "$RUNNER_TEMP/dev/supabase/functions/"
+          cp -r supabase/functions/{_shared,confirm-payment,create-payment-intent,find-user-by-email,stellar-payments,wallet-encryption-key} "$RUNNER_TEMP/dev/supabase/functions/"
           printf 'project_id = "%s"\n[functions.stellar-payments]\nentrypoint = "./functions/stellar-payments/index.js"\n' \
             "$SUPABASE_PROJECT" > "$RUNNER_TEMP/dev/supabase/config.toml"
 
@@ -129,5 +131,20 @@ jobs:
             status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $DEV_SITE" -H 'Content-Type: application/json' \
               -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$path")
             echo "$path: $status"
+            [ "$status" = 401 ] || exit 1
+          done
+
+      # Stripe must already be set up in the project: this never sets or reads
+      # its key. Without the key the functions answer 500 and this step fails.
+      # New card payments change only once confirming them works.
+      - name: Deploy the card payment functions
+        if: steps.token.outputs.ready
+        run: |
+          for name in confirm-payment create-payment-intent; do
+            supabase functions deploy "$name" --workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT" --use-api --yes --no-verify-jwt
+            sleep 10
+            status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+              -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$name")
+            echo "$name: $status"
             [ "$status" = 401 ] || exit 1
           done

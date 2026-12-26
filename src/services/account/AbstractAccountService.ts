@@ -61,7 +61,17 @@ export class AbstractAccountService {
       creatingOwners.delete(userId);
     }
   }
-    /**
+  /** Whether setup has finished. Unlike getAccount, it needs no balance or exchange rate. */
+  static async isReady(userId: string): Promise<boolean> {
+    const [profile, wallet] = await Promise.all([
+      supabase.from('profiles').select('user_account_id').eq('id', userId).maybeSingle(),
+      supabase.from('stellar_accounts').select('user_id').eq('user_id', userId).limit(1).maybeSingle(),
+    ]);
+    if (profile.error || wallet.error) throw new Error('Account unavailable');
+    return !!profile.data?.user_account_id && wallet.data?.user_id === userId;
+  }
+
+  /**
    * Get account details for user
    */
   static async getAccount(userId?: string): Promise<UserAccount | null> {

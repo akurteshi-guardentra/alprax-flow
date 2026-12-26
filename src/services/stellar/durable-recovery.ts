@@ -59,9 +59,15 @@ export async function recoverDurableTestnetPaymentByHash(hash: string, deps: Dep
     const same = { ...deps, authenticate: async () => ({ ownerId, source, assertCurrent: () => identity.assertCurrent() }) };
     if (response.data.length === 0) {
       // Another open attempt may be blocking this wallet. Settle it if possible.
-      await recoverPendingDurableTestnetPayment(same);
+      const settled = await recoverPendingDurableTestnetPayment(same);
       identity.assertCurrent();
-      return Object.freeze({ status: 'absent' as const, hash });
+      let open = false;
+      if (settled.status === 'unresolved') {
+        const pending = await deps.read('read_reserved_attempt', { p_owner: ownerId, p_network: network, p_source: source });
+        identity.assertCurrent();
+        open = pending.error !== null || !Array.isArray(pending.data) || pending.data.length > 0;
+      }
+      return Object.freeze({ status: 'absent' as const, hash, open });
     }
     const row = single(response.data);
     if (row.hash !== hash || typeof row.id !== 'string') return unresolved();

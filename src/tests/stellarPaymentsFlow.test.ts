@@ -87,8 +87,19 @@ it('never sends twice while a dropped payment is still open', async () => {
   submit = 'ok';
   // Still open: a second payment is refused, also from another device.
   expect(await browser.pay(destination, '1', noWait)).toMatchObject({ status: 'unresolved', previous: true });
-  expect((await harness.createBrowser(alice, signer).pay(destination, '1', noWait)).status).not.toBe('confirmed');
+  expect(await harness.createBrowser(alice, signer).pay(destination, '2', noWait)).toMatchObject({ status: 'absent', open: true });
   expect(applied.size).toBe(0);
+});
+
+it('frees the wallet from another device once the dropped payment has expired', async () => {
+  const phone = harness.createBrowser(alice, signer), laptop = harness.createBrowser(alice, signer);
+  await phone.prove();
+  submit = 'never-arrives';
+  await earlier(() => phone.pay(destination, '1', noWait));
+  submit = 'ok';
+  expect(await laptop.pay(destination, '1', noWait)).toMatchObject({ status: 'absent', open: false, previous: true });
+  expect(await laptop.pay(destination, '1', noWait)).toMatchObject({ status: 'confirmed', previous: false });
+  expect(applied.size).toBe(1);
 });
 
 it('releases a payment that can no longer happen', async () => {

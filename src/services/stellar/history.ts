@@ -1,6 +1,7 @@
 
 import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
+import { readPayments } from '@/lib/stellar/read-payments';
 
 type StellarTransactionTable = Database['public']['Tables']['stellar_transactions'];
 
@@ -56,7 +57,9 @@ export const getTransactionHistory = async (userId: string) => {
   }
 };
 
-/** Owner-wide history: legacy rows have no account/public-key attribution column. */
+/** Payments on the ledger, plus the owner's saved rows. Users can write the saved
+ * rows, so for a payment that is on the ledger they add only its name and country.
+ * Saved rows have no account column, so they cover all of the owner's accounts. */
 export const getEnhancedTransactionHistory = async (publicKey: string, expectedOwnerId?: string) => {
   try {
     if (typeof publicKey !== 'string' || !publicKey.trim()) throw new Error('Account unavailable');
@@ -69,7 +72,14 @@ export const getEnhancedTransactionHistory = async (publicKey: string, expectedO
     const { data: transactions, error } = await supabase.from('stellar_transactions').select('*')
       .eq('user_id', ownerId).order('created_at', { ascending: false });
     if (error || !Array.isArray(transactions) || transactions.some(row => row.user_id !== ownerId)) throw new Error('History unavailable');
-    return transactions;
+    const saved = new Map(transactions.map(row => [row.stellar_tx_hash, row]));
+    const payments = (await readPayments(publicKey, ownerId)).map(payment => {
+      const known = saved.get(payment.stellar_tx_hash);
+      return known ? { ...payment, id: known.id, recipient_name: known.recipient_name, recipient_country: known.recipient_country } : payment;
+    });
+    const onLedger = new Set(payments.map(payment => payment.stellar_tx_hash));
+    return [...payments, ...transactions.filter(row => !onLedger.has(row.stellar_tx_hash))]
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   } catch {
     throw new Error('Unable to load transaction history');
   }

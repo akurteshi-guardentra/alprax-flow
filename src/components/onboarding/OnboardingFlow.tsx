@@ -32,10 +32,14 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
     try {
       const { data: { user: verified }, error: authError } = await supabase.auth.getUser();
       if (!isCurrent() || authError || !verified || verified.id !== scope.ownerId) throw new Error('User not authenticated');
-      const existing = await AbstractAccountService.getAccount(verified.id);
+      const ready = await AbstractAccountService.isReady(verified.id);
       if (!isCurrent()) return;
-      if (!existing || existing.accountId === 'N/A') {
-        await AbstractAccountService.createAccount(verified.id, isCurrent);
+      if (!ready) {
+        try { await AbstractAccountService.createAccount(verified.id, isCurrent); }
+        catch (error) {
+          // The account can be complete while its balance or the exchange rate is unavailable.
+          if (!isCurrent() || !await AbstractAccountService.isReady(verified.id)) throw error;
+        }
         if (!isCurrent()) return;
       }
       setStep('ready');

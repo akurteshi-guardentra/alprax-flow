@@ -26,6 +26,7 @@ import { setMe } from "@/components/app/scenery/looks";
 import { landOf } from "@/lib/land";
 import { setMoneyLocale } from "@/lib/transfer-display";
 
+const Username = page(() => import("./pages/Username"));
 const Profile = page(() => import("./pages/Profile"));
 const ModernPayments = page(() => import("./pages/ModernPayments")); // The actual send money form
 const Payments = page(() => import("./pages/Payments")); // Payment methods management
@@ -156,6 +157,7 @@ const AppContent = () => {
                   <Route path="/wallet" element={<AuthGuard requireAuth={true}><Wallet /></AuthGuard>} />
                   <Route path="/cards" element={<AuthGuard requireAuth={true}><Wallet /></AuthGuard>} />
                   <Route path="/profile" element={<AuthGuard requireAuth={true}><Settings /></AuthGuard>} />
+                  <Route path="/profile/username" element={<AuthGuard requireAuth={true}><Username /></AuthGuard>} />
                   <Route path="/profile/details" element={<AuthGuard requireAuth={true}><Profile /></AuthGuard>} />
                   <Route path="/profile/country" element={<AuthGuard requireAuth={true}><Profile section="country" /></AuthGuard>} />
                   <Route path="/profile/safety" element={<AuthGuard requireAuth={true}><SignInSafety /></AuthGuard>} />

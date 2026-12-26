@@ -79,6 +79,7 @@ jobs:
           }
           add stellar_payments.attempts 20261225090000_stellar_payments.sql
           add person_search.searches 20261225120000_find_person.sql
+          add person_search.usernames 20261226150000_usernames.sql
 
       - name: Set the payment server's settings
         if: steps.token.outputs.ready

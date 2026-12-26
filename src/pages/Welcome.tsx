@@ -4,7 +4,7 @@ import { AppButton, Line, Screen, StepNumber } from '@/components/app/ui';
 import { getNextParam, withNext } from '@/lib/next-redirect';
 
 const steps = [
-  ['Choose a person', 'Someone you know, by their email'],
+  ['Choose a person', 'Someone you know, by email or @username'],
   ['Type the amount', 'You see the full cost before you send'],
   ['Slide to send', 'The swallow takes it to them'],
 ];

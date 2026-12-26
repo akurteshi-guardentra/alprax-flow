@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { payLinkEmail } from '@/lib/pay-link';
+import { payLinkHandle } from '@/lib/pay-link';
 
 const mocks = vi.hoisted(() => ({
   user: { email: 'ana@example.invalid', user_metadata: { first_name: 'Ana', last_name: 'Test' } } as { email: string; user_metadata: Record<string, string> } | null,
   publicKey: 'public-address' as string | undefined, unavailable: false, copy: vi.fn(),
+  username: null as string | null | undefined, failed: false,
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => ({ publicKey: mocks.publicKey, isLoading: false, accountsUnavailable: mocks.unavailable }) }));
+vi.mock('@/hooks/useUsername', () => ({ useUsername: () => ({ username: mocks.username, failed: mocks.failed }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import ReceiveMoney from '@/pages/ReceiveMoney';
 
@@ -17,7 +19,7 @@ const view = () => <MemoryRouter><ReceiveMoney /></MemoryRouter>;
 const link = () => screen.getByRole('img', { name: 'Your code' }).getAttribute('data-link') ?? '';
 beforeEach(() => {
   mocks.user = { email: 'ana@example.invalid', user_metadata: { first_name: 'Ana', last_name: 'Test' } };
-  mocks.publicKey = 'public-address'; mocks.unavailable = false; mocks.copy.mockResolvedValue(undefined);
+  mocks.publicKey = 'public-address'; mocks.unavailable = false; mocks.username = null; mocks.failed = false; mocks.copy.mockResolvedValue(undefined);
   vi.stubGlobal('fetch', () => { throw Error('Network forbidden'); });
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: mocks.copy } });
 });
@@ -27,7 +29,7 @@ it('encodes a link to this person, keeps the email out of server requests and la
   const { container } = render(view());
   const url = new URL(link());
   expect(url.pathname + url.search).toBe('/send-money');
-  expect(payLinkEmail(url.hash)).toBe('ana@example.invalid');
+  expect(payLinkHandle(url.hash)).toBe('ana@example.invalid');
   expect(screen.getByText(/Test money only for now/)).toBeInTheDocument();
   expect(container.innerHTML).not.toContain('public-address');
   expect(container.textContent).not.toMatch(/stellar|xlm|crypto|wallet/i);
@@ -35,7 +37,7 @@ it('encodes a link to this person, keeps the email out of server requests and la
 it('shows only the current account after a switch, and nothing after sign-out', () => {
   const rendered = render(view());
   mocks.user = account('bea@example.invalid'); rendered.rerender(view());
-  expect(payLinkEmail(new URL(link()).hash)).toBe('bea@example.invalid');
+  expect(payLinkHandle(new URL(link()).hash)).toBe('bea@example.invalid');
   expect(screen.queryByText('ana@example.invalid')).not.toBeInTheDocument();
   mocks.user = null; mocks.publicKey = undefined; rendered.rerender(view());
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
@@ -54,4 +56,19 @@ it('copies the email and the link', async () => {
   await waitFor(() => expect(mocks.copy).toHaveBeenCalledWith('ana@example.invalid'));
   fireEvent.click(screen.getByRole('button', { name: 'Share my link' }));
   await waitFor(() => expect(mocks.copy).toHaveBeenCalledWith(link()));
+});
+it('shares the username instead of the email once there is one', async () => {
+  mocks.username = 'ana.test';
+  const { container } = render(view());
+  expect(payLinkHandle(new URL(link()).hash)).toBe('@ana.test');
+  expect(container.innerHTML).not.toContain('ana@example.invalid');
+  fireEvent.click(screen.getByRole('button', { name: 'Copy my username' }));
+  await waitFor(() => expect(mocks.copy).toHaveBeenCalledWith('@ana.test'));
+});
+it('waits to know the username before it shows the email', () => {
+  mocks.username = undefined;
+  const rendered = render(view());
+  expect(rendered.container.innerHTML).not.toContain('ana@example.invalid');
+  mocks.failed = true; rendered.rerender(view());
+  expect(payLinkHandle(new URL(link()).hash)).toBe('ana@example.invalid');
 });

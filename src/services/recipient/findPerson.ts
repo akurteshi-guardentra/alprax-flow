@@ -1,8 +1,10 @@
 import { SIGNUP_COUNTRIES } from '@/lib/constants/countries';
 import { supabase } from '@/integrations/supabase/client';
+import { cleanUsername, isUsername } from '@/lib/username';
 
 export interface FoundPerson {
-  email: string;
+  /** What they were found by, as it was typed: an email, or a username with its @. */
+  handle: string;
   /** Only when the server chooses to share it. Never guessed from the email. */
   name: string | null;
   country: string | null;
@@ -19,18 +21,27 @@ const countryName = (value: string | null) => SIGNUP_COUNTRIES.find(([code]) => 
 
 export const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
+/** An email or a @username in the form the server knows, or null when it is neither. The @ may be left out. */
+export function readHandle(typed: string): string | null {
+  const value = typed.trim().toLowerCase();
+  if (isEmail(value)) return value;
+  const name = cleanUsername(value);
+  return isUsername(name) ? `@${name}` : null;
+}
+
 /**
- * Looks one person up by the exact email they signed up with. Null means the server
+ * Looks one person up by their exact email or @username. Null means the server
  * answered that nobody uses it; any failure throws, so it can't be mistaken for that.
  */
-export async function findPersonByEmail(input: string): Promise<FoundPerson | null> {
-  const email = input.trim().toLowerCase();
-  const { data, error } = await supabase.functions.invoke('find-user-by-email', { body: { email } });
+export async function findPerson(handle: string): Promise<FoundPerson | null> {
+  const { data, error } = await supabase.functions.invoke('find-user-by-email', { body: { query: handle } });
   if (error?.context?.status === 429) throw new TooManySearches();
   const rows: unknown = data?.data;
   if (error || !Array.isArray(rows)) throw new Error('Search unavailable');
   if (rows.length === 0) return null;
   const row = rows[0] as Record<string, unknown> | null;
-  if (rows.length !== 1 || text(row?.email)?.toLowerCase() !== email) throw new Error('Search unavailable');
-  return { email, name: text(row?.display_name), country: countryName(text(row?.country)), canReceive: row?.has_stellar_account === true };
+  // The server repeats an email, and never tells one to someone who searched by username.
+  const expected = isEmail(handle) ? handle : null;
+  if (rows.length !== 1 || !row || (text(row.email)?.toLowerCase() ?? null) !== expected) throw new Error('Search unavailable');
+  return { handle, name: text(row.display_name), country: countryName(text(row.country)), canReceive: row.has_stellar_account === true };
 }

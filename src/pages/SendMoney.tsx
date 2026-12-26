@@ -10,11 +10,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useFavoriteRecipients } from '@/hooks/useFavoriteRecipients';
 import { useUserAccount } from '@/hooks/useUserAccount';
 import { townOf } from '@/lib/land';
-import { payLinkEmail } from '@/lib/pay-link';
+import { payLinkHandle } from '@/lib/pay-link';
 import { decimalMark, formatMoney } from '@/lib/transfer-display';
 
 type SendCurrency = 'EUR' | 'USD';
-type Recipient = { name: string; detail?: string; email?: string };
+type Recipient = { name: string; detail?: string; handle?: string };
 const quickAmounts = [20, 50, 100, 200];
 const firstName = (person: Recipient) => person.name.includes('@') ? person.name : person.name.trim().split(/\s+/)[0];
 const typedAmount = /^\d{1,7}(\.\d{0,2})?$/;
@@ -54,7 +54,7 @@ function PersonStep({ onBack, onSelect, onNew }: { onBack: () => void; onSelect:
           </li>
         ))}</ul>}
       <button type="button" onClick={onNew} className="ax-row">
-        <Line lead={<RoundIcon icon={UserPlus} />} title="Send to someone new" detail="Find them by email" end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
+        <Line lead={<RoundIcon icon={UserPlus} />} title="Send to someone new" detail="By their email or @username" end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
       </button>
     </Screen>
   );
@@ -129,8 +129,8 @@ const SendMoney = () => {
     const id: unknown = (location.state as { selectedContact?: { id?: unknown } } | null)?.selectedContact?.id;
     return typeof id === 'string' ? id : null;
   });
-  const [linkEmail] = useState(() => payLinkEmail(location.hash));
-  const [addingNew, setAddingNew] = useState(!!linkEmail);
+  const [linkHandle] = useState(() => payLinkHandle(location.hash));
+  const [addingNew, setAddingNew] = useState(!!linkHandle);
   const [newPerson, setNewPerson] = useState<Recipient | null>(null);
   const [amount, setAmount] = useState('');
   const [chosenCurrency, setCurrency] = useState<SendCurrency | null>(null);
@@ -142,8 +142,8 @@ const SendMoney = () => {
   const person: Recipient | null = newPerson ?? (saved ? { name: saved.recipient_name, detail: saved.country } : null);
 
   if (addingNew) {
-    return <SomeoneNew initialEmail={linkEmail} onBack={() => setAddingNew(false)} onConfirm={found => {
-      setNewPerson({ name: found.name ?? found.email, detail: found.country ?? undefined, email: found.email });
+    return <SomeoneNew initialHandle={linkHandle} onBack={() => setAddingNew(false)} onConfirm={found => {
+      setNewPerson({ name: found.name ?? found.handle, detail: found.country ?? undefined, handle: found.handle });
       setChecking(false);
       setAddingNew(false);
     }} />;
@@ -166,7 +166,7 @@ const SendMoney = () => {
       hero={<><h1>{sum}</h1><p className="ax-sub">To {person.name}{person.detail ? ` in ${person.detail}` : ''}</p></>}>
       <h2>Check and send</h2>
       <CostList lines={[
-        ...(person.email ? [{ label: 'Their email', value: person.email }] : []),
+        ...(person.handle ? [{ label: person.handle.startsWith('@') ? 'Their username' : 'Their email', value: person.handle }] : []),
         { label: person.name.includes('@') ? 'They get it' : `${firstName(person)} gets it`, value: 'In their Alprax balance' }, { label: 'Fee', value: 'Not set yet' },
       ]} />
       <Note role="status" title="Sending is not available yet." className="mb-4 mt-2">We're still testing, so nothing will be sent. You'll see the fee and the total here once it opens.</Note>

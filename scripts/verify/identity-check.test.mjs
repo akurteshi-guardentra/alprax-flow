@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { isSigned, openCheck, readResult } from '../../supabase/functions/_shared/identity-check.ts';
+import { askState, isSigned, openCheck, readNews } from '../../supabase/functions/_shared/identity-check.ts';
 
 const id = n => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
 const [ana, ben, first, second] = [1, 2, 8, 9].map(id);
@@ -90,14 +90,33 @@ test('accepts only messages signed with our secret, byte for byte', async () => 
     assert.equal(await isSigned(body, given, secret), false);
 });
 
-test('reads test results and ignores everything else', () => {
-  const message = { webhook_type: 'status.updated', environment: 'sandbox', session_id: first, vendor_data: ana, status: 'In Review', created_at: 1798279200 };
-  assert.deepEqual(readResult(message), { owner: ana, session: first, state: 'checking', at: '2026-12-26T10:00:00.000Z' });
-  assert.equal(readResult({ ...message, created_at: '2026-12-26T10:00:00Z' }).at, '2026-12-26T10:00:00.000Z');
-  for (const change of [{ environment: 'live' }, { environment: undefined }, { status: 'constructor' }, { status: 'approved' },
-    { vendor_data: 'x' }, { session_id: null }, { created_at: null }, { webhook_type: 'data.updated' }])
-    assert.equal(readResult({ ...message, ...change }), null, JSON.stringify(change));
-  assert.equal(readResult(null), null);
+test('reads fresh test news and ignores everything else', () => {
+  const now = 1798311277;
+  const message = { webhook_type: 'status.updated', environment: 'sandbox', session_id: first, vendor_data: ana, status: 'Approved', created_at: now - 9000, timestamp: now };
+  const read = change => readNews({ ...message, ...change }, now * 1000);
+  assert.deepEqual(read({}), { owner: ana, session: first });
+  assert.deepEqual(read({ timestamp: now - 300 }), { owner: ana, session: first });
+  for (const change of [{ environment: 'live' }, { environment: undefined }, { vendor_data: 'x' }, { session_id: null }, { webhook_type: 'data.updated' },
+    { timestamp: now - 301 }, { timestamp: now + 301 }, { timestamp: NaN }, { timestamp: String(now) }, { timestamp: undefined }])
+    assert.equal(read(change), null, JSON.stringify(change));
+  assert.equal(readNews(null), null);
+});
+
+test('takes the state from the provider, not from the message', async () => {
+  const news = { owner: ana, session: first };
+  let sent;
+  const ask = (change, status = 200) => askState('key', news, async (url, init) => {
+    sent = { url, ...init };
+    return new Response(JSON.stringify({ session_id: first, vendor_data: ana, status: 'Approved', ...change }), { status });
+  });
+  assert.equal(await ask({}), 'approved');
+  assert.equal(sent.url, `https://verification.didit.me/v3/session/${first}/decision/`);
+  assert.equal(sent.headers['x-api-key'], 'key');
+  for (const [status, state] of [['Not Started', 'started'], ['Resubmitted', 'started'], ['In Review', 'checking'], ['Declined', 'declined'],
+    ['Kyc Expired', 'closed'], ['KYC Expired', 'closed']]) assert.equal(await ask({ status }), state);
+  assert.equal(await ask({}, 404), null);
+  for (const change of [{ vendor_data: ben }, { session_id: second }, { status: 'constructor' }, { status: null }]) await assert.rejects(ask(change));
+  await assert.rejects(ask({}, 401), /401/);
 });
 
 test('opens a check in test mode and trusts only the provider\'s own page', async () => {

@@ -84,6 +84,7 @@ jobs:
           add person_search.searches 20261225120000_find_person.sql
           add person_search.usernames 20261226150000_usernames.sql
           add identity_checks.sessions 20261226170000_identity_checks.sql
+          add identity_checks.problems 20261226210000_identity_check_problems.sql
 
       - name: Set the payment server's settings
         if: steps.token.outputs.ready

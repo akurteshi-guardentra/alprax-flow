@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
-import { askState, isSigned, openCheck, readNews } from '../_shared/identity-check.ts';
+import { askAnswer, isSigned, openCheck, readNews } from '../_shared/identity-check.ts';
 import { secondStepMissing } from '../_shared/second-step.ts';
 
 const maxMessage = 1_000_000;
@@ -48,10 +48,10 @@ async function result(req: Request) {
   if (!news) return reply(200, { kept: false });
   // Taken before asking, so that of two answers the later question wins.
   const at = new Date().toISOString();
-  const state = await askState(Deno.env.get('DIDIT_API_KEY') ?? '', news);
-  if (!state) return reply(200, { kept: false });
+  const answer = await askAnswer(Deno.env.get('DIDIT_API_KEY') ?? '', news);
+  if (!answer) return reply(200, { kept: false });
   const { data, error } = await database().rpc('identity_check_result', {
-    p_owner: news.owner, p_session: news.session, p_state: state, p_at: at,
+    p_owner: news.owner, p_session: news.session, p_state: answer.state, p_at: at, p_problems: answer.problems,
   });
   // A 5xx answer makes the provider send it again.
   if (error) return reply(503, { error: 'Not kept' });

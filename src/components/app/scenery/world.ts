@@ -44,7 +44,8 @@ export function startWorld(parts: WorldParts, initial: WorldState) {
     const top = text ? text.offsetTop + text.offsetHeight : 200, bottom = small && sheet ? height - 34 : height;
     const [middle, span] = SHOTS[view];
     const below = small ? (view === 'amount' ? 34 : view === 'sent' ? 20 : 50) : 70;
-    const tall = view === 'home' || view === 'pick' || view === 'history' ? 172 : view === 'sent' ? 230 : 196;
+    // Beside the card the words stand right above the roof and its chimney.
+    const tall = view === 'sent' ? 230 : !small ? 222 : view === 'home' || view === 'pick' || view === 'history' ? 172 : 196;
     const free = Math.max(90, bottom - top);
     let scale = clamp(Math.min(visible / span, (free - (view === 'pick' && small ? 0 : 12)) / (below + tall)), 0.34, 1.5);
     // On a phone the mountains stay below the words.

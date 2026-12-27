@@ -1,0 +1,16 @@
+// For GitHub's machines: takes libraries from Google's copy of Maven Central, because Maven Central
+// often turns these shared machines away ("429 Too Many Requests"). Used with ./gradlew -I.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def useMirror = { repositories ->
+    repositories.all {
+        if (it instanceof MavenArtifactRepository && it.url.host in ['repo.maven.apache.org', 'repo1.maven.org']) it.url = mirror
+    }
+}
+beforeSettings { settings ->
+    useMirror(settings.pluginManagement.repositories)
+    useMirror(settings.dependencyResolutionManagement.repositories)
+}
+allprojects {
+    useMirror(buildscript.repositories)
+    useMirror(repositories)
+}

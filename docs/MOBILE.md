@@ -1,0 +1,35 @@
+# iPhone and Android apps
+
+The apps are the web app itself, packed with Capacitor 9. They carry the built files inside and never load a remote site. They use the dev site's test system and test money (`.env.app`).
+
+## Build
+
+The phone tools need Node 24; the website stays on the version in `.nvmrc`.
+
+```sh
+npm ci --ignore-scripts
+npm run build:app
+npx cap sync
+cd android && ./gradlew assembleDebug     # Android app, needs JDK 21 and the Android SDK
+open ios/App/App.xcodeproj                # iPhone app, needs a Mac with Xcode 27
+```
+
+GitHub does all of this in `.github/workflows/mobile.yml`, free of charge while the repository is public. Each run keeps the Android app (`alprax-android-test-app`) and pictures of both apps. Each run signs with a new test key, so remove the old test app before installing a newer one.
+
+`mobile/run-tests.sh` tries the apps on an emulator and a simulator: first start, languages, sign-in, staying signed in, unlocking and signing out.
+
+## What differs from the website (`src/lib/native/`)
+
+- **Sign-in** is kept in the Keychain or the Android Keystore, is deleted on sign-out and does not survive a reinstall. Android backups leave everything out.
+- **App lock**: asks for fingerprint, face or phone code on start and after a minute away. On by default; Profile > Sign-in and safety turns it off. `confirmOnDevice()` asks the same before a payment.
+- **Addresses**: the apps' pages live at `https://localhost` (Android) and `capacitor://localhost` (iPhone). The payment server must list both in `ALPRAX_ALLOWED_ORIGINS`, after the website.
+- **Links** for others always use `VITE_SITE_URL`, through `absoluteAppUrl()`.
+- The list of recent apps shows no balances or names.
+
+## Before the stores
+
+1. Developer accounts for the company at Apple and Google, and their signing keys. Keep the keys out of this repository.
+2. `appId` `com.alprax.app` can't change after the first upload.
+3. Website links that open the app: `/.well-known/assetlinks.json` with the Android key's fingerprint, and `/.well-known/apple-app-site-association` plus the Associated Domains entitlement with the Apple team's ID. Until then links open the website.
+4. Push notifications need the Apple account and a Firebase project.
+5. A build for the live system needs its own `.env` file and `siteHost` in `android/app/build.gradle`.

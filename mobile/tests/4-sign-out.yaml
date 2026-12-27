@@ -1,0 +1,21 @@
+# The lock is on, and signing out leaves nothing behind.
+appId: com.alprax.app
+---
+- tapOn: "Profile"
+- tapOn:
+    text: "Sign-in and safety.*"
+- assertVisible:
+    text: "App lock.*"
+- takeScreenshot: 6-safety
+- tapOn: "Back"
+- scrollUntilVisible:
+    element: "Sign out"
+- tapOn: "Sign out"
+- extendedWaitUntil:
+    visible: "Welcome back|Money for your people, wherever they live"
+    timeout: 30000
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Money for your people, wherever they live"
+    timeout: 60000

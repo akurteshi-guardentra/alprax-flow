@@ -22,6 +22,8 @@ import { ENV } from "@/config/environment";
 import { useIsMobile } from "@/hooks/use-mobile";
 import Welcome from "./pages/Welcome";
 import { Dashboard, ForgotPassword, History, loadMainPages, Login, page, Receipt, ReceiveMoney, SendMoney, Settings, Signup } from "./app-pages";
+import { AppLock } from "@/components/app/AppLock";
+import { IdCheckReturn } from "@/components/app/IdCheckReturn";
 import { setMe } from "@/components/app/scenery/looks";
 import { landOf } from "@/lib/land";
 import { setMoneyLocale } from "@/lib/transfer-display";
@@ -125,6 +127,7 @@ const AppContent = () => {
               <Toaster position="top-center" />
               <ConnectionStatus />
               <CountrySync>
+              <AppLock>
               <BrowserRouter basename={appBasePath().slice(0, -1) || "/"}>
                 <Suspense fallback={<PageLoading />}>
                 <Routes>
@@ -226,9 +229,11 @@ const AppContent = () => {
                     </AuthGuard>
                   } />
                   <Route path="/kyc" element={
-                    <AuthGuard requireAuth={true}>
-                      <KYC />
-                    </AuthGuard>
+                    <IdCheckReturn>
+                      <AuthGuard requireAuth={true}>
+                        <KYC />
+                      </AuthGuard>
+                    </IdCheckReturn>
                   } />
                   <Route path="/analytics" element={
                     <AuthGuard requireAuth={true}>
@@ -276,6 +281,7 @@ const AppContent = () => {
                   </Suspense>
                 )}
               </BrowserRouter>
+              </AppLock>
               </CountrySync>
             </TooltipProvider>
           </AuthProvider>

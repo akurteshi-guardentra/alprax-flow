@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Alprax</string>
+    <string name="title_activity_main">Alprax</string>
+    <string name="package_name">com.alprax.app</string>
+    <string name="custom_url_scheme">com.alprax.app</string>
+</resources>

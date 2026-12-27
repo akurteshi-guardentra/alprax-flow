@@ -45,7 +45,7 @@ jobs:
       ((github.event_name == 'push' && (github.ref_name != 'main' || vars.PROD_ENABLED == 'true')) ||
       (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     environment:
       name: ${{ github.event_name == 'push' && github.ref_name == 'main' && 'prod' || 'dev' }}
       url: ${{ steps.deploy.outputs.url }}
@@ -127,7 +127,7 @@ jobs:
       - name: Smoke test
         env:
           SMOKE_URL: ${{ steps.deploy.outputs.url }}
-        run: npm run test:e2e -- --grep-invert @payments
+        run: npm run test:e2e -- --grep-invert '@payments|@account'
 
       # Previews can't send: the payment server accepts only the dev site.
       - name: Test payment between two test users
@@ -138,6 +138,14 @@ jobs:
           TEST_USER_2_PASSWORD: ${{ secrets.TEST_USER_2_PASSWORD }}
         # Plain reporters only, so no uploaded report can hold a password.
         run: npm run test:e2e -- --grep @payments --project desktop --reporter=list,github --trace off
+
+      # After the payments, because it ends this user's other sessions.
+      - name: Test sign-in codes with a test user
+        if: env.TARGET == 'dev' && github.event_name == 'push'
+        env:
+          SMOKE_URL: ${{ steps.deploy.outputs.url }}
+          TEST_USER_2_PASSWORD: ${{ secrets.TEST_USER_2_PASSWORD }}
+        run: npm run test:e2e -- --grep @account --project desktop --reporter=list,github --trace off
 
       - name: Keep the browser report
         if: failure()

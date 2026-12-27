@@ -15,6 +15,7 @@ on:
       - 'supabase/functions/create-payment-intent/**'
       - 'supabase/functions/find-user-by-email/**'
       - 'supabase/functions/identity-check/**'
+      - 'supabase/functions/sign-in-recovery/**'
       - 'supabase/functions/wallet-encryption-key/**'
 
 permissions:
@@ -61,7 +62,7 @@ jobs:
           echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
           # A workdir of its own: only these functions can be deployed.
           mkdir -p "$RUNNER_TEMP/dev/supabase/functions"
-          cp -r supabase/functions/{_shared,confirm-payment,create-payment-intent,find-user-by-email,identity-check,stellar-payments,wallet-encryption-key} "$RUNNER_TEMP/dev/supabase/functions/"
+          cp -r supabase/functions/{_shared,confirm-payment,create-payment-intent,find-user-by-email,identity-check,sign-in-recovery,stellar-payments,wallet-encryption-key} "$RUNNER_TEMP/dev/supabase/functions/"
           printf 'project_id = "%s"\n[functions.stellar-payments]\nentrypoint = "./functions/stellar-payments/index.js"\n' \
             "$SUPABASE_PROJECT" > "$RUNNER_TEMP/dev/supabase/config.toml"
 
@@ -87,6 +88,15 @@ jobs:
           add identity_checks.problems 20261226210000_identity_check_problems.sql
           add identity_checks.test_accounts 20261227170000_id_check_before_sending.sql
           add stellar_payments.alerts 20261227171000_payment_monitoring.sql
+          add sign_in_recovery.codes 20261227223000_sign_in_recovery.sql
+          # Every time and last, so that tables added since then get the rule too.
+          query --file supabase/migrations/20261225110000_require_second_sign_in_step.sql
+          open=$(query --read-only "select case when exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            where c.relkind in ('r','p') and (n.nspname = 'public' or (n.nspname = 'storage' and c.relname = 'objects'))
+            and not exists (select 1 from pg_policies p where p.schemaname = n.nspname and p.tablename = c.relname
+              and p.policyname = 'Second sign-in step required')) then 'some-open' else 'all-closed' end as rule")
+          case "$open" in *all-closed*) echo "Every table asks for the second sign-in step" ;;
+            *) echo "::error::A table does not ask for the second sign-in step"; exit 1 ;; esac
 
       - name: Set the payment server's settings
         if: steps.token.outputs.ready
@@ -128,12 +138,13 @@ jobs:
           supabase functions deploy find-user-by-email "${remote[@]}"
           supabase functions deploy wallet-encryption-key "${remote[@]}"
           supabase functions deploy identity-check "${remote[@]}"
+          supabase functions deploy sign-in-recovery "${remote[@]}"
 
       - name: Check that they refuse strangers
         if: steps.token.outputs.ready
         run: |
           sleep 10
-          for path in stellar-payments/reserve find-user-by-email wallet-encryption-key identity-check/start identity-check/result; do
+          for path in stellar-payments/reserve find-user-by-email wallet-encryption-key identity-check/start identity-check/result sign-in-recovery/new sign-in-recovery/use; do
             status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $DEV_SITE" -H 'Content-Type: application/json' \
               -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$path")
             echo "$path: $status"

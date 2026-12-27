@@ -5,6 +5,7 @@ import { LoginContainer } from '@/components/auth/LoginContainer';
 import { ResetPasswordForm } from '@/components/auth/ResetPasswordForm';
 import { TwoFactorForm } from '@/components/auth/TwoFactorForm';
 import { passwordRecovery } from '@/integrations/supabase/client';
+import { isRecoveryCode } from '@/lib/auth/recovery-code';
 import type { RecoveryLease } from '@/lib/auth/password-recovery';
 import { t } from '@/lib/language';
 import { toast } from 'sonner';
@@ -26,7 +27,7 @@ export default function ResetPassword() {
     const accepted = await active?.verifyCode(code);
     setCode('');
     if (accepted === false && passwordRecovery.getSnapshot().status === 'code') {
-      toast.error(t("That code didn't work. Check your sign-in app and try again."));
+      toast.error(isRecoveryCode(code) ? t('That recovery code is not right.') : t("That code didn't work. Check your sign-in app and try again."));
     }
   };
   const choosing = (state.status === 'ready' || state.status === 'updating') && !!active;

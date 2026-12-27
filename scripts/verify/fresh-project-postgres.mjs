@@ -116,6 +116,22 @@ try {
   await rejects(as('authenticated', lena, 'delete from public.stellar_accounts'), /permission denied/);
   assert.equal(await sql(as('authenticated', arben, 'select count(*) from public.stellar_accounts')), '0');
 
+  // Nobody can call their own business verified.
+  const business = (extra, value) => `insert into public.business_profiles (user_id, business_name, business_type${extra}) values ('${lena}', 'Shop', 'retail'${value})`;
+  await sql(as('authenticated', lena, business('', '')));
+  await rejects(as('authenticated', lena, business(', verified', ', true')), /permission denied/);
+  await rejects(as('authenticated', lena, 'update public.business_profiles set verified = true'), /permission denied/);
+  await sql(as('authenticated', lena, `update public.business_profiles set industry = 'food'`));
+
+  // Family groups are visible to their creator and members, and to no one else.
+  await sql(`with g as (insert into public.family_groups (creator_id, name, group_code) values ('${lena}', 'Home', 'AAA') returning id)
+    insert into public.family_members (family_group_id, user_id, role) select id, '${arben}', 'member' from g;
+    insert into public.family_groups (creator_id, name, group_code) values ('${lena}', 'Private', 'BBB')`);
+  const family = `select (select count(*) from public.family_groups) || ',' || (select count(*) from public.family_members)`;
+  assert.equal(await sql(as('authenticated', lena, family)), '2,1');
+  assert.equal(await sql(as('authenticated', arben, family)), '1,1');
+  await rejects(as('authenticated', arben, `insert into public.family_members (family_group_id, user_id, role) select id, '${arben}', 'admin' from public.family_groups`), /permission denied/);
+
   // Documents stay in their owner's folder.
   const file = owner => `insert into storage.objects (bucket_id, name) values ('kyc_documents', '${owner}/id.jpg')`;
   await sql(as('authenticated', lena, file(lena)));

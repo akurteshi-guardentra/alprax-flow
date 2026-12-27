@@ -1,0 +1,29 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSFaceIDUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alprax uses Face ID to make sure that it is you."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alprax fragt nach Face ID, um sicher zu sein, dass du es bist."
+          }
+        },
+        "sq": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alprax përdor Face ID për t'u siguruar që je ti."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

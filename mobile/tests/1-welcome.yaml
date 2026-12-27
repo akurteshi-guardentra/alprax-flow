@@ -1,0 +1,36 @@
+# A new install opens without the internet's help, speaks German, and finds its way back.
+appId: com.alprax.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Money for your people, wherever they live"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 1-welcome
+- scrollUntilVisible:
+    element: "Deutsch"
+- tapOn: "Deutsch"
+- extendedWaitUntil:
+    visible: "Anmelden"
+    timeout: 15000
+- takeScreenshot: 2-german
+- tapOn: "English"
+- tapOn: "Sign in"
+- assertVisible: "Welcome back"
+- takeScreenshot: 3-sign-in
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Money for your people, wherever they live"
+    timeout: 15000

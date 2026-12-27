@@ -7,10 +7,15 @@ appId: com.alprax.app
     when:
       platform: iOS
     commands:
-      # The test script answers Face ID. The first time, iPhones ask whether the app may use it.
+      # The first time, iPhones ask whether the app may use Face ID.
       - tapOn:
           text: "OK|Allow"
           optional: true
+      # The test script lets Face ID recognise the owner only after this picture.
+      - extendedWaitUntil:
+          visible: "Alprax is locked"
+          timeout: 60000
+      - takeScreenshot: 5-locked
 - runFlow:
     when:
       platform: Android

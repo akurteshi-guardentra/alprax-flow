@@ -152,7 +152,6 @@ jobs:
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
           echo "JAVA_HOME=${JAVA_HOME_21_arm64:-$JAVA_HOME}" >> "$GITHUB_ENV"
 
-      # One step for each part, because the machine's log can only be read when everything has ended.
       - name: Start the simulator
         timeout-minutes: 15
         run: |
@@ -161,26 +160,11 @@ jobs:
           xcrun simctl bootstatus "$phone"
           tar -xzf "$RUNNER_TEMP/App.tgz" -C "$RUNNER_TEMP"
           xcrun simctl install "$phone" "$RUNNER_TEMP/App.app"
-      - name: Open it
-        timeout-minutes: 8
+      - name: Try it
+        timeout-minutes: 30
         env:
           TEST_USER_1_PASSWORD: ${{ secrets.TEST_USER_1_PASSWORD }}
-        run: mobile/run-tests.sh ios welcome
-      - name: Sign in
-        timeout-minutes: 8
-        env:
-          TEST_USER_1_PASSWORD: ${{ secrets.TEST_USER_1_PASSWORD }}
-        run: mobile/run-tests.sh ios sign-in
-      - name: Unlock it
-        timeout-minutes: 8
-        env:
-          TEST_USER_1_PASSWORD: ${{ secrets.TEST_USER_1_PASSWORD }}
-        run: mobile/run-tests.sh ios unlock
-      - name: Sign out
-        timeout-minutes: 8
-        env:
-          TEST_USER_1_PASSWORD: ${{ secrets.TEST_USER_1_PASSWORD }}
-        run: mobile/run-tests.sh ios sign-out
+        run: mobile/run-tests.sh ios
 
       - name: Keep the pictures
         if: ${{ !cancelled() }}

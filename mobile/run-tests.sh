@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# Runs the phone tests on the started Android emulator or iPhone simulator: mobile/run-tests.sh android|ios [part]
-# Parts: welcome, sign-in, unlock, sign-out. Without one, all of them in this order.
+# Runs the phone tests on the started Android emulator or iPhone simulator: mobile/run-tests.sh android|ios
 # TEST_USER_1_PASSWORD is needed for everything after the welcome screen.
 set -euo pipefail
 platform=$1
-part=${2:-all}
 tests=$(cd "$(dirname "$0")/tests" && pwd)
 mkdir -p mobile-pictures
 pictures=$(cd mobile-pictures && pwd)
@@ -31,39 +29,39 @@ run() {
   return $result
 }
 
-wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
+if [ "$platform" = ios ] && [ -n "${TEST_USER_1_PASSWORD:-}" ]; then
+  # Face ID is set up, and recognises the owner once the locked app has been seen.
+  xcrun simctl spawn booted notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
+  xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit.enrollmentChanged
+  {
+    until find "${RUNNER_TEMP:-/tmp}/maestro-iphone" -name '5-locked*' 2>/dev/null | grep -q .; do sleep 1; done
+    while sleep 4; do xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit_Sim.pearl.match; done
+  } >/dev/null 2>&1 &
+  answers=$!
+  trap 'kill $answers' EXIT
+  run iphone
+  exit 0
+fi
 
-if wanted welcome; then run 1-welcome; fi
+run 1-welcome
 if [ -z "${TEST_USER_1_PASSWORD:-}" ]; then
   echo "::notice::TEST_USER_1_PASSWORD is not set, so signing in was not tested"
   exit 0
 fi
-if wanted sign-in; then run 2-sign-in; fi
-if wanted unlock; then
-  if [ "$platform" = android ]; then
-    adb shell locksettings set-pin 1234
-    run 3-locked
-    # The code goes into Android's own window, so it is typed like on a keyboard.
-    adb shell input text 1234
-    adb shell input keyevent KEYCODE_ENTER
-    node "$tests/../page-state.mjs" "Your money"
-    # After Android's own window the test tool finds an empty page, although it is there. Leaving and coming back helps it.
-    words() { maestro hierarchy 2>/dev/null | grep -cE '"(text|accessibilityText)" *: *"[^"]+"' || true; }
-    echo "Words the test tool reads before: $(words)"
-    adb shell input keyevent KEYCODE_HOME
-    sleep 2
-    adb shell am start -n com.alprax.app/.MainActivity
-    sleep 5
-    echo "Words the test tool reads after: $(words)"
-    run 4-unlocked
-  else
-    xcrun simctl spawn booted notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
-    xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit.enrollmentChanged
-    while sleep 4; do xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit_Sim.pearl.match; done >/dev/null 2>&1 &
-    answers=$!
-    trap 'kill $answers' EXIT
-    run 3-locked
-    run 4-unlocked
-  fi
-fi
-if wanted sign-out; then run 5-sign-out; fi
+run 2-sign-in
+adb shell locksettings set-pin 1234
+run 3-locked
+# The code goes into Android's own window, so it is typed like on a keyboard.
+adb shell input text 1234
+adb shell input keyevent KEYCODE_ENTER
+node "$tests/../page-state.mjs" "Your money"
+# After Android's own window the test tool finds an empty page, although it is there. Leaving and coming back helps it.
+words() { maestro hierarchy 2>/dev/null | grep -cE '"(text|accessibilityText)" *: *"[^"]+"' || true; }
+echo "Words the test tool reads before: $(words)"
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell am start -n com.alprax.app/.MainActivity
+sleep 5
+echo "Words the test tool reads after: $(words)"
+run 4-unlocked
+run 5-sign-out

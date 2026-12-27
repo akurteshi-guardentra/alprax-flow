@@ -18,6 +18,8 @@ GitHub does all of this in `.github/workflows/mobile.yml`, free of charge while 
 
 `mobile/run-tests.sh` tries the apps on an emulator and a simulator: first start, languages, sign-in, staying signed in, unlocking and signing out.
 
+To check on a real Android phone: with TalkBack on, the screens must be read out right after unlocking. On the emulator (its web view is from early 2025) the page can't be read by other tools until the app was left and opened again.
+
 ## What differs from the website (`src/lib/native/`)
 
 - **Sign-in** is kept in the Keychain or the Android Keystore, is deleted on sign-out and does not survive a reinstall. Android backups leave everything out.

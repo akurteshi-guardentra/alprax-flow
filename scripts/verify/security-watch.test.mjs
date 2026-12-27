@@ -6,7 +6,8 @@ import { PGlite } from '@electric-sql/pglite';
 // Runs the real migration in a throwaway in-memory database. Supabase's own parts are stand-ins.
 let db;
 before(async () => {
-  const migration = await readFile(new URL('../../supabase/migrations/20261227160000_security_watch.sql', import.meta.url), 'utf8');
+  const migration = (await readFile(new URL('../../supabase/migrations/20261227160000_security_watch.sql', import.meta.url), 'utf8'))
+    .replace(/^CREATE EXTENSION .*$/gm, ''); // Not available here.
   db = new PGlite();
   await db.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
     create schema auth; create schema vault; create schema net; create schema cron; create schema stellar_payments; create schema person_search;

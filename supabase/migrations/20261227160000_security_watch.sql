@@ -6,8 +6,11 @@
 --
 -- The limits below are starting values. Change the live ones in security_watch.limits.
 --
--- Needs pg_cron, pg_net and Vault, 20261225090000_stellar_payments.sql and
+-- Needs Vault, 20261225090000_stellar_payments.sql and
 -- 20261225120000_find_person.sql. Safe to run more than once, and keeps changed limits.
+
+CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
+CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
 
 CREATE SCHEMA IF NOT EXISTS security_watch;
 REVOKE ALL ON SCHEMA security_watch FROM PUBLIC, anon, authenticated, service_role;

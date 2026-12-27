@@ -35,6 +35,22 @@ test('security headers are set', async ({ request }) => {
   expect(headers['x-content-type-options']).toBe('nosniff');
 });
 
+test('the browser blocks scripts and servers the app does not use', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible();
+  const blocked = await page.evaluate(async () => {
+    const found: string[] = [];
+    document.addEventListener('securitypolicyviolation', event => found.push(event.effectiveDirective));
+    const inline = document.createElement('script');
+    inline.textContent = 'window.injected = true';
+    document.head.append(inline);
+    await fetch('https://example.com/').catch(() => {});
+    await new Promise(done => setTimeout(done, 100));
+    return { found, ran: 'injected' in window };
+  });
+  expect(blocked).toEqual({ found: ['script-src-elem', 'connect-src'], ran: false });
+});
+
 test('sign-in reaches this environment\'s backend @hosted', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('Email').fill('smoke-check@example.com');

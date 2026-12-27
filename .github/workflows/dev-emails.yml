@@ -1,0 +1,32 @@
+name: Dev emails
+
+# Puts the sign-in emails (scripts/emails) into the dev Supabase project.
+# SUPABASE_ACCESS_TOKEN must be allowed to read and change its Auth settings.
+on:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/dev-emails.yml'
+      - 'scripts/emails/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-emails
+
+jobs:
+  emails:
+    name: Update the emails
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/emails/apply.mjs
+        env:
+          SUPABASE_PROJECT: vixpxmvsndusngxdmjuv
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

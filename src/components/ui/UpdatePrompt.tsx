@@ -2,6 +2,7 @@ import { useState, useRef, useLayoutEffect } from 'react'
 import { AppButton, TextLink } from '@/components/app/ui'
 import { usePWA } from '@/hooks/use-pwa'
 import { logger } from '@/utils/logger'
+import { t } from '@/lib/language'
 
 export function UpdatePrompt() {
   const { isUpdateAvailable, updateApp } = usePWA()
@@ -44,14 +45,14 @@ export function UpdatePrompt() {
   }
 
   return (
-    <section aria-label="App update" className="ax-notice">
-      <b>There is a new version of Alprax</b>
+    <section aria-label={t('App update')} className="ax-notice">
+      <b>{t('There is a new version of Alprax')}</b>
       <p role="status">
-        {requested ? 'Update requested. Reopen the app after the update finishes.' : failed ? 'Unable to request the update. Please try again.' : 'You can get it now or later.'}
+        {requested ? t('Update requested. Reopen the app after the update finishes.') : failed ? t('Unable to request the update. Please try again.') : t('You can get it now or later.')}
       </p>
       <div>
-        <AppButton onClick={handleUpdate} disabled={isUpdating || requested}>{requested ? 'Update requested' : isUpdating ? 'Requesting…' : 'Request update'}</AppButton>
-        <TextLink onClick={handleDismiss}>{requested ? 'Close' : 'Later'}</TextLink>
+        <AppButton onClick={handleUpdate} disabled={isUpdating || requested}>{requested ? t('Update requested') : isUpdating ? t('Requesting…') : t('Request update')}</AppButton>
+        <TextLink onClick={handleDismiss}>{requested ? t('Close') : t('Later')}</TextLink>
       </div>
     </section>
   )

@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { authenticatorFactorId, needsSecondStep } from "@/lib/auth/second-step";
+import { serverText, t } from "@/lib/language";
 
 export function useLogin() {
   const navigate = useNavigate();
@@ -19,15 +20,15 @@ export function useLogin() {
 
   const handleFingerprint = async () => {
     if (!window.PublicKeyCredential) {
-      toast.error('Your browser does not support fingerprint authentication');
+      toast.error(t('Your browser does not support fingerprint authentication'));
       return;
     }
 
     try {
       setIsLoading(true);
-      toast.error('Fingerprint authentication coming soon');
+      toast.error(t('Fingerprint authentication coming soon'));
     } catch (error) {
-      toast.error('Failed to authenticate with fingerprint');
+      toast.error(t('Failed to authenticate with fingerprint'));
     } finally {
       setIsLoading(false);
     }
@@ -38,7 +39,7 @@ export function useLogin() {
   };
 
   const handleNumberSubmit = async (_code: string) => {
-    toast.error('Number authentication is unavailable. Sign in with email and password.');
+    toast.error(t('Number authentication is unavailable. Sign in with email and password.'));
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -57,11 +58,11 @@ export function useLogin() {
         // The code screen takes over once the auth context has this session.
         if (needsSecondStep(data.session)) return;
 
-        toast.success('Logged in successfully!');
+        toast.success(t('Logged in successfully!'));
         navigate((await import("@/lib/next-redirect")).consumeNextOr("/dashboard"));
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to login');
+      toast.error(serverText(error, 'Failed to login'));
     } finally {
       setIsLoading(false);
     }
@@ -74,7 +75,7 @@ export function useLogin() {
     try {
       const factorId = authenticatorFactorId(session);
       if (!factorId) {
-        toast.error('This account needs a sign-in method the app does not support yet.');
+        toast.error(t('This account needs a sign-in method the app does not support yet.'));
         return;
       }
 
@@ -82,15 +83,15 @@ export function useLogin() {
       if (error) {
         setTwoFactorCode('');
         toast.error(error.code === 'mfa_verification_failed'
-          ? 'That code is not right. Check your authenticator app and try again.'
-          : 'We could not check your code. Please try again.');
+          ? t('That code is not right. Check your authenticator app and try again.')
+          : t('We could not check your code. Please try again.'));
         return;
       }
 
-      toast.success('Logged in successfully!');
+      toast.success(t('Logged in successfully!'));
       navigate((await import("@/lib/next-redirect")).consumeNextOr("/dashboard"));
     } catch (error) {
-      toast.error('We could not check your code. Please try again.');
+      toast.error(t('We could not check your code. Please try again.'));
     } finally {
       setIsLoading(false);
     }
@@ -101,7 +102,7 @@ export function useLogin() {
     setTwoFactorCode('');
     setPassword('');
     const { error } = await supabase.auth.signOut({ scope: 'local' });
-    if (error) toast.error('Failed to sign out');
+    if (error) toast.error(t('Failed to sign out'));
   };
 
   return {

@@ -7,6 +7,7 @@ import { ProfileForm } from "@/components/profile/ProfileForm";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Profile as ProfileType } from "@/types/profile";
+import { t } from "@/lib/language";
 
 type Section = 'details' | 'country';
 
@@ -15,9 +16,9 @@ const Profile = ({ section = 'details' }: { section?: Section }) => {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   return (
-    <Screen nav title={section === 'country' ? 'Country and language' : 'Your details'} onBack={() => navigate('/profile')}>
-      {loading ? <p role="status">Loading profile...</p>
-        : !user?.id ? <p role="status">Sign in to view your profile.</p>
+    <Screen nav title={section === 'country' ? t('Country and language') : t('Your details')} onBack={() => navigate('/profile')}>
+      {loading ? <p role="status">{t('Loading profile...')}</p>
+        : !user?.id ? <p role="status">{t('Sign in to view your profile.')}</p>
         : <OwnedProfile key={user.id} ownerId={user.id} section={section} />}
     </Screen>
   );
@@ -51,11 +52,11 @@ const OwnedProfile = ({ ownerId, section }: { ownerId: string; section: Section 
         const finalOwner = await supabase.auth.getUser();
         if (!current()) return;
         if (finalOwner.error || finalOwner.data.user?.id !== ownerId) throw new Error('Profile owner unavailable');
-        if (!data) { setFailure('Your profile is not available.'); return; }
+        if (!data) { setFailure(t('Your profile is not available.')); return; }
         if (data.id !== ownerId) throw new Error('Profile owner mismatch');
         setProfile({ ...data, kyc_level: (data.kyc_level as 'pending' | 'verified' | 'basic') || 'basic' } as ProfileType);
       } catch {
-        if (current()) { setFailure('Failed to load profile.'); toast.error('Failed to load profile'); }
+        if (current()) { setFailure(t('Failed to load profile.')); toast.error(t('Failed to load profile')); }
       } finally {
         if (current()) setLoading(false);
       }
@@ -67,17 +68,17 @@ const OwnedProfile = ({ ownerId, section }: { ownerId: string; section: Section 
   const updateProfile = (next: ProfileType) => {
     if (active.current && next.id === ownerId) setProfile(next);
   };
-  if (loading) return <p role="status">Loading profile...</p>;
+  if (loading) return <p role="status">{t('Loading profile...')}</p>;
   if (!profile) {
     return <>
-      <p role="status">{failure ?? 'Your profile is not available.'}</p>
-      <Actions><AppButton onClick={() => { if (active.current) { setLoading(true); setFailure(null); setAttempt(value => value + 1); } }}>Retry</AppButton></Actions>
+      <p role="status">{failure ?? t('Your profile is not available.')}</p>
+      <Actions><AppButton onClick={() => { if (active.current) { setLoading(true); setFailure(null); setAttempt(value => value + 1); } }}>{t('Retry')}</AppButton></Actions>
     </>;
   }
   return <>
     {section === 'details' && <ProfileAvatar profile={profile} />}
     <ProfileForm profile={profile} setProfile={updateProfile} section={section} />
-    {section === 'country' && <Note title="Why we ask" className="mt-5">Your country decides the money you see and how you can pay in.</Note>}
+    {section === 'country' && <Note title={t('Why we ask')} className="mt-5">{t('Your country decides the money you see and how you can pay in.')}</Note>}
   </>;
 };
 

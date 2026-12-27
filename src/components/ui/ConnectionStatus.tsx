@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { WifiOff } from 'lucide-react';
 import { toast } from 'sonner';
 import '@/components/app/swallow.css';
+import { t } from '@/lib/language';
 
 /** Says when there is no internet, for as long as it lasts. */
 export function ConnectionStatus() {
@@ -9,12 +10,12 @@ export function ConnectionStatus() {
   const wasOffline = useRef(!isOnline);
 
   useEffect(() => {
-    if (isOnline && wasOffline.current) toast.success("You're back online");
+    if (isOnline && wasOffline.current) toast.success(t("You're back online"));
     wasOffline.current = !isOnline;
   }, [isOnline]);
 
   if (isOnline) return null;
-  return <p role="status" className="ax-offline"><WifiOff aria-hidden className="h-5 w-5 flex-none" />No internet. Check your connection.</p>;
+  return <p role="status" className="ax-offline"><WifiOff aria-hidden className="h-5 w-5 flex-none" />{t('No internet. Check your connection.')}</p>;
 }
 
 // Network status hook

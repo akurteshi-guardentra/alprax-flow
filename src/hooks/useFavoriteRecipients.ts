@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import type { FavoriteRecipient } from '@/types/favoriteRecipient';
+import { t } from '@/lib/language';
 
 export interface CreateRecipientInput {
   recipient_name: string;
@@ -56,9 +57,9 @@ export function useFavoriteRecipients() {
     },
     onSuccess: (_data, { scope: origin }) => {
       void queryClient.invalidateQueries({ queryKey: ['favorite-recipients', origin.ownerId], exact: true });
-      if (current(origin)) toast.success('Saved to your people');
+      if (current(origin)) toast.success(t('Saved to your people'));
     },
-    onError: (_error, { scope: origin }) => { if (current(origin)) toast.error("We couldn't save them. Please try again."); },
+    onError: (_error, { scope: origin }) => { if (current(origin)) toast.error(t("We couldn't save them. Please try again.")); },
   });
   const remove = useMutation({
     mutationFn: async ({ scope: origin, id }: { scope: Scope; id: string }) => {
@@ -67,7 +68,7 @@ export function useFavoriteRecipients() {
       if (error || data?.length !== 1) throw new Error('Unable to remove saved recipient');
     },
     onSettled: (_data, _error, { scope: origin }) => queryClient.invalidateQueries({ queryKey: ['favorite-recipients', origin.ownerId], exact: true }),
-    onError: (_error, { scope: origin }) => { if (current(origin)) toast.error("We couldn't remove them. Please try again."); },
+    onError: (_error, { scope: origin }) => { if (current(origin)) toast.error(t("We couldn't remove them. Please try again.")); },
   });
   const recipients = ownerId && query.data?.ownerId === ownerId ? query.data.recipients : undefined;
   type Added = Awaited<ReturnType<typeof add.mutateAsync>>;

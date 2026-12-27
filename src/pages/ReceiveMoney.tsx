@@ -7,6 +7,7 @@ import { useUsername } from '@/hooks/useUsername';
 import { useStellarAccount } from '@/hooks/useStellarAccount';
 import { payLink } from '@/lib/pay-link';
 import { copyText, shareText } from '@/lib/share';
+import { t } from '@/lib/language';
 
 function CodeImage({ value }: { value: string }) {
   const { size, path } = useMemo(() => {
@@ -16,7 +17,7 @@ function CodeImage({ value }: { value: string }) {
     return { size: modules.size, path: cells };
   }, [value]);
   return (
-    <svg role="img" aria-label="Your code" data-link={value} viewBox={`-4 -4 ${size + 8} ${size + 8}`} shapeRendering="crispEdges" className="mx-auto w-[min(232px,64%)] rounded-[26px] border-2 border-app-line bg-white">
+    <svg role="img" aria-label={t('Your code')} data-link={value} viewBox={`-4 -4 ${size + 8} ${size + 8}`} shapeRendering="crispEdges" className="mx-auto w-[min(232px,64%)] rounded-[26px] border-2 border-app-line bg-white">
       <path fill="#3b1a3f" d={path} />
     </svg>
   );
@@ -36,24 +37,24 @@ const ReceiveMoney = () => {
   const ready = !!publicKey && !!handle && known;
 
   return (
-    <Screen title="Get money" sub="From anyone on Alprax." onBack={() => navigate('/dashboard')}>
+    <Screen title={t('Get money')} sub={t('From anyone on Alprax.')} onBack={() => navigate('/dashboard')}>
       {!ready ? (
-        (isLoading && !publicKey) || (publicKey && email && !known) ? <p role="status">Loading your code…</p>
-          : accountsUnavailable || !email ? <p role="alert">We can't show your code right now. Please try again in a moment.</p>
+        (isLoading && !publicKey) || (publicKey && email && !known) ? <p role="status">{t('Loading your code…')}</p>
+          : accountsUnavailable || !email ? <p role="alert">{t("We can't show your code right now. Please try again in a moment.")}</p>
           : <>
-            <p>Your account isn't ready to get money yet. Finish setting it up first.</p>
-            <Actions><AppButton onClick={() => navigate('/dashboard')}>Go to Home</AppButton></Actions>
+            <p>{t("Your account isn't ready to get money yet. Finish setting it up first.")}</p>
+            <Actions><AppButton onClick={() => navigate('/dashboard')}>{t('Go to Home')}</AppButton></Actions>
           </>
       ) : <>
         <CodeImage value={payLink(handle)} />
         <div className="mt-3 text-center">
           {name && <p className="text-lg font-bold [overflow-wrap:anywhere]">{name}</p>}
           <p className="[overflow-wrap:anywhere]">{handle}</p>
-          <p className="mt-2 text-[15px] text-app-muted">{username ? 'They scan this code, open your link or type your username. Your email stays private.' : 'They scan this code or open your link. Both show your email, so share them only with people you know.'} Test money only for now.</p>
+          <p className="mt-2 text-[15px] text-app-muted">{username ? t('They scan this code, open your link or type your username. Your email stays private.') : t('They scan this code or open your link. Both show your email, so share them only with people you know.')} {t('Test money only for now.')}</p>
         </div>
         <Actions>
-          <AppButton onClick={() => void shareText('Send me money with Alprax', payLink(handle), 'Link copied')}>Share my link</AppButton>
-          <AppButton tone="secondary" onClick={() => void copyText(handle, username ? 'Username copied' : 'Email copied')}>{username ? 'Copy my username' : 'Copy my email'}</AppButton>
+          <AppButton onClick={() => void shareText(t('Send me money with Alprax'), payLink(handle), t('Link copied'))}>{t('Share my link')}</AppButton>
+          <AppButton tone="secondary" onClick={() => void copyText(handle, username ? t('Username copied') : t('Email copied'))}>{username ? t('Copy my username') : t('Copy my email')}</AppButton>
         </Actions>
       </>}
     </Screen>

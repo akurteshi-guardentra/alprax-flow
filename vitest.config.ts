@@ -40,6 +40,7 @@ export default defineConfig({
       'src/tests/oauthReturnPath.test.ts',
       'src/tests/accountAddress.test.ts',
       'src/tests/savePerson.test.tsx',
+      'src/tests/language.test.tsx',
       'src/tests/phoneBehaviour.test.tsx',
       'src/tests/appPages.test.tsx',
       'src/tests/username.test.tsx', 'src/tests/sendTestMoney.test.tsx',

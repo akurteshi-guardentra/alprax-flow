@@ -6,6 +6,7 @@ import { AppButton, Line, RoundIcon, Screen } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { absoluteAppUrl } from '@/lib/app-base';
+import { t } from '@/lib/language';
 
 const SignInSafety = () => {
   const navigate = useNavigate();
@@ -25,7 +26,7 @@ const SignInSafety = () => {
       setState('sent');
     } catch {
       setState('idle');
-      toast.error("We couldn't send the link. Please try again.");
+      toast.error(t("We couldn't send the link. Please try again."));
     } finally {
       busy.current = false;
     }
@@ -33,16 +34,16 @@ const SignInSafety = () => {
 
   const next = <ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />;
   return (
-    <Screen nav title="Sign-in and safety" onBack={() => navigate('/profile')}>
+    <Screen nav title={t('Sign-in and safety')} onBack={() => navigate('/profile')}>
       <div className="flex items-center gap-3.5 py-2">
-        <Line lead={<RoundIcon icon={Lock} />} title="Password" detail={state === 'sent' ? `A link is on its way to ${email}` : "We'll email you a link to change it"} />
+        <Line lead={<RoundIcon icon={Lock} />} title={t('Password')} detail={state === 'sent' ? t('A link is on its way to {email}', { email: email ?? '' }) : t("We'll email you a link to change it")} />
       </div>
       <AppButton tone="secondary" className="mb-4 mt-2" disabled={!email || state !== 'idle'} onClick={() => void askForLink()}>
-        {state === 'sent' ? 'Check your email' : state === 'sending' ? 'Sending…' : 'Email me the link'}
+        {state === 'sent' ? t('Check your email') : state === 'sending' ? t('Sending…') : t('Email me the link')}
       </AppButton>
-      <button type="button" className="ax-row" onClick={() => navigate('/setup-2fa')}><Line lead={<RoundIcon icon={Smartphone} />} title="Sign-in codes" detail="Ask for a code from your app" end={next} /></button>
-      <button type="button" className="ax-row" onClick={() => navigate('/kyc')}><Line lead={<RoundIcon icon={IdCard} />} title="ID check" detail="Confirm who you are" end={next} /></button>
-      <button type="button" className="ax-row" onClick={() => void signOut(true)}><Line lead={<RoundIcon icon={LogOut} />} title="Sign out everywhere" detail="Every phone and computer, also this one" /></button>
+      <button type="button" className="ax-row" onClick={() => navigate('/setup-2fa')}><Line lead={<RoundIcon icon={Smartphone} />} title={t('Sign-in codes')} detail={t('Ask for a code from your app')} end={next} /></button>
+      <button type="button" className="ax-row" onClick={() => navigate('/kyc')}><Line lead={<RoundIcon icon={IdCard} />} title={t('ID check')} detail={t('Confirm who you are')} end={next} /></button>
+      <button type="button" className="ax-row" onClick={() => void signOut(true)}><Line lead={<RoundIcon icon={LogOut} />} title={t('Sign out everywhere')} detail={t('Every phone and computer, also this one')} /></button>
     </Screen>
   );
 };

@@ -1,4 +1,5 @@
 import { Actions, AppButton } from '@/components/app/ui';
+import { t } from '@/lib/language';
 
 interface NumberAuthFormProps {
   onSubmit: (code: string) => Promise<void>;
@@ -9,9 +10,9 @@ interface NumberAuthFormProps {
 export const NumberAuthForm = ({ onBack }: NumberAuthFormProps) => (
   <>
     <div role="status">
-      <h2>Number authentication unavailable</h2>
-      <p className="mt-1">Sign in with your email and password.</p>
+      <h2>{t('Number authentication unavailable')}</h2>
+      <p className="mt-1">{t('Sign in with your email and password.')}</p>
     </div>
-    <Actions><AppButton onClick={onBack}>Back to sign in</AppButton></Actions>
+    <Actions><AppButton onClick={onBack}>{t('Back to sign in')}</AppButton></Actions>
   </>
 );

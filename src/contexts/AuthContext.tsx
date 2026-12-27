@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { t } from '@/lib/language';
 import { toast } from 'sonner';
 
 interface AuthContextType {
@@ -39,7 +40,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // No toast on SIGNED_IN: it also fires on every reload and tab focus.
         if (event === 'SIGNED_OUT') {
-          toast.info('You have been signed out');
+          toast.info(t('You have been signed out'));
         } else if (event === 'TOKEN_REFRESHED') {
           console.log('Token refreshed successfully');
         }
@@ -87,7 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!lifecycle.current.mounted || lifecycle.current.version !== version) return;
       setLoading(false);
       console.error('Signout failed');
-      toast.error('Failed to sign out');
+      toast.error(t('Failed to sign out'));
     }
   };
 

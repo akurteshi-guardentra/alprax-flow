@@ -25,6 +25,7 @@ import { Dashboard, ForgotPassword, History, loadMainPages, Login, page, Receipt
 import { setMe } from "@/components/app/scenery/looks";
 import { landOf } from "@/lib/land";
 import { setMoneyLocale } from "@/lib/transfer-display";
+import { t, useLanguage } from "@/lib/language";
 
 const Username = page(() => import("./pages/Username"));
 const Profile = page(() => import("./pages/Profile"));
@@ -77,7 +78,7 @@ const RouteAwareMobileNav: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
 /** The same quiet screen as while the sign-in is checked, so the two don't flicker. */
 const PageLoading = () => (
   <div className="flex min-h-dvh items-center justify-center bg-app-card text-app-ink">
-    <p role="status" className="flex items-center gap-3 font-semibold"><Loader2 aria-hidden className="h-6 w-6 animate-spin" />Loading…</p>
+    <p role="status" className="flex items-center gap-3 font-semibold"><Loader2 aria-hidden className="h-6 w-6 animate-spin" />{t('Loading…')}</p>
   </div>
 );
 
@@ -93,7 +94,8 @@ const CountrySync = ({ children }: { children: React.ReactNode }) => {
 
 const AppContent = () => {
   const isMobile = useIsMobile();
-  
+  useLanguage(); // Every screen is drawn again in a newly chosen language, and keeps what was typed.
+
   useEffect(() => {
     // Initialize auth service
     authService.initialize();

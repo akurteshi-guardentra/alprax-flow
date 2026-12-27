@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAtt
 import { ChevronDown, ChevronLeft, Eye, EyeOff, type LucideIcon } from 'lucide-react';
 import { moneyParts, type MoneyCurrency } from '@/lib/transfer-display';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/language';
 import { face, swallow, type Look } from './scenery/art';
 import { lookFor, useMe } from './scenery/looks';
 import { Scene, type SceneProps } from './scenery/Scene';
@@ -68,7 +69,7 @@ export function Screen({ view = 'form', title, sub, hero, top, onBack, nav = fal
         <div className="ax-sc">
           {(onBack || top) ? (
             <div className="ax-top">
-              {onBack && <button type="button" aria-label="Back" onClick={onBack} className="ax-back"><ChevronLeft aria-hidden className="h-6 w-6" /><span aria-hidden>Back</span></button>}
+              {onBack && <button type="button" aria-label={t('Back')} onClick={onBack} className="ax-back"><ChevronLeft aria-hidden className="h-6 w-6" /><span aria-hidden>{t('Back')}</span></button>}
               {top}
             </div>
           ) : <Logo className="ax-phone min-h-12" />}
@@ -117,7 +118,7 @@ export function PasswordField(props: Omit<Parameters<typeof TextField>[0], 'type
   const Icon = shown ? EyeOff : Eye;
   return (
     <TextField {...props} type={shown ? 'text' : 'password'} trailing={
-      <button type="button" aria-label={shown ? 'Hide characters' : 'Show characters'} onClick={() => setShown(value => !value)}
+      <button type="button" aria-label={shown ? t('Hide characters') : t('Show characters')} onClick={() => setShown(value => !value)}
         className="flex h-11 w-11 items-center justify-center rounded-full text-app-muted hover:text-app-ink">
         <Icon aria-hidden className="h-5 w-5" />
       </button>

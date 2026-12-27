@@ -5,6 +5,7 @@ import { loadFirstPage } from './app-pages';
 import './index.css';
 import { MobileOptimizations } from '@/components/mobile/MobileOptimizations'
 import { appBasePath } from '@/lib/app-base'
+import { preferredLanguage, showLanguage } from '@/lib/language'
 import { logger } from '@/utils/logger'
 import { monitor } from '@/utils/monitoring'
 import { NetworkResilience } from '@/utils/network-resilience'
@@ -51,4 +52,12 @@ const app = (
   </MobileOptimizations>
 );
 // Use StrictMode only in development for better debugging
-createRoot(container).render(import.meta.env.DEV ? <React.StrictMode>{app}</React.StrictMode> : app);
+const start = () => createRoot(container).render(import.meta.env.DEV ? <React.StrictMode>{app}</React.StrictMode> : app);
+
+const language = preferredLanguage();
+if (language === 'en') start();
+else {
+  // The words come first, so nothing flashes in English. On a very slow line the app starts without them.
+  const ready = showLanguage(language).catch(() => logger.warn('Language file unavailable'));
+  void Promise.race([ready, new Promise(done => setTimeout(done, 4000))]).then(start);
+}

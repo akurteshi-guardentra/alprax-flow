@@ -1,7 +1,10 @@
 import { useState, useRef, useLayoutEffect } from 'react';
 import { AlertTriangle, Check } from 'lucide-react';
 import { Actions, AppButton, PasswordField } from '@/components/app/ui';
+import { t, type Text } from '@/lib/language';
 import { toast } from "sonner";
+
+interface Strength { score: number; message: Text }
 
 export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (password: string) => Promise<boolean> }) => {
   const mounted = useRef(false);
@@ -11,17 +14,17 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
-  const [passwordStrength, setPasswordStrength] = useState({
+  const [passwordStrength, setPasswordStrength] = useState<Strength>({
     score: 0,
-    message: "Password is too weak",
+    message: 'Password is too weak',
   });
 
   // Password strength checker function
-  const checkPasswordStrength = (password: string) => {
+  const checkPasswordStrength = (password: string): Strength => {
     if (password.length === 0) {
       return {
         score: 0,
-        message: "Password is required",
+        message: 'Password is required',
       };
     }
 
@@ -32,7 +35,7 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
     if (/\d/.test(password)) score += 1;
     if (/[^A-Za-z0-9]/.test(password)) score += 1;
 
-    let message = "";
+    let message: Text;
 
     switch (score) {
       case 0:
@@ -67,12 +70,12 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
     if (!mounted.current || submitting.current) return;
 
     if (password !== confirmPassword) {
-      toast.error("Passwords don't match");
+      toast.error(t("Passwords don't match"));
       return;
     }
 
     if (passwordStrength.score < 3) {
-      toast.error("Please use a stronger password");
+      toast.error(t('Please use a stronger password'));
       return;
     }
 
@@ -84,10 +87,10 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
       if (success) {
         setPassword(''); setConfirmPassword(''); setIsSuccess(true);
       } else {
-        toast.error('Unable to reset your password. Open a fresh reset link and try again.');
+        toast.error(t('Unable to reset your password. Open a fresh reset link and try again.'));
       }
     } catch {
-      if (mounted.current) toast.error('Unable to reset your password. Open a fresh reset link and try again.');
+      if (mounted.current) toast.error(t('Unable to reset your password. Open a fresh reset link and try again.'));
     } finally {
       submitting.current = false;
       if (mounted.current) setIsLoading(false);
@@ -96,38 +99,38 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
   if (isSuccess) {
     return (
       <div role="status">
-        <h2>Password reset successful!</h2>
-        <p className="mt-1">Your password has been changed. You can return to the sign-in page when ready.</p>
+        <h2>{t('Password reset successful!')}</h2>
+        <p className="mt-1">{t('Your password has been changed. You can return to the sign-in page when ready.')}</p>
       </div>
     );
   }
   const same = password === confirmPassword;
   return (
     <form onSubmit={handleSubmit}>
-      <p className="mb-4 text-app-muted">Enter your new password below</p>
+      <p className="mb-4 text-app-muted">{t('Enter your new password below')}</p>
       <div className="space-y-4">
         <div>
-          <PasswordField label="New Password" value={password} onChange={handlePasswordChange} autoComplete="new-password" required />
+          <PasswordField label={t('New Password')} value={password} onChange={handlePasswordChange} autoComplete="new-password" required />
           {password && (
             <div className="mt-2">
               <div aria-hidden className="flex h-1.5 gap-1.5">
                 {[1, 2, 3, 4].map(part => <div key={part} className={`flex-1 rounded-full ${part <= passwordStrength.score ? (passwordStrength.score < 3 ? 'bg-app-accent' : 'bg-app-success') : 'bg-app-line'}`} />)}
               </div>
-              <p className="mt-1.5 text-sm text-app-muted">{passwordStrength.message}</p>
+              <p className="mt-1.5 text-sm text-app-muted">{t(passwordStrength.message)}</p>
             </div>
           )}
         </div>
         <div>
-          <PasswordField label="Confirm Password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" required />
+          <PasswordField label={t('Confirm Password')} value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" required />
           {confirmPassword && (
             <div className={`mt-2 flex items-center gap-1.5 text-sm font-semibold ${same ? 'text-app-success' : 'text-app-link'}`}>
               {same ? <Check aria-hidden className="h-4 w-4" /> : <AlertTriangle aria-hidden className="h-4 w-4" />}
-              <p>{same ? 'Passwords match' : "Passwords don't match"}</p>
+              <p>{same ? t('Passwords match') : t("Passwords don't match")}</p>
             </div>
           )}
         </div>
       </div>
-      <Actions><AppButton type="submit" disabled={isLoading || !onSubmitPassword}>{isLoading ? 'Resetting...' : 'Reset password'}</AppButton></Actions>
+      <Actions><AppButton type="submit" disabled={isLoading || !onSubmitPassword}>{isLoading ? t('Resetting...') : t('Reset password')}</AppButton></Actions>
     </form>
   );
 };

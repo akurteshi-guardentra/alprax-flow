@@ -1,5 +1,6 @@
 import { TextField } from "@/components/app/ui";
 import { Profile } from "@/types/profile";
+import { t } from "@/lib/language";
 
 interface FullNameFieldProps {
   profile: Profile | null;
@@ -7,5 +8,5 @@ interface FullNameFieldProps {
 }
 
 export const FullNameField = ({ profile, setProfile }: FullNameFieldProps) => (
-  <TextField label="Full name" autoComplete="name" value={profile?.full_name || ''} onChange={event => setProfile({ ...profile!, full_name: event.target.value })} />
+  <TextField label={t('Full name')} autoComplete="name" value={profile?.full_name || ''} onChange={event => setProfile({ ...profile!, full_name: event.target.value })} />
 );

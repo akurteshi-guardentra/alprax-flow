@@ -6,13 +6,14 @@ import { Actions, AppButton, Note, Screen, TextField } from '@/components/app/ui
 import { askUsername, useUsername, type UsernameAnswer } from '@/hooks/useUsername';
 import { copyText } from '@/lib/share';
 import { cleanUsername, isUsername } from '@/lib/username';
+import { t } from '@/lib/language';
 
 const words: Partial<Record<UsernameAnswer | 'failed', (name: string) => string>> = {
-  taken: name => `Someone already has @${name}, or one that looks like it. Try another one.`,
-  reserved: name => `@${name} can't be used. Try another one.`,
-  invalid: () => 'Start with a letter, and use a dot or _ only between letters or numbers.',
-  too_many: () => "You've tried many names. Please try again later.",
-  failed: () => "We can't check this right now. Please try again in a moment.",
+  taken: name => t('Someone already has @{name}, or one that looks like it. Try another one.', { name }),
+  reserved: name => t("@{name} can't be used. Try another one.", { name }),
+  invalid: () => t('Start with a letter, and use a dot or _ only between letters or numbers.'),
+  too_many: () => t("You've tried many names. Please try again later."),
+  failed: () => t("We can't check this right now. Please try again in a moment."),
 };
 
 function ChooseUsername({ onDone }: { onDone: () => Promise<unknown> }) {
@@ -42,7 +43,7 @@ function ChooseUsername({ onDone }: { onDone: () => Promise<unknown> }) {
     const is = await askUsername(name, true).catch(() => 'failed' as const);
     if (current !== attempt.current) return;
     if (is === 'saved' || is === 'have_one') {
-      if (is === 'saved') toast.success(`Your username is @${name}`);
+      if (is === 'saved') toast.success(t('Your username is @{name}', { name }));
       await onDone(); // Shows the name the server kept.
     } else setAnswer({ name, is });
     if (current === attempt.current) setSaving(false);
@@ -53,14 +54,14 @@ function ChooseUsername({ onDone }: { onDone: () => Promise<unknown> }) {
   const problem = known ? words[known]?.(name) : name.length >= 3 && !complete ? words.invalid!(name) : undefined;
   return (
     <form noValidate onSubmit={event => void save(event)}>
-      <TextField label="Choose a username" value={typed && `@${typed.replace(/^@+/, '')}`} placeholder="@" disabled={saving} maxLength={21}
+      <TextField label={t('Choose a username')} value={typed && `@${typed.replace(/^@+/, '')}`} placeholder="@" disabled={saving} maxLength={21}
         autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={event => setTyped(event.target.value)}
-        hint="3 to 20 letters, numbers, dots or _" trailing={free ? <Check aria-hidden className="mr-2 h-6 w-6 text-app-success" /> : undefined} />
+        hint={t('3 to 20 letters, numbers, dots or _')} trailing={free ? <Check aria-hidden className="mr-2 h-6 w-6 text-app-success" /> : undefined} />
       <p role="status" className={`min-h-6 pt-2 font-semibold ${problem ? 'text-app-link' : 'text-app-success'}`}>
-        {problem ?? (free ? `@${name} is free` : complete ? <span className="text-app-muted">Checking…</span> : '')}
+        {problem ?? (free ? t('@{name} is free', { name }) : complete ? <span className="text-app-muted">{t('Checking…')}</span> : '')}
       </p>
-      <Note title="Choose with care" className="mt-3">You can't change it later, so money never goes to someone who took your old name.</Note>
-      <Actions><AppButton type="submit" disabled={!(free || known === 'failed') || saving}>{saving ? 'Saving…' : 'Save username'}</AppButton></Actions>
+      <Note title={t('Choose with care')} className="mt-3">{t("You can't change it later, so money never goes to someone who took your old name.")}</Note>
+      <Actions><AppButton type="submit" disabled={!(free || known === 'failed') || saving}>{saving ? t('Saving…') : t('Save username')}</AppButton></Actions>
     </form>
   );
 }
@@ -69,17 +70,17 @@ const Username = () => {
   const navigate = useNavigate();
   const { username, failed, refresh } = useUsername();
   return (
-    <Screen nav title="Your username" sub="People can find you with it, so you don't have to give them your email." onBack={() => navigate('/profile')}>
+    <Screen nav title={t('Your username')} sub={t("People can find you with it, so you don't have to give them your email.")} onBack={() => navigate('/profile')}>
       {failed ? <>
-        <p role="alert">We can't show your username right now.</p>
-        <Actions><AppButton onClick={() => void refresh()}>Try again</AppButton></Actions>
-      </> : username === undefined ? <p role="status">Loading your username…</p>
+        <p role="alert">{t("We can't show your username right now.")}</p>
+        <Actions><AppButton onClick={() => void refresh()}>{t('Try again')}</AppButton></Actions>
+      </> : username === undefined ? <p role="status">{t('Loading your username…')}</p>
         : username === null ? <ChooseUsername onDone={refresh} />
         : <>
           <p className="text-2xl font-extrabold [overflow-wrap:anywhere]">@{username}</p>
-          <Note title="It's yours for good" className="mt-4">Anyone on Alprax who types it sees your first name, the first letter of your last name and your country. They don't see your email.</Note>
+          <Note title={t("It's yours for good")} className="mt-4">{t("Anyone on Alprax who types it sees your first name, the first letter of your last name and your country. They don't see your email.")}</Note>
           <Actions>
-            <AppButton onClick={() => void copyText(`@${username}`, 'Username copied')}>Copy my username</AppButton>
+            <AppButton onClick={() => void copyText(`@${username}`, t('Username copied'))}>{t('Copy my username')}</AppButton>
           </Actions>
         </>}
     </Screen>

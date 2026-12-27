@@ -1,4 +1,6 @@
 import { SelectField } from "@/components/app/ui";
+import { LANGUAGES, t, useLanguage, type Language } from "@/lib/language";
+import { pickLanguage } from "@/lib/pick-language";
 import { Profile } from "@/types/profile";
 
 interface LanguageFieldProps {
@@ -6,14 +8,16 @@ interface LanguageFieldProps {
   setProfile: (profile: Profile) => void;
 }
 
-const LANGUAGES = [["en", "English"], ["de", "German"], ["es", "Spanish"], ["fr", "French"], ["it", "Italian"]];
-
-export const LanguageField = ({ profile, setProfile }: LanguageFieldProps) => (
-  <div>
-    <SelectField label="Language you prefer" value={LANGUAGES.some(([code]) => code === profile?.preferred_language) ? profile?.preferred_language : 'en'}
-      onChange={event => { if (profile) setProfile({ ...profile, preferred_language: event.target.value }); }}>
-      {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+/** Changes the app at once. The device remembers it; the profile keeps it for messages from Alprax. */
+export const LanguageField = ({ profile, setProfile }: LanguageFieldProps) => {
+  const shown = useLanguage();
+  return (
+    <SelectField label={t("Language")} value={shown} onChange={event => {
+      const next = event.target.value as Language;
+      void pickLanguage(next);
+      if (profile) setProfile({ ...profile, preferred_language: next });
+    }}>
+      {LANGUAGES.map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
     </SelectField>
-    <p className="mt-1.5 text-sm text-app-muted">Alprax is only in English for now.</p>
-  </div>
-);
+  );
+};

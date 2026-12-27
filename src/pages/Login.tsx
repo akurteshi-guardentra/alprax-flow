@@ -10,6 +10,7 @@ import { LoginForm } from "@/components/auth/LoginForm";
 import { TwoFactorForm } from "@/components/auth/TwoFactorForm";
 import { NumberAuthForm } from "@/components/auth/NumberAuthForm";
 import { useLogin } from "@/hooks/useLogin";
+import { t } from "@/lib/language";
 
 const Login = () => {
   const navigate = useNavigate();
@@ -53,16 +54,16 @@ const Login = () => {
       });
       if (committedResetScope.current !== resetScope) return;
       if (error) throw error;
-      toast.success('If an account exists for this email, a password reset link has been requested.');
+      toast.success(t('If an account exists for this email, a password reset link has been requested.'));
     } catch {
-      if (committedResetScope.current === resetScope) toast.error('Failed to send password reset email');
+      if (committedResetScope.current === resetScope) toast.error(t('Failed to send password reset email'));
     } finally {
       if (pendingReset.current === request) pendingReset.current = null;
     }
   };
   if (loginHook.showTwoFactor) {
     return (
-      <LoginScreen key="code" title="Enter your code" onBack={() => { invalidateReset(); void loginHook.cancelTwoFactor(); }}>
+      <LoginScreen key="code" title={t('Enter your code')} sub={t("It's in your sign-in app.")} onBack={() => { invalidateReset(); void loginHook.cancelTwoFactor(); }}>
         <TwoFactorForm
           twoFactorCode={loginHook.twoFactorCode}
           setTwoFactorCode={loginHook.setTwoFactorCode}
@@ -76,14 +77,14 @@ const Login = () => {
   if (loginHook.showNumberAuth) {
     const back = () => { invalidateReset(); loginHook.setShowNumberAuth(false); };
     return (
-      <LoginScreen key="number" title="Sign in" onBack={back}>
+      <LoginScreen key="number" title={t('Sign in')} onBack={back}>
         <NumberAuthForm onSubmit={loginHook.handleNumberSubmit} onBack={back} isLoading={loginHook.isLoading} />
       </LoginScreen>
     );
   }
 
   return (
-    <LoginScreen key="login" title="Welcome back" onBack={() => { invalidateReset(); navigate('/welcome'); }}>
+    <LoginScreen key="login" title={t('Welcome back')} sub={t('Sign in to Alprax.')} onBack={() => { invalidateReset(); navigate('/welcome'); }}>
       <LoginForm
         email={loginHook.email}
         setEmail={handleEmailChange}
@@ -97,10 +98,8 @@ const Login = () => {
   );
 };
 
-const under: Record<string, string> = { 'Welcome back': 'Sign in to Alprax.', 'Enter your code': "It's in your sign-in app." };
-
-function LoginScreen({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
-  return <Screen title={title} sub={under[title]} onBack={onBack}>{children}</Screen>;
+function LoginScreen({ title, sub, onBack, children }: { title: string; sub?: string; onBack: () => void; children: ReactNode }) {
+  return <Screen title={title} sub={sub} onBack={onBack}>{children}</Screen>;
 }
 
 export default Login;

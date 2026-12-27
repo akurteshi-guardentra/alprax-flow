@@ -1,10 +1,12 @@
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Actions, AppButton } from '@/components/app/ui';
 import { LoginContainer } from '@/components/auth/LoginContainer';
 import { ResetPasswordForm } from '@/components/auth/ResetPasswordForm';
+import { TwoFactorForm } from '@/components/auth/TwoFactorForm';
 import { passwordRecovery } from '@/integrations/supabase/client';
 import type { RecoveryLease } from '@/lib/auth/password-recovery';
+import { toast } from 'sonner';
 
 export default function ResetPassword() {
   const navigate = useNavigate();
@@ -16,11 +18,23 @@ export default function ResetPassword() {
     return () => value.release();
   }, [state.generation]);
   const active = lease?.generation === state.generation ? lease.value : null;
+  const asking = (state.status === 'code' || state.status === 'verifying') && !!active;
+  const [code, setCode] = useState('');
+  const submitCode = async (event: FormEvent) => {
+    event.preventDefault();
+    const accepted = await active?.verifyCode(code);
+    setCode('');
+    if (accepted === false && passwordRecovery.getSnapshot().status === 'code') {
+      toast.error("That code didn't work. Check your sign-in app and try again.");
+    }
+  };
   const choosing = (state.status === 'ready' || state.status === 'updating') && !!active;
   return (
-    <LoginContainer title={choosing ? 'Choose a new password' : 'Reset your password'} onBack={() => navigate('/login')}>
+    <LoginContainer title={choosing ? 'Choose a new password' : asking ? 'Enter your code' : 'Reset your password'} onBack={() => navigate('/login')}>
       {choosing && active ? (
         <ResetPasswordForm key={state.generation} onSubmitPassword={password => active.submit(password)} />
+      ) : asking ? (
+        <TwoFactorForm twoFactorCode={code} setTwoFactorCode={setCode} isLoading={state.status === 'verifying'} onSubmit={submitCode} />
       ) : state.status === 'checking' || state.status === 'captured' ? (
         <p role="status">Checking your password reset link...</p>
       ) : state.status === 'success' ? <>

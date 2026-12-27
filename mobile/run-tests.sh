@@ -46,6 +46,15 @@ if wanted unlock; then
     # The code goes into Android's own window, so it is typed like on a keyboard.
     adb shell input text 1234
     adb shell input keyevent KEYCODE_ENTER
+    node "$tests/../page-state.mjs" "Your money"
+    # After Android's own window the test tool finds an empty page, although it is there. Leaving and coming back helps it.
+    words() { maestro hierarchy 2>/dev/null | grep -cE '"(text|accessibilityText)" *: *"[^"]+"' || true; }
+    echo "Words the test tool reads before: $(words)"
+    adb shell input keyevent KEYCODE_HOME
+    sleep 2
+    adb shell am start -n com.alprax.app/.MainActivity
+    sleep 5
+    echo "Words the test tool reads after: $(words)"
     run 4-unlocked
   else
     xcrun simctl spawn booted notifyutil -s com.apple.BiometricKit.enrollmentChanged 1

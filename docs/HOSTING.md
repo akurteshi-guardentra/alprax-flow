@@ -22,8 +22,9 @@ Repository, under Settings > Secrets and variables > Actions:
 Environment `prod`, under Settings > Environments, with its own variables:
 
 - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PROJECT_ID`
+- Secret `SUPABASE_PROD_ACCESS_TOKEN`, see "Prod backend"
 
-These three are public values. Never store a Supabase service-role key here. A
+The three variables are public values. Never store a Supabase service-role key here. A
 prod deployment stops if one is missing, so prod can't use dev's data. The `dev`
 environment uses the project in `.env` unless it has the same variables.
 
@@ -44,6 +45,51 @@ the secret `SUPABASE_ACCESS_TOKEN`: a Supabase token limited to the dev project,
 with read and write on Database, Edge Functions and Edge function secrets.
 Without it, the workflow changes nothing. The first run printed the public
 `STELLAR_AUTH_KEY` used in `hosting.yml`.
+
+## Prod backend
+
+`.github/workflows/prod-backend.yml` builds prod's own Supabase project and keeps
+it up to date. It runs before each prod site deployment, or by hand from `main`.
+It refuses to run on the dev project.
+
+1. **Database**, in one transaction, so a failure changes nothing:
+   `supabase/fresh-project/baseline.sql` (the tables from before 24 December 2026,
+   which the older migrations can't build), then every migration from
+   `20261224210000` on that prod doesn't have yet, then the sign-in code rule for
+   every table and the checks in `check.sql`.
+2. **Sign-in settings** from `supabase/fresh-project/config.toml`. Sign-ups are closed.
+3. **Functions**: the person search and the wallet key. Card payments, test
+   payments and the ID check are not on prod.
+
+`npm run test:fresh-project` builds the same database in a throwaway container
+and checks who can read and write what. It needs Docker and runs in every check.
+
+To set prod up, once:
+
+1. Create a Supabase project in `eu-central-1` (Frankfurt), like dev. Leave
+   "Automatically expose new tables" off.
+2. Create a Supabase access token limited to that project, with read and write on
+   Database, Auth, Edge Functions, Edge function secrets and project settings.
+3. In the GitHub environment `prod`, save the three variables and the secret
+   above. Limit the environment to the branch `main`.
+4. Make a long random `WALLET_MASTER_KEY`, keep a copy in a password manager, and
+   save it in Supabase under Edge Functions > Secrets. Use a different one from
+   dev. If it is lost or changed, no saved wallet can be opened again.
+5. Set `PROD_ENABLED` to `true`, then merge `develop` into `main`.
+6. Once the site is up, set `PROD_URL` to start the hourly test.
+
+Before the first tester: an email service (Supabase's own only writes to the
+project's team) and daily backups, which the free plan doesn't have.
+
+### New migrations
+
+- Name them `<14-digit time>_<name>.sql`, later than the newest one. Never edit one
+  that prod already has.
+- A new Supabase project grants nothing by itself. For a table in `public`, turn on
+  row level security and grant each role what it needs, also `service_role`.
+- Revoke new functions in `public` from `PUBLIC, anon` unless signed-out visitors need them.
+- The whole build is one transaction: no `CREATE INDEX CONCURRENTLY`.
+- Nothing may name the dev project or hold a key. Read such values from the Vault.
 
 ## ID check
 
@@ -98,3 +144,10 @@ Checks tagged `@hosted` need the real backend and run only against a deployed si
 It runs after every deploy to dev, never on previews or prod, and is skipped
 while the two passwords are not saved. If an earlier run was cut off, it waits
 up to 7 minutes for that payment to expire.
+
+## Security alerts
+
+`20261227160000_security_watch.sql` checks for unusual activity every five minutes. It is
+not applied by a workflow: apply it once to each Supabase project, after the migrations it
+names, or let a new project add it by itself. Then save a Slack incoming webhook in that project's Vault as
+`security_alert_webhook`. To try it, set a limit in `security_watch.limits` to 1 for a moment.

@@ -1,0 +1,70 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import { t } from '@/lib/language';
+import { confirmOnDevice, useAppLockOn } from '@/lib/native/app-lock';
+import { isNativeApp } from '@/lib/native/platform';
+import { Actions, AppButton, Screen, TextLink } from './ui';
+
+/** Kept while the app runs, so a page that loads again doesn't ask again. */
+const OPENED = 'alprax:opened';
+/** A quick look at another app doesn't lock. */
+const AWAY = 60_000;
+
+/** In the phone apps, asks for the owner's fingerprint, face or code before showing anything private. */
+export function AppLock({ children }: { children: ReactNode }) {
+  return isNativeApp() ? <Lock>{children}</Lock> : <>{children}</>;
+}
+
+function Lock({ children }: { children: ReactNode }) {
+  const { user, loading, signOut } = useAuth();
+  const on = useAppLockOn();
+  const [locked, setLocked] = useState(() => sessionStorage.getItem(OPENED) === null);
+  const [asking, setAsking] = useState(false);
+  const busy = useRef(false);
+  const away = useRef<number | null>(null);
+  const shown = locked && on && !loading && !!user;
+
+  const open = useCallback(() => { sessionStorage.setItem(OPENED, '1'); setLocked(false); }, []);
+  const unlock = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setAsking(true);
+    try {
+      if (await confirmOnDevice(t('Unlock Alprax'))) open();
+    } finally {
+      busy.current = false;
+      setAsking(false);
+    }
+  }, [open]);
+
+  // Whoever signs in with a password just now has shown who they are.
+  useEffect(() => { if (!loading && !user) open(); }, [loading, user, open]);
+
+  useEffect(() => {
+    const change = () => {
+      if (document.hidden) { away.current = Date.now(); return; }
+      const left = away.current;
+      away.current = null;
+      if (left !== null && Date.now() - left > AWAY) { sessionStorage.removeItem(OPENED); setLocked(true); }
+    };
+    document.addEventListener('visibilitychange', change);
+    return () => document.removeEventListener('visibilitychange', change);
+  }, []);
+
+  useEffect(() => { if (shown) void unlock(); }, [shown, unlock]);
+
+  // The screens stay as they are underneath, so a payment that is on its way isn't interrupted.
+  return <>
+    <div className="contents" {...(shown ? { inert: '' } : {})}>{children}</div>
+    {shown && (
+      <div className="ax-locked">
+        <Screen title={t('Alprax is locked')} sub={t('Unlock it to see your money.')}>
+          <Actions>
+            <AppButton disabled={asking} onClick={() => void unlock()}>{t('Unlock')}</AppButton>
+            <TextLink disabled={asking} onClick={() => void signOut()}>{t('Sign out')}</TextLink>
+          </Actions>
+        </Screen>
+      </div>
+    )}
+  </>;
+}

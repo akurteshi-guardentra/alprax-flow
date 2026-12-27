@@ -1,4 +1,4 @@
-# The app was closed, so it asks for the owner. Afterwards the person is still signed in.
+# The app was closed, so it asks for the owner.
 appId: com.alprax.app
 ---
 - stopApp
@@ -19,9 +19,3 @@ appId: com.alprax.app
           visible: "Unlock Alprax"
           timeout: 60000
       - takeScreenshot: 5-unlock
-      - inputText: "1234"
-      - pressKey: Enter
-- extendedWaitUntil:
-    visible: "Your money"
-    timeout: 60000
-- assertNotVisible: "Alprax is locked"

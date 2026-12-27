@@ -6,7 +6,7 @@ appId: com.alprax.app
     text: "Sign-in and safety.*"
 - assertVisible:
     text: "App lock.*"
-- takeScreenshot: 6-safety
+- takeScreenshot: 7-safety
 - tapOn: "Back"
 - scrollUntilVisible:
     element: "Sign out"

@@ -5,14 +5,21 @@ set -euo pipefail
 platform=$1
 tests=$(cd "$(dirname "$0")/tests" && pwd)
 mkdir -p mobile-pictures
-cd mobile-pictures
+pictures=$(cd mobile-pictures && pwd)
 export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DRIVER_STARTUP_TIMEOUT=240000
 
-# Its log repeats what was typed, so the log goes to a place that is never uploaded.
+# Its log repeats what was typed, so only the pictures leave the place it writes to.
 run() {
   echo "== $1"
-  maestro test --debug-output "${RUNNER_TEMP:-/tmp}/maestro" --flatten-debug-output \
-    -e EMAIL=alprax.test1@guardentra.com -e PASSWORD="${TEST_USER_1_PASSWORD:-}" "$tests/$1.yaml"
+  local out="${RUNNER_TEMP:-/tmp}/maestro-$1" result=0
+  maestro test --test-output-dir "$out" --debug-output "$out" --flatten-debug-output \
+    -e EMAIL=alprax.test1@guardentra.com -e PASSWORD="${TEST_USER_1_PASSWORD:-}" "$tests/$1.yaml" || result=$?
+  find "$out" -name '*.png' | while read -r picture; do
+    name=$(basename "$picture")
+    case $name in [0-9]-*) ;; *) name="$1-$name" ;; esac
+    cp "$picture" "$pictures/$name"
+  done
+  return $result
 }
 
 run 1-welcome
@@ -23,13 +30,18 @@ fi
 run 2-sign-in
 if [ "$platform" = android ]; then
   adb shell locksettings set-pin 1234
-  run 3-unlock
+  run 3-locked
+  # The code goes into Android's own window, so it is typed like on a keyboard.
+  adb shell input text 1234
+  adb shell input keyevent KEYCODE_ENTER
+  run 4-unlocked || { adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true; exit 1; }
 else
   xcrun simctl spawn booted notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
   xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit.enrollmentChanged
   while sleep 4; do xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit_Sim.pearl.match; done &
   answers=$!
   trap 'kill $answers' EXIT
-  run 3-unlock
+  run 3-locked
+  run 4-unlocked
 fi
-run 4-sign-out
+run 5-sign-out

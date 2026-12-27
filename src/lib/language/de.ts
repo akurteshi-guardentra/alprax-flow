@@ -587,7 +587,6 @@ export default {
   'Only for reviewers': 'Nur für Prüfer',
   'Sign in with a code': 'Melde dich mit einem Code an',
   'Reviewers need a code from an authenticator app.': 'Prüfer brauchen einen Code aus einer Authenticator-App.',
-  'Set it up': 'Einrichten',
   "We can't show the payments right now": 'Wir können die Zahlungen gerade nicht anzeigen',
   'Nothing to check. New signs appear here by themselves.': 'Nichts zu prüfen. Neue Hinweise erscheinen hier von selbst.',
   'Payments that match: {count}': 'Passende Zahlungen: {count}',

@@ -589,7 +589,6 @@ const albanian: Words = {
   'Only for reviewers': 'Vetëm për kontrolluesit',
   'Sign in with a code': 'Hyr me një kod',
   'Reviewers need a code from an authenticator app.': 'Kontrolluesve u duhet një kod nga një aplikacion autentifikimi.',
-  'Set it up': 'Konfiguroje',
   "We can't show the payments right now": 'Tani nuk mund t’i shfaqim pagesat',
   'Nothing to check. New signs appear here by themselves.': 'Asgjë për të kontrolluar. Shenjat e reja shfaqen këtu vetë.',
   'Payments that match: {count}': 'Pagesa që përputhen: {count}',

@@ -4,7 +4,7 @@ import type { AttemptRpc } from '../../../supabase/functions/_shared/payment-att
 import { readBody } from '../../../supabase/functions/_shared/bounded-json-body.ts';
 import { buildOpening, readOpening } from './euro-account';
 import { readEuroPayment } from './euro-payment';
-import { euroName, hex } from './euro';
+import { euroName } from './euro';
 import type { createStellarRecoveryRuntime } from './recovery-runtime';
 import type { Treasury } from './treasury';
 
@@ -38,6 +38,7 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
   async function prepare({ owner, body: { source } }: Call) {
     const account = await treasury.account(source);
     if (account?.cosigned && account.euros !== null) return { status: 'ready' };
+    if (account && !account.plain && !account.cosigned) return refused('unsupported');
     const opening = buildOpening({ alprax: treasury.publicKey, owner: source, exists: account !== null,
       sequence: await treasury.sequence(), maxTime: nowSeconds() + OPENING_SECONDS });
     await call('payment_limits', { p_owner: owner }); // Fails here, not after signing, while the database is down.
@@ -50,6 +51,9 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
     if (opening.signatures.length !== 1 || !Keypair.fromPublicKey(source).verify(opening.hash(), opening.signatures[0].signature)) {
       throw new Error('Invalid signature');
     }
+    // A second key of the person's own could outvote Alprax, so such an account stays closed.
+    const before = await treasury.account(source);
+    if (before && !before.plain && !before.cosigned) return refused('unsupported');
     // Saved first: a lost answer must not leave an open account without its owner.
     try { await call('open_wallet', { p_owner: owner, p_network: network, p_source: source }); }
     catch (error) {
@@ -60,6 +64,10 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
     treasury.sign(opening);
     await treasury.submit(opening);
     const account = await treasury.account(source);
+    if (account && !account.cosigned && account.euros !== null) { // The key was added at the last moment.
+      await treasury.freeze(source);
+      return refused('unsupported');
+    }
     // Two people opening at the same moment want the same number: one tries again.
     return { status: account?.cosigned && account.euros !== null ? 'ready' : 'retry' };
   }
@@ -95,7 +103,20 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
     if (saved.hash !== payment.hash) return refused('waiting');
     // The same transaction can enter the ledger only once, however often it is sent.
     if (saved.state === 'reserved') await treasury.submit(treasury.sponsor(payment.tx));
-    return settle({ attemptId });
+    // The ledger may need a moment to show what it has just accepted.
+    for (let tries = 0; ; tries++) {
+      const outcome = await settle({ attemptId });
+      if (outcome.status !== 'unresolved' || tries === 3) return outcome;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+  }
+
+  /** What became of a payment. 'absent' is final: it never went and never will. */
+  async function check({ owner, token, signal, body: { source, hash } }: Call) {
+    const outcome = await recover({ token, source, signal, hash });
+    if (outcome.status !== 'absent') return outcome;
+    const { abandoned } = await call('abandon_attempt', { p_owner: owner, p_network: network, p_source: source, p_hash: hash });
+    return abandoned === true ? outcome : recover({ token, source, signal, hash });
   }
 
   async function limits({ owner }: Call) {
@@ -126,6 +147,7 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
     '/account/prepare': route(['source'], prepare),
     '/account/open': route(['source', 'envelope'], open),
     '/pay': route(['source', 'destination', 'amount', 'envelope'], pay),
+    '/check': route(['source', 'hash'], check),
     '/limits': route([], limits),
   };
 }

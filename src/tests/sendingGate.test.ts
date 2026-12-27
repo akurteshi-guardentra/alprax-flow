@@ -45,6 +45,8 @@ beforeEach(async () => {
   h = await createPaymentHarness(fetch);
   for (const owner of [ana, ben, eva]) await person(owner);
   await h.db.query('insert into stellar_payments.reviewers values ($1)', [eva]);
+  // The limits have tests of their own.
+  await h.db.exec('update stellar_payments.settings set max_payment_cents = 100000000, max_day_cents = 100000000');
 });
 afterEach(() => h.close());
 

@@ -149,6 +149,7 @@ export default defineConfig({
       'src/tests/LoginForm.test.tsx',
       'src/tests/stellarPaymentsFlow.test.ts',
       'src/tests/sendingGate.test.ts',
+      'src/tests/euroPayments.test.ts',
     ],
     exclude: [
       '**/node_modules/**',

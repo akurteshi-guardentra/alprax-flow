@@ -1,5 +1,5 @@
 import { Account, FeeBumpTransaction, Keypair, Networks, Operation, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
-import { EURO, toUnits } from './euro';
+import { EURO, assetFromName, euroName, toUnits } from './euro';
 
 const horizon = 'https://horizon-testnet.stellar.org';
 const friendbot = 'https://friendbot.stellar.org';
@@ -14,6 +14,8 @@ export type LedgerAccount = {
   euros: bigint | null;
   /** Payments from this account need Alprax's signature too. */
   cosigned: boolean;
+  /** Only its own key can sign, as in an account that nobody has changed. */
+  plain: boolean;
 };
 
 /** Alprax's own testnet account. It issues the test euros, pays the network fees
@@ -63,6 +65,7 @@ export function createTreasury(secret: string, fetcher: typeof fetch = fetch) {
         euros: line?.is_authorized === true ? toUnits(line.balance) - toUnits(line.selling_liabilities ?? '0') : null,
         cosigned: needed === 2 && body.thresholds.high_threshold === 2 && body.signers.length === 2
           && weights.get(id) === 1 && weights.get(publicKey) === 1,
+        plain: body.signers.length === 1 && weights.get(id) === 1,
       };
     },
 
@@ -86,6 +89,15 @@ export function createTreasury(secret: string, fetcher: typeof fetch = fetch) {
     },
 
     sign(tx: Transaction) { tx.sign(key); },
+
+    /** Stops an account's euros from moving. */
+    async freeze(id: string): Promise<boolean> {
+      const tx = new TransactionBuilder(new Account(publicKey, await this.sequence()), { fee: FEE, networkPassphrase: Networks.TESTNET })
+        .addOperation(Operation.setTrustLineFlags({ trustor: id, asset: assetFromName(euroName(publicKey)), flags: { authorized: false } }))
+        .setTimeout(60).build();
+      tx.sign(key);
+      return submit(tx);
+    },
 
     /** Adds Alprax's signature and pays the fee. The payment keeps its own hash. */
     sponsor(payment: Transaction): FeeBumpTransaction {

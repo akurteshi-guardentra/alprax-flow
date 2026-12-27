@@ -29,7 +29,7 @@ describe('history quote dependency boundary', () => {
     await waitFor(() => expect(result.current.fiatRate).toBe(2));
     expect(result.current.defaultFiat).toBe('EUR'); expect(mocks.history).toHaveBeenCalledWith('synthetic-key', 'A');
     for (const [url, options] of vi.mocked(fetch).mock.calls) {
-      expect(url).toBe('https://api.coingecko.com/api/v3/simple/price?ids=stellar&vs_currencies=eur,usd'); expect(options?.signal).toBeInstanceOf(AbortSignal);
+      expect(url).toBe('https://api.coingecko.com/api/v3/simple/price?ids=stellar&vs_currencies=eur,usd,gbp'); expect(options?.signal).toBeInstanceOf(AbortSignal);
     }
   });
   it('keeps malformed quotes unavailable without hiding successfully loaded empty history', async () => {

@@ -8,7 +8,8 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
-  signOut: () => Promise<void>;
+  /** Ends the session on this device, or on every device the person is signed in on. */
+  signOut: (everywhere?: boolean) => Promise<void>;
   refreshSession: () => Promise<void>;
 }
 
@@ -73,11 +74,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const signOut = async () => {
+  const signOut = async (everywhere = false) => {
     if (!lifecycle.current.mounted) return;
     const version = ++lifecycle.current.version;
     try {
-      const { error } = await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut({ scope: everywhere ? 'global' : 'local' });
       if (error) throw error;
       if (lifecycle.current.mounted && lifecycle.current.version === version) {
         setSession(null); setUser(null); setLoading(false);

@@ -18,7 +18,7 @@ const files = {
 const RELOADED = 'alprax:page_reloaded_at';
 
 /** After an update the old files are gone: load the new app once instead of showing an error. */
-function reloadOnce(error: unknown): Promise<never> {
+export function reloadOnce(error: unknown): Promise<never> {
   try {
     const last = Number(sessionStorage.getItem(RELOADED));
     if (navigator.onLine && Date.now() - last > 60_000) {

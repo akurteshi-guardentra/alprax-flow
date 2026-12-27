@@ -2,17 +2,19 @@ import { useState } from 'react';
 import { Avatar, BigMoney, Screen, TextLink } from '@/components/app/ui';
 import { LOOKS, lookFor } from '@/components/app/scenery/looks';
 import { TransferList } from '@/components/app/TransferList';
+import { useMoneyRate } from '@/hooks/useMoneyRate';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
 import { formatMoney, groupByMonth, sentByPerson } from '@/lib/transfer-display';
 
 const filters = [['all', 'All'], ['sent', 'Sent'], ['received', 'Received']] as const;
 
 const History = () => {
-  const { transactions, isLoading, error, retry, fiatRate } = useTransactionHistory();
+  const { transactions, isLoading, error, retry, fiatRates } = useTransactionHistory();
+  const today = useMoneyRate(fiatRates);
   const [filter, setFilter] = useState<(typeof filters)[number][0]>('all');
   const rows = filter === 'all' ? transactions : transactions.filter(row => row.transaction_type === filter);
-  const newest = isLoading || error ? undefined : groupByMonth(transactions, fiatRate)[0];
-  const sent = newest ? sentByPerson(newest.rows, fiatRate) : null;
+  const newest = isLoading || error ? undefined : groupByMonth(transactions, today)[0];
+  const sent = newest ? sentByPerson(newest.rows, today) : null;
   const names = [...new Set((error ? [] : transactions).flatMap(row => row.recipient_name ?? []))].slice(0, 3);
   return (
     <Screen nav view="history" top={sent ? <h1>History</h1> : undefined} title={sent ? undefined : 'History'}
@@ -36,13 +38,13 @@ const History = () => {
         : error ? <div role="alert"><p>We can't show your transfers right now.</p><TextLink onClick={retry}>Try again</TextLink></div>
         : rows.length === 0 ? <p className="text-app-muted">{filter === 'all' ? 'Your transfers will show up here.' : filter === 'sent' ? "You haven't sent anything yet." : "You haven't received anything yet."}</p>
         : <div className="space-y-5">
-          {groupByMonth(rows, fiatRate).map(month => (
+          {groupByMonth(rows, today).map(month => (
             <section key={month.key} aria-label={month.label}>
               <div className="mb-1 flex items-baseline justify-between gap-4">
                 <h2>{month.label}</h2>
                 {month.sent && <p className="text-sm text-app-muted">Sent {month.sent}</p>}
               </div>
-              <TransferList rows={month.rows} eurRate={fiatRate} />
+              <TransferList rows={month.rows} today={today} />
             </section>
           ))}
         </div>}

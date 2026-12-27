@@ -58,3 +58,8 @@ it('signout request invalidates a pending refresh even before an auth event',asy
   const refresh=deferred();mocks.refresh.mockReturnValue(refresh.promise);let pending!:Promise<void>;act(()=>{pending=result.current.refreshSession();});
   await act(async()=>{await result.current.signOut();refresh.resolve({data:{session:session('old')},error:null});await pending;});expect(result.current.user).toBeNull();
 });
+it('signs out on this device only, unless the person asks for every device',async()=>{
+  const {result}=renderHook(()=>useAuth(),{wrapper});await waitFor(()=>expect(result.current.loading).toBe(false));
+  await act(async()=>{await result.current.signOut();});expect(mocks.signOut).toHaveBeenLastCalledWith({scope:'local'});
+  await act(async()=>{await result.current.signOut(true);});expect(mocks.signOut).toHaveBeenLastCalledWith({scope:'global'});
+});

@@ -97,7 +97,7 @@ export function UserSwitcher() {
       if (!user) return;
 
       // Sign out current user
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: 'local' });
       
       // Sign in as selected user
       const { error } = await supabase.auth.signInWithPassword({

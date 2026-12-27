@@ -5,7 +5,9 @@ import { sendPayment } from './payment';
 import { encryptStellarSecret as encryptSecretKey, decryptStellarSecret as decryptSecretKey } from '@/lib/security/encryption';
 import { 
   getTransactionHistory, 
-  getEnhancedTransactionHistory 
+  getEnhancedTransactionHistory, 
+  trackTransaction, 
+  updateTransactionTimeline 
 } from './history';
 import { server, network, config } from './config';
 import type { 
@@ -47,6 +49,8 @@ export const StellarService = {
   // History methods
   getTransactionHistory,
   getEnhancedTransactionHistory,
+  trackTransaction,
+  updateTransactionTimeline,
   
   // Configuration
   server,
@@ -63,6 +67,8 @@ export {
   decryptSecretKey,
   getTransactionHistory,
   getEnhancedTransactionHistory,
+  trackTransaction,
+  updateTransactionTimeline,
   server,
   network,
   config

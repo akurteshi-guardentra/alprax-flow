@@ -82,8 +82,11 @@ test('no screen of the app needs a write that is now closed', async () => {
     loader: Object.fromEntries(['.css', '.png', '.jpg', '.svg', '.webp', '.woff2'].map(type => [type, 'empty'])) });
   const files = Object.keys(metafile.inputs).filter(file => /^src\/.*\.tsx?$/.test(file));
   assert.ok(files.length > 100, 'the app was not found');
-  // These two calls stay in useTransactions.ts, but no screen may use them.
-  const unused = { 'src/hooks/useTransactions.ts': /\b(addTransaction|deleteTransaction)\b/ };
+  // These calls still exist in the files named here, but no screen may use them.
+  const unused = {
+    'src/hooks/useTransactions.ts': /\b(addTransaction|deleteTransaction)\b/,
+    'src/services/stellar/history.ts': /\bupdateTransactionTimeline\b/,
+  };
   const writes = [];
   for (const file of files) {
     const text = await readFile(new URL(`../../${file}`, import.meta.url), 'utf8');

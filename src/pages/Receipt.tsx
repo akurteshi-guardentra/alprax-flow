@@ -1,4 +1,5 @@
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { SavePerson } from '@/components/app/SavePerson';
 import { lookFor } from '@/components/app/scenery/looks';
 import { AppButton, CostList, Note, Screen, TextLink } from '@/components/app/ui';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
@@ -18,6 +19,7 @@ function headline(row: TransferRow): string {
 const Receipt = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const sentTo: unknown = (useLocation().state as { sentTo?: unknown } | null)?.sentTo;
   const { transactions, isLoading, error, retry, fiatRate } = useTransactionHistory();
   const row = transactions.find(candidate => candidate.id === id || candidate.stellar_tx_hash === id);
 
@@ -62,6 +64,7 @@ const Receipt = () => {
         ...(state === 'arrived' ? [{ label: 'Status', value: <span className="text-app-success">Arrived</span> }] : []),
         { label: 'Date', value: when }, { label: 'Receipt number', value: number }, { label: 'Money', value: 'Test money' },
       ]} />
+      {state === 'arrived' && row.transaction_type === 'sent' && <SavePerson person={sentTo} />}
       <div className="mt-4 flex flex-row-reverse gap-3">
         <AppButton className="!px-3" onClick={() => navigate('/dashboard')}>{state === 'arrived' ? 'Done' : 'Go to Home'}</AppButton>
         {state === 'arrived'

@@ -63,7 +63,7 @@ function Check({ person, cents, currency, onBack, ownerId, source }: Props & { o
       return setState(outcome.kind);
     }
     for (const queryKey of [['transaction-history'], ['stellar', 'account'], ['user-account']]) void queryClient.invalidateQueries({ queryKey });
-    navigate(`/history/${outcome.hash}`, { replace: true });
+    navigate(`/history/${outcome.hash}`, { replace: true, state: { sentTo: { name: person.name, country: person.detail, address: person.address, currency } } });
   };
   const send = () => {
     if (!order || quote?.kind !== 'ready' || busy || unsure) return;

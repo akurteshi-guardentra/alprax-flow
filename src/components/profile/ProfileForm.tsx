@@ -117,7 +117,7 @@ export const ProfileForm = ({ profile, setProfile, section }: ProfileFormProps) 
       {hasUnsavedChanges && <p role="status" className="pt-4 text-[15px] font-semibold">You have unsaved changes</p>}
       <Actions>
         <Button onClick={handleSave} disabled={loading || autoSaving || !hasUnsavedChanges} className="ax-btn red !rounded-full disabled:!opacity-100 transition-colors h-11">
-          {loading || autoSaving ? 'Saving...' : 'Save Changes'}
+          {loading || autoSaving ? 'Saving...' : 'Save changes'}
         </Button>
       </Actions>
     </>

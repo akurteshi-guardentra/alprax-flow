@@ -35,7 +35,7 @@ function setup() {
   change(profile('A', 'Edited'));
   return { ...view, change };
 }
-async function save() { await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })); }); }
+async function save() { await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })); }); }
 beforeEach(() => {
   vi.useFakeTimers(); vi.clearAllMocks(); mocks.auth = { user: { id: 'A' }, loading: false };
   mocks.getUser.mockResolvedValue(authResult()); mocks.from.mockReturnValue({ update: mocks.update });

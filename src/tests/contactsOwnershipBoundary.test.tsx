@@ -2,9 +2,9 @@ import { StrictMode, type ButtonHTMLAttributes } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FavoriteRecipient } from '@/types/favoriteRecipient';
-const mocks = vi.hoisted(() => ({ owner: 'A' as string | null, loading: false, recipients: [] as FavoriteRecipient[], busy: false, error: null as Error | null, refetch: vi.fn(), navigate: vi.fn(), tools: [] as { execute: () => unknown }[], handles: [] as { label: React.ReactNode; run: () => void }[] }));
+const mocks = vi.hoisted(() => ({ owner: 'A' as string | null, loading: false, recipients: [] as FavoriteRecipient[], busy: false, error: null as Error | null, refetch: vi.fn(), remove: vi.fn(), navigate: vi.fn(), tools: [] as { execute: () => unknown }[], handles: [] as { label: React.ReactNode; run: () => void }[] }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mocks.owner ? { id: mocks.owner } : null, loading: mocks.loading }) }));
-vi.mock('@/hooks/useFavoriteRecipients', () => ({ useFavoriteRecipients: () => ({ recipients: mocks.recipients, isLoading: mocks.busy, recipientsError: mocks.error, refetchRecipients: mocks.refetch }) }));
+vi.mock('@/hooks/useFavoriteRecipients', () => ({ useFavoriteRecipients: () => ({ recipients: mocks.recipients, isLoading: mocks.busy, recipientsError: mocks.error, refetchRecipients: mocks.refetch, removeRecipient: mocks.remove, isRemoving: false }) }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }));
 vi.mock('use-webmcp-tool', () => ({ useWebMCP: (tool: { execute: () => unknown }) => { mocks.tools.push(tool); } }));
 vi.mock('@/components/ui/button', () => ({ Button: ({ onClick, children, 'aria-label': label }: ButtonHTMLAttributes<HTMLButtonElement>) => {
@@ -24,7 +24,7 @@ afterEach(() => { cleanup(); expect(fetch).not.toHaveBeenCalled(); vi.unstubAllG
 describe('Contacts owned display and tool boundary', () => {
   it('shows owned saved contacts and only navigates with the selected current row', () => {
     render(view()); expect(tool().execute()).toContain('saved-A: Alice'); fireEvent.click(screen.getByRole('button', { name: 'Send to Alice' })); expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('/send-money', { state: { selectedContact: mocks.recipients[0] } });
-    expect(screen.queryByText('Add samples')).not.toBeInTheDocument(); expect(screen.getByText(/You can't add, change or remove people/)).toBeInTheDocument();
+    expect(screen.queryByText('Add samples')).not.toBeInTheDocument(); expect(screen.queryByRole('button', { name: 'Remove Alice' })).not.toBeInTheDocument();
   });
   it('blocks retained tools and navigation across A-B-A', () => {
     const mounted = render(view()); const oldTool = tool(); const oldSend = send(); mocks.owner = 'B'; mocks.recipients = [recipient('B', 'Bob')]; mounted.rerender(view()); expect(screen.queryByText('Alice')).not.toBeInTheDocument(); expect(tool().execute()).toContain('Bob'); expect(() => oldTool.execute()).toThrow(); oldSend();
@@ -41,6 +41,14 @@ describe('Contacts owned display and tool boundary', () => {
   });
   it('rejects retained retry after owner switch', () => {
     mocks.error = new Error('unavailable'); const mounted = render(view()); const retry = send(); mocks.owner = 'B'; mounted.rerender(view()); retry(); expect(mocks.refetch).not.toHaveBeenCalled();
+  });
+  it('removes a person only after asking to remove someone', () => {
+    render(view());
+    fireEvent.click(screen.getByRole('button', { name: 'Remove someone' }));
+    expect(mocks.remove).not.toHaveBeenCalled(); expect(screen.queryByRole('button', { name: 'Send to Alice' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Alice' }));
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith('saved-A');
+    fireEvent.click(screen.getByRole('button', { name: 'Done' })); expect(screen.getByRole('button', { name: 'Send to Alice' })).toBeInTheDocument();
   });
   it('preserves back navigation', () => { render(view()); fireEvent.click(screen.getByRole('button', { name: 'Back' })); expect(mocks.navigate).toHaveBeenCalledWith(-1); });
 });

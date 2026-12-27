@@ -4,11 +4,14 @@
  * Falls back gracefully on unsupported devices
  */
 
+import { isNativeApp } from '@/lib/native/platform';
+
 type HapticStrength = 'light' | 'medium' | 'heavy' | 'success' | 'warning' | 'error';
 
 export const hapticFeedback = (strength: HapticStrength = 'light') => {
   // Check if navigator exists (SSR safety)
   if (typeof navigator === 'undefined') return;
+  if (isNativeApp()) { void phoneHaptics(strength).catch(() => undefined); return; }
   
   try {
     // iOS haptic feedback
@@ -84,3 +87,12 @@ export const hapticFeedback = (strength: HapticStrength = 'light') => {
     console.debug('Haptic feedback not supported:', error);
   }
 };
+
+/** The phone's own taps, which iPhones give only to apps. */
+async function phoneHaptics(strength: HapticStrength) {
+  const { Haptics, ImpactStyle, NotificationType } = await import('@capacitor/haptics');
+  if (strength === 'success') return Haptics.notification({ type: NotificationType.Success });
+  if (strength === 'warning') return Haptics.notification({ type: NotificationType.Warning });
+  if (strength === 'error') return Haptics.notification({ type: NotificationType.Error });
+  return Haptics.impact({ style: strength === 'heavy' ? ImpactStyle.Heavy : strength === 'medium' ? ImpactStyle.Medium : ImpactStyle.Light });
+}

@@ -1,3 +1,5 @@
+import { siteOrigin } from '@/lib/native/platform';
+
 /** Hosting boundary only. Router navigation and `next` values remain app-local. */
 export function appBasePath(base: string = import.meta.env.BASE_URL): string {
   if (!/^\/(?:[A-Za-z0-9_-]+\/)*$/.test(base)) throw new Error('Invalid application base');
@@ -40,7 +42,8 @@ export function hostedAppPath(path: string, base: string = import.meta.env.BASE_
   return prefix + safe;
 }
 
-export function absoluteAppUrl(path: string, origin: string = window.location.origin, base: string = import.meta.env.BASE_URL): string {
+/** For links that leave this device. In the phone apps they point at the website. */
+export function absoluteAppUrl(path: string, origin: string = siteOrigin(), base: string = import.meta.env.BASE_URL): string {
   const target = new URL(origin);
   if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password
     || target.pathname !== '/' || target.search || target.hash) throw new Error('Invalid application origin');

@@ -1,0 +1,8 @@
+# All parts in one go, because the test tool needs minutes to start on an iPhone simulator.
+appId: com.alprax.app
+---
+- runFlow: 1-welcome.yaml
+- runFlow: 2-sign-in.yaml
+- runFlow: 3-locked.yaml
+- runFlow: 4-unlocked.yaml
+- runFlow: 5-sign-out.yaml

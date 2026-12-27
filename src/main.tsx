@@ -6,6 +6,7 @@ import './index.css';
 import { MobileOptimizations } from '@/components/mobile/MobileOptimizations'
 import { appBasePath } from '@/lib/app-base'
 import { preferredLanguage, showLanguage } from '@/lib/language'
+import { startNativeApp } from '@/lib/native/start'
 import { logger } from '@/utils/logger'
 import { monitor } from '@/utils/monitoring'
 import { NetworkResilience } from '@/utils/network-resilience'
@@ -52,7 +53,10 @@ const app = (
   </MobileOptimizations>
 );
 // Use StrictMode only in development for better debugging
-const start = () => createRoot(container).render(import.meta.env.DEV ? <React.StrictMode>{app}</React.StrictMode> : app);
+const start = () => {
+  createRoot(container).render(import.meta.env.DEV ? <React.StrictMode>{app}</React.StrictMode> : app);
+  startNativeApp().catch(() => logger.error('The phone parts did not start'));
+};
 
 const language = preferredLanguage();
 if (language === 'en') start();

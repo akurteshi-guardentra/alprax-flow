@@ -59,7 +59,7 @@ describe('number authentication containment', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Number authentication unavailable');
     expect(container.querySelector('input, form, button[type="submit"]')).toBeNull();
     rerender(<NumberAuthForm onSubmit={submit} isLoading onBack={back} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Back to login options' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }));
     expect(back).toHaveBeenCalledTimes(1);
     expect(submit).not.toHaveBeenCalled();
     expectNoAuthentication();

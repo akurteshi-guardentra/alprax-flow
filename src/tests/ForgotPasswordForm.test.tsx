@@ -22,7 +22,7 @@ beforeEach(() => { vi.resetAllMocks(); mocks.reset.mockResolvedValue({ error: nu
 describe('isolated reset request lifecycle', () => {
   it('returns without sending', () => {
     const back = vi.fn(); render(<ForgotPasswordForm onBackToLogin={back} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Back to login' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }));
     expect(back).toHaveBeenCalledTimes(1); expect(mocks.reset).not.toHaveBeenCalled();
   });
   it('coalesces form events and attributes success to the captured address', async () => {
@@ -48,7 +48,7 @@ describe('isolated reset request lifecycle', () => {
   it.each(['back', 'unmount'])('suppresses late success after %s', async exit => {
     const request = deferred(); mocks.reset.mockReturnValue(request.promise);
     const view = render(<ForgotPasswordForm onBackToLogin={vi.fn()} />); submit();
-    if (exit === 'back') fireEvent.click(screen.getByRole('button', { name: 'Back to login' })); else view.unmount();
+    if (exit === 'back') fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' })); else view.unmount();
     await act(async () => request.resolve({ error: null }));
     expect(mocks.success).not.toHaveBeenCalled(); expect(mocks.error).not.toHaveBeenCalled();
     expect(screen.queryByText('Check your email')).not.toBeInTheDocument();
@@ -56,7 +56,7 @@ describe('isolated reset request lifecycle', () => {
   it('suppresses late failure after leaving', async () => {
     const request = deferred(); mocks.reset.mockReturnValue(request.promise);
     render(<ForgotPasswordForm onBackToLogin={vi.fn()} />); submit();
-    fireEvent.click(screen.getByRole('button', { name: 'Back to login' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }));
     await act(async () => request.resolve({ error: new Error('private failure') })); expect(mocks.error).not.toHaveBeenCalled();
   });
   it('prevents overlapping resends and permits retry after failure', async () => {

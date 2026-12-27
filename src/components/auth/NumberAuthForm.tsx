@@ -12,6 +12,6 @@ export const NumberAuthForm = ({ onBack }: NumberAuthFormProps) => (
       <h2>Number authentication unavailable</h2>
       <p className="mt-1">Sign in with your email and password.</p>
     </div>
-    <Actions><AppButton onClick={onBack}>Back to login options</AppButton></Actions>
+    <Actions><AppButton onClick={onBack}>Back to sign in</AppButton></Actions>
   </>
 );

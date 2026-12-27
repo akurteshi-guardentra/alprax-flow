@@ -41,7 +41,7 @@
 .ax-clouds { position: absolute; left: 0; right: 0; overflow: hidden; }
 .ax-cloud { position: absolute; left: 0; overflow: visible; fill: var(--ax-cloud); opacity: .85; animation: ax-cloud 90s linear infinite; }
 .ax-ground { position: absolute; left: 0; right: 0; bottom: 0; background: var(--ax-g2); }
-.ax-bird { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 3; }
+.ax-bird { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 1; }
 .ax-bird svg { position: absolute; left: -52px; top: -46px; width: 104px; height: 92px; max-width: none; overflow: visible; }
 .ax-tag rect { fill: var(--ax-lift); filter: drop-shadow(0 2px 0 var(--ax-sh)); }
 .ax-tag text { fill: var(--ax-ink); font-weight: 700; text-anchor: middle; }
@@ -245,7 +245,7 @@ a:hover > .ax-face, button:hover > .ax-face { transform: scale(1.08) rotate(-4de
   .ax-in > form { display: flex; flex: 1; flex-direction: column; }
   /* the world fills the screen and the card comes up from the bottom */
   .ax[data-sheet] .ax-hero { flex: 1 0 300px; }
-  .ax[data-sheet] .ax-sc { padding-bottom: 0; }
+  .ax[data-sheet] .ax-sc { padding-bottom: 44px; }
   .ax[data-sheet] .ax-edge { display: none; }
   .ax[data-sheet] .ax-txt { text-align: center; margin-top: 8px; }
   .ax[data-sheet] .ax-card { position: relative; inset: auto; flex: none; margin-top: -34px; border-radius: 34px 34px 0 0; }

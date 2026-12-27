@@ -56,9 +56,18 @@ export function useFavoriteRecipients() {
     },
     onSuccess: (_data, { scope: origin }) => {
       void queryClient.invalidateQueries({ queryKey: ['favorite-recipients', origin.ownerId], exact: true });
-      if (current(origin)) toast.success('Recipient added successfully');
+      if (current(origin)) toast.success('Saved to your people');
     },
-    onError: (_error, { scope: origin }) => { if (current(origin)) toast.error('Failed to add recipient'); },
+    onError: (_error, { scope: origin }) => { if (current(origin)) toast.error("We couldn't save them. Please try again."); },
+  });
+  const remove = useMutation({
+    mutationFn: async ({ scope: origin, id }: { scope: Scope; id: string }) => {
+      const owner = await verify(origin);
+      const { data, error } = await supabase.from('favorite_recipients').delete().eq('id', id).eq('user_id', owner).select('id');
+      if (error || data?.length !== 1) throw new Error('Unable to remove saved recipient');
+    },
+    onSettled: (_data, _error, { scope: origin }) => queryClient.invalidateQueries({ queryKey: ['favorite-recipients', origin.ownerId], exact: true }),
+    onError: (_error, { scope: origin }) => { if (current(origin)) toast.error("We couldn't remove them. Please try again."); },
   });
   const recipients = ownerId && query.data?.ownerId === ownerId ? query.data.recipients : undefined;
   type Added = Awaited<ReturnType<typeof add.mutateAsync>>;
@@ -79,6 +88,8 @@ export function useFavoriteRecipients() {
         onSettled: (data, error, variables, context) => { if (current(scope)) callbacks?.onSettled?.(data, error, variables.value, context); },
       });
     },
+    removeRecipient: (id: string) => { if (current(scope)) remove.mutate({ scope, id }); },
+    isRemoving: remove.isPending && remove.variables?.scope === scope,
     isAdding: current(scope) && add.isPending && add.variables?.scope === scope,
   };
 }

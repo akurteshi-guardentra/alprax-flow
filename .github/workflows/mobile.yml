@@ -120,23 +120,47 @@ jobs:
           build -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
           build -configuration Release -destination 'generic/platform=iOS'
 
+      - name: Pack the simulator app
+        run: tar -czf "$RUNNER_TEMP/App.tgz" -C "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator" App.app
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: alprax-iphone-simulator-app
+          path: ${{ runner.temp }}/App.tgz
+          retention-days: 7
+          if-no-files-found: error
+
+  # Built with the newest tools, but tried on the machine before it: a started simulator overloads the
+  # xcode-27 machines (https://github.com/actions/runner-images/issues/15553).
+  ios-test:
+    name: iPhone app on a simulator
+    needs: ios
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: alprax-iphone-simulator-app
+          path: ${{ runner.temp }}
       - name: Install the test tool
         run: |
           curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "$MAESTRO_URL"
           echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=${JAVA_HOME_21_arm64:-$JAVA_HOME}" >> "$GITHUB_ENV"
 
       # One step for each part, because the machine's log can only be read when everything has ended.
       - name: Start the simulator
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           phone=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone [0-9]+$"))] | last | .udid')
-          sysctl hw.ncpu hw.memsize vm.swapusage
           xcrun simctl boot "$phone"
           xcrun simctl bootstatus "$phone"
-          xcrun simctl install "$phone" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/App.app"
-          sysctl vm.swapusage vm.loadavg
+          tar -xzf "$RUNNER_TEMP/App.tgz" -C "$RUNNER_TEMP"
+          xcrun simctl install "$phone" "$RUNNER_TEMP/App.app"
       - name: Open it
         timeout-minutes: 8
         env:

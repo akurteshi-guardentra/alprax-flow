@@ -29,7 +29,10 @@ export function createEuroLedger() {
       if (op.type === 'createAccount') add(op.destination);
       const account = accounts.get(id)!;
       if (id !== tx.source && !signedBy(id, tx)) throw new Error('Missing signature');
-      if (op.type === 'changeTrust') account.lines.set((op.line as { issuer: string }).issuer, { balance: 0n, authorized: false });
+      if (op.type === 'changeTrust') {
+        const { issuer } = op.line as { issuer: string };
+        if (!account.lines.has(issuer)) account.lines.set(issuer, { balance: 0n, authorized: false });
+      }
       if (op.type === 'setTrustLineFlags') accounts.get(op.trustor)!.lines.get(id)!.authorized = op.flags.authorized === true;
       if (op.type === 'setOptions') {
         if (op.signer && 'ed25519PublicKey' in op.signer) account.signers.set(String(op.signer.ed25519PublicKey), Number(op.signer.weight));

@@ -40,7 +40,7 @@ beforeEach(async () => {
     return tx ? json({ hash: id, ledger: 42, successful: true, envelope_xdr: tx.toXDR() }) : json({}, 404);
   }) as typeof fetch);
   await harness.allow(alice);
-});
+}, 30_000); // Starting the database is slow on a busy machine.
 afterEach(async () => { vi.restoreAllMocks(); await harness.close(); });
 
 /** Pay as if it were 7 minutes ago, so the payment's time limit has passed since. */

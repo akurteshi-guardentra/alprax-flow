@@ -53,6 +53,7 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
     }
     // A second key of the person's own could outvote Alprax, so such an account stays closed.
     const before = await treasury.account(source);
+    if (before?.cosigned && before.euros !== null) return { status: 'ready' };
     if (before && !before.plain && !before.cosigned) return refused('unsupported');
     // Saved first: a lost answer must not leave an open account without its owner.
     try { await call('open_wallet', { p_owner: owner, p_network: network, p_source: source }); }
@@ -65,10 +66,12 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
     // The ledger answers in about 5 seconds. When two people open at the same moment it
     // stays silent to one of them, who should try again soon instead of waiting.
     await treasury.submit(opening, 8_000);
-    const account = await treasury.account(source);
-    if (account && !account.cosigned && account.euros !== null) { // The key was added at the last moment.
-      await treasury.freeze(source);
-      return refused('unsupported');
+    let account = await treasury.account(source);
+    if (account && !account.cosigned && !account.plain) return refused('unsupported'); // The key was added at the last moment.
+    // Only now can nobody add a key without Alprax, so the euros are safe to send.
+    if (account?.cosigned && account.waiting) {
+      await treasury.welcome(source, 8_000);
+      account = await treasury.account(source);
     }
     // Two people opening at the same moment want the same number: one tries again.
     return { status: account?.cosigned && account.euros !== null ? 'ready' : 'retry' };

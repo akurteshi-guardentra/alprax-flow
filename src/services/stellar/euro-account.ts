@@ -11,6 +11,9 @@ type Opening = { alprax: string; owner: string; exists: boolean };
  * The account also gets Alprax as a second signer, and from then on a payment
  * needs both signatures. So the limits, the ID check and the emergency stop hold
  * even for someone who takes out their own key.
+ *
+ * An account that already exists gets no euros here: its owner could add a key of
+ * their own just before. Alprax sends them once it has seen both keys in place.
  */
 function openingOperations({ alprax, owner, exists }: Opening) {
   const asset = assetFromName(euroName(alprax));
@@ -21,6 +24,14 @@ function openingOperations({ alprax, owner, exists }: Opening) {
     Operation.setOptions({ source: owner, signer: { ed25519PublicKey: alprax, weight: 1 },
       masterWeight: 1, lowThreshold: 1, medThreshold: 2, highThreshold: 2 }),
     Operation.endSponsoringFutureReserves({ source: owner }),
+    ...(exists ? [] : welcomeOperations(alprax, owner)),
+  ];
+}
+
+/** Lets the account hold euros, and sends the test money everyone starts with. */
+export function welcomeOperations(alprax: string, owner: string) {
+  const asset = assetFromName(euroName(alprax));
+  return [
     Operation.setTrustLineFlags({ trustor: owner, asset, flags: { authorized: true } }),
     Operation.payment({ destination: owner, asset, amount: WELCOME_EUROS }),
   ];

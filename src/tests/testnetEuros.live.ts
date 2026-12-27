@@ -12,7 +12,7 @@ import { createPaymentHarness } from './support/paymentHarness';
 
 const [ana, ben] = [1, 2].map(n => `${String(n).repeat(8)}-1111-4111-8111-111111111111`);
 const [anaKey, benKey, treasury] = [0, 1, 2].map(() => Keypair.random());
-const ledger = { loseReply: false, drop: false };
+const ledger = { loseReply: false, drop: false, /** Drops only this one of the coming submissions. */ dropAt: 0 };
 let h: Awaited<ReturnType<typeof createPaymentHarness>>;
 let phone: ReturnType<typeof h.createBrowser>, other: ReturnType<typeof h.createBrowser>;
 let expected = 2_500_000_000n;
@@ -25,6 +25,7 @@ beforeAll(async () => {
   h = await createPaymentHarness((async (url: string, init?: RequestInit) => {
     const submits = init?.method === 'POST' && url.endsWith('/transactions');
     if (submits && ledger.drop) throw new TypeError('network');
+    if (submits && ledger.dropAt > 0 && --ledger.dropAt === 0) throw new TypeError('network');
     const response = await fetch(url, init);
     if (submits && ledger.loseReply) throw new TypeError('network');
     return response;
@@ -42,6 +43,19 @@ it('opens accounts with euros and no XLM', async () => {
   expect(account.balances.map(b => [b.asset_type === 'native' ? 'XLM' : 'EUR', Number(b.balance)])).toEqual([['EUR', 250], ['XLM', 0]]);
   expect(account.signers.map(s => s.key).sort()).toEqual([phone.source, treasury.publicKey()].sort());
 }, 60_000);
+
+it('opens an account that already existed, also when the first euros get lost', async () => {
+  const old = h.createBrowser(ana, Keypair.random());
+  await fetch(`https://friendbot.stellar.org/?addr=${old.source}`);
+  ledger.dropAt = 2; // The keys arrive, the euros don't.
+  await old.euros().open(ana, old.source);
+  expect(ledger.dropAt).toBe(0);
+  await old.euros().open(ana, old.source);
+  const account = await server.loadAccount(old.source);
+  expect(account.balances.find(b => b.asset_type !== 'native')?.balance).toBe('250.0000000');
+  expect(account.signers).toHaveLength(2);
+  expect(account.thresholds).toMatchObject({ med_threshold: 2, high_threshold: 2 });
+}, 120_000);
 
 it('confirms 10 payments in a row, exact to the cent', async () => {
   for (let i = 1; i <= 10; i++) {

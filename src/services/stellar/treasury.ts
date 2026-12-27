@@ -1,5 +1,6 @@
 import { Account, FeeBumpTransaction, Keypair, Networks, Operation, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
-import { EURO, assetFromName, euroName, toUnits } from './euro';
+import { welcomeOperations } from './euro-account';
+import { EURO, toUnits } from './euro';
 
 const horizon = 'https://horizon-testnet.stellar.org';
 const friendbot = 'https://friendbot.stellar.org';
@@ -12,6 +13,8 @@ export type LedgerAccount = {
   sequence: string;
   /** Spendable euros in the smallest unit, or null without a working euro balance. */
   euros: bigint | null;
+  /** Set up for euros, but never allowed to hold any yet. */
+  waiting: boolean;
   /** Payments from this account need Alprax's signature too. */
   cosigned: boolean;
   /** Only its own key can sign, as in an account that nobody has changed. */
@@ -63,6 +66,7 @@ export function createTreasury(secret: string, fetcher: typeof fetch = fetch) {
       return {
         sequence: body.sequence,
         euros: line?.is_authorized === true ? toUnits(line.balance) - toUnits(line.selling_liabilities ?? '0') : null,
+        waiting: line?.is_authorized === false && toUnits(line.balance) === 0n,
         cosigned: needed === 2 && body.thresholds.high_threshold === 2 && body.signers.length === 2
           && weights.get(id) === 1 && weights.get(publicKey) === 1,
         plain: body.signers.length === 1 && weights.get(id) === 1,
@@ -90,13 +94,18 @@ export function createTreasury(secret: string, fetcher: typeof fetch = fetch) {
 
     sign(tx: Transaction) { tx.sign(key); },
 
-    /** Stops an account's euros from moving. */
-    async freeze(id: string): Promise<boolean> {
-      const tx = new TransactionBuilder(new Account(publicKey, await this.sequence()), { fee: FEE, networkPassphrase: Networks.TESTNET })
-        .addOperation(Operation.setTrustLineFlags({ trustor: id, asset: assetFromName(euroName(publicKey)), flags: { authorized: false } }))
-        .setTimeout(60).build();
+    /** Sends the first euros to an account that needs Alprax's signature by now. */
+    async welcome(id: string, patience?: number): Promise<void> {
+      // The number is read before the account. So if the euros arrive some other way
+      // after this look at the account, they use up the number and this can't pay twice.
+      const sequence = await this.sequence();
+      const account = await this.account(id);
+      if (!account?.cosigned || !account.waiting) return;
+      const builder = new TransactionBuilder(new Account(publicKey, sequence), { fee: FEE, networkPassphrase: Networks.TESTNET });
+      for (const operation of welcomeOperations(publicKey, id)) builder.addOperation(operation);
+      const tx = builder.setTimeout(60).build();
       tx.sign(key);
-      return submit(tx);
+      await submit(tx, patience);
     },
 
     /** Adds Alprax's signature and pays the fee. The payment keeps its own hash. */

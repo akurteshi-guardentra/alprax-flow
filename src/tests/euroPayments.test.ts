@@ -74,12 +74,29 @@ it('keeps an account closed when a second key of its owner could outvote Alprax'
   const old = h.createBrowser(ana, Keypair.random());
   await ledger.fetcher(`https://friendbot.stellar.org/?addr=${old.source}`);
   const addKey = () => ledger.accounts.get(old.source)!.signers.set(Keypair.random().publicKey(), 1);
-  // Added between the check and the opening: the euros are frozen at once.
-  ledger.control.before = () => { ledger.control.before = null; addKey(); };
+  // Added between the check and the opening: it never gets any euros to move.
+  const line = () => ledger.accounts.get(old.source)!.lines.get(treasury.publicKey())!;
+  let arrivals = 0;
+  ledger.control.before = () => { if (arrivals++ === 0) addKey(); };
   await expect(old.euros(noWait).open(ana, old.source)).rejects.toThrow('unsupported');
-  expect(ledger.accounts.get(old.source)!.lines.get(treasury.publicKey())!.authorized).toBe(false);
+  expect(arrivals).toBe(1);
+  expect(line()).toEqual({ balance: 0n, authorized: false });
   await expect(old.euros(noWait).open(ana, old.source)).rejects.toThrow('unsupported');
   expect(await pay('1', old)).toEqual({ kind: 'refused', reason: 'not-open' });
+});
+
+it('sends the first euros once to an account from before, whatever gets lost on the way', async () => {
+  const old = h.createBrowser(ana, Keypair.random());
+  await ledger.fetcher(`https://friendbot.stellar.org/?addr=${old.source}`);
+  let arrivals = 0;
+  // The keys arrive, but the first euros don't. The next try sends them.
+  ledger.control.before = () => { ledger.control.submit = 'ok'; if (++arrivals === 2) throw new TypeError('network'); };
+  await Promise.all([old.euros(noWait).open(ana, old.source), old.euros(noWait).open(ana, old.source)]);
+  expect(arrivals).toBeGreaterThan(2);
+  expect(ledger.euros(old.source)).toBe('250.0000000');
+  await old.euros(noWait).open(ana, old.source);
+  expect(ledger.euros(old.source)).toBe('250.0000000');
+  expect(ledger.accounts.get(old.source)!.signers.size).toBe(2);
 });
 
 it('signs an opening only if it is exactly the expected one', () => {

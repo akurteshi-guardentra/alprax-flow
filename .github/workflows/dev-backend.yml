@@ -85,6 +85,7 @@ jobs:
           add person_search.usernames 20261226150000_usernames.sql
           add identity_checks.sessions 20261226170000_identity_checks.sql
           add identity_checks.problems 20261226210000_identity_check_problems.sql
+          add account_service.notices 20261227150000_messages_notices_and_account.sql
 
       - name: Set the payment server's settings
         if: steps.token.outputs.ready

@@ -1,8 +1,9 @@
-import { AtSign, Bell, ChevronRight, Globe, HelpCircle, Lock, LogOut, Shuffle, User, Users, type LucideIcon } from 'lucide-react';
+import { AtSign, Bell, ChevronRight, FileDown, Globe, HelpCircle, Lock, LogOut, Shuffle, User, Users, type LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { nextLook, useMe } from '@/components/app/scenery/looks';
 import { AppButton, Avatar, Line, RoundIcon, Screen } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { useNotices } from '@/hooks/useNotices';
 import { useUsername } from '@/hooks/useUsername';
 import { t, type Text } from '@/lib/language';
 
@@ -13,7 +14,8 @@ const rows: { icon: LucideIcon; to: string; title: Text; detail: Text }[] = [
   { icon: Lock, to: '/profile/safety', title: 'Sign-in and safety', detail: 'Password, sign-in codes, ID check' },
   { icon: Bell, to: '/profile/notifications', title: 'Notifications', detail: 'When money arrives' },
   { icon: Globe, to: '/profile/country', title: 'Country and language', detail: 'Where you live' },
-  { icon: HelpCircle, to: '/help', title: 'Help', detail: 'Find a transfer, or sign in again' },
+  { icon: FileDown, to: '/profile/data', title: 'Your data and account', detail: 'Download it, or close your account' },
+  { icon: HelpCircle, to: '/help', title: 'Help', detail: 'Find a transfer, or write to us' },
 ];
 
 /** The Profile tab: everything about your account in one list. */
@@ -22,6 +24,8 @@ const Settings = () => {
   const { user, signOut } = useAuth();
   const { look } = useMe();
   const { username } = useUsername();
+  const unread = useNotices().known?.unread ?? 0;
+  const now = (to: string) => to === '/profile/username' && username ? `@${username}` : to === '/profile/notifications' && unread > 0 ? t('{count} new', { count: unread }) : null;
   const first: unknown = user?.user_metadata?.first_name, last: unknown = user?.user_metadata?.last_name;
   const name = [first, last].filter(part => typeof part === 'string' && part).join(' ');
   return (
@@ -32,7 +36,7 @@ const Settings = () => {
         {rows.map(({ icon, to, title, detail }) => (
           <li key={to}>
             <button type="button" className="ax-row" onClick={() => navigate(to)}>
-              <Line lead={<RoundIcon icon={icon} />} title={t(title)} detail={username && to === '/profile/username' ? `@${username}` : t(detail)} end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
+              <Line lead={<RoundIcon icon={icon} />} title={t(title)} detail={now(to) ?? t(detail)} end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
             </button>
           </li>
         ))}

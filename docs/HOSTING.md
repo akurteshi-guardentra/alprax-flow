@@ -81,3 +81,10 @@ Checks tagged `@hosted` need the real backend and run only against a deployed si
 It runs after every deploy to dev, never on previews or prod, and is skipped
 while the two passwords are not saved. If an earlier run was cut off, it waits
 up to 7 minutes for that payment to expire.
+
+## Security alerts
+
+`20261227160000_security_watch.sql` checks for unusual activity every five minutes. It is
+not applied by a workflow: apply it once to each Supabase project, after the migrations it
+names, or let a new project add it by itself. Then save a Slack incoming webhook in that project's Vault as
+`security_alert_webhook`. To try it, set a limit in `security_watch.limits` to 1 for a moment.

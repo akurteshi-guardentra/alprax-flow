@@ -175,7 +175,7 @@ $$;
 -- Your data and account ----------------------------------------------------
 
 -- Everything Alprax keeps about the caller that they may have, without keys,
--- secrets or notes from checks. Tables missing from a database are skipped.
+-- secrets or anything about checks and alerts. Tables missing from a database are skipped.
 CREATE OR REPLACE FUNCTION public.my_data() RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
@@ -193,12 +193,13 @@ BEGIN
     'notices', (SELECT coalesce(jsonb_agg(to_jsonb(n) - 'owner' ORDER BY n.at), '[]') FROM account_service.notices n WHERE n.owner = me),
     'notices_off', (SELECT coalesce(jsonb_agg(o.kind), '[]') FROM account_service.notices_off o WHERE o.owner = me),
     'account_closing', (SELECT to_jsonb(c) - 'owner' FROM account_service.closures c WHERE c.owner = me),
-    'payments', (SELECT coalesce(jsonb_agg(to_jsonb(a) - 'owner_id' ORDER BY a.created_at), '[]') FROM stellar_payments.attempts a WHERE a.owner_id = me));
+    'payments', (SELECT coalesce(jsonb_agg(jsonb_build_object('at', a.created_at, 'from', a.source, 'to', a.destination,
+      'amount_stroops', a.amount_stroops::text, 'hash', a.hash, 'state', a.state) ORDER BY a.created_at), '[]') FROM stellar_payments.attempts a WHERE a.owner_id = me));
   FOREACH part IN ARRAY ARRAY['favorite_recipients', 'contacts', 'stellar_accounts', 'stellar_transactions', 'transactions', 'payment_transactions',
     'orders', 'exchanges', 'transfer_recipients', 'transfer_templates', 'payment_rules', 'rate_alerts', 'currency_alerts', 'business_profiles',
-    'referral_codes', 'reward_transactions', 'kyc_verifications', 'chat_messages'] LOOP
+    'referral_codes', 'reward_transactions', 'chat_messages'] LOOP
     IF to_regclass(format('public.%I', part)) IS NULL THEN CONTINUE; END IF;
-    EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(t) - ARRAY[''user_id'', ''encrypted_secret'', ''stripe_session_id'', ''notes'']), ''[]'') FROM public.%I t WHERE t.user_id = $1', part)
+    EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(t) - ARRAY[''user_id'', ''encrypted_secret'', ''stripe_session_id'']), ''[]'') FROM public.%I t WHERE t.user_id = $1', part)
       INTO found USING me;
     IF found <> '[]' THEN result := result || jsonb_build_object(part, found); END IF;
   END LOOP;

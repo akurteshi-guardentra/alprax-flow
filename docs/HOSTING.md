@@ -112,6 +112,23 @@ In Supabase, under Edge Functions > Secrets, save them as `DIDIT_WORKFLOW_ID`,
 ID checks aren't open. People are told which part failed, but never that
 they matched a sanctions or political-exposure list. Never use real documents in test mode: Didit stores the photos.
 
+## Who can send, and payment monitoring
+
+The database refuses a new payment until the sender's newest finished ID check has passed
+(`stellar_payments.refusal`). The payment test's accounts can't pass a real check, so they are
+listed in `identity_checks.test_accounts`, which counts only on Stellar's testnet.
+
+Every payment is compared with the rules in `stellar_payments.rules` when it is recorded. A match
+makes an alert on `/review-payments` and stops nothing by itself. A reviewer can pause the person's
+sending, and must give a reason. The limits are starting values, not legal advice. The rules see
+only payments made through Alprax. Never tell a person that their payments are being reviewed.
+
+A reviewer signs in with an authenticator code and is added by hand in Supabase's SQL editor:
+
+```sql
+insert into stellar_payments.reviewers (owner) select id from auth.users where email = '<their email>';
+```
+
 ## Smoke test
 
 `e2e/smoke.spec.ts` only reads, so it is safe on prod.

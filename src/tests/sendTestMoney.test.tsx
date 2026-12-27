@@ -5,14 +5,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const A = 'GDTQP4UKVLPZ65XT2FATWJ75ZHL5Q4CLWY7ULARHZHOQACEPBCHNT5ZF', B = 'GA5HNDTHIIY4TCAZ5FX77L7JOJFNZ5HPZKWE7C4BOHBNIEWQT2C7WZ23';
 const HASH = 'ab'.repeat(32);
-const m = vi.hoisted(() => ({ account: vi.fn(), rates: vi.fn(), send: vi.fn(), check: vi.fn(), insert: vi.fn() }));
+const m = vi.hoisted(() => ({ account: vi.fn(), rates: vi.fn(), send: vi.fn(), check: vi.fn(), insert: vi.fn(), rpc: vi.fn() }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner' }, loading: false }) }));
 vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => ({ publicKey: A }) }));
 vi.mock('@/lib/stellar/read-account', () => ({ readAccount: m.account }));
 vi.mock('@/lib/currency/abstractionLayer', () => ({ getExchangeRates: m.rates }));
 vi.mock('@/services/stellar/enhanced-transaction', () => ({ EnhancedStellarTransaction: class { getFeeQuote = async () => ({ maxFeeStroops: '100', maxFeeXlm: '0.0000100' }); } }));
 vi.mock('@/services/stellar/test-payments', () => ({ sendTestPayment: m.send, checkTestPayment: m.check }));
-vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: () => ({ insert: m.insert }) } }));
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: () => ({ insert: m.insert }), rpc: m.rpc } }));
 import { CheckAndSend } from '@/components/app/CheckAndSend';
 import { quoteTestMoney, sendTestMoney } from '@/services/stellar/send-test-money';
 
@@ -37,6 +37,7 @@ beforeEach(() => {
   m.rates.mockResolvedValue({ EUR: 0.25, USD: 0.3, GBP: 0.2 });
   m.account.mockResolvedValue(holding('100.0000000'));
   m.insert.mockResolvedValue({ error: null });
+  m.rpc.mockResolvedValue({ data: null, error: null });
 });
 afterEach(cleanup);
 
@@ -136,4 +137,13 @@ it('does not send without an address or while the price is unknown', async () =>
   show();
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Nothing was sent'), { timeout: 4000 });
   expect(screen.getByRole('button', { name: 'Send €10.00' })).toBeDisabled();
+});
+
+it.each([['identity', 'Check your ID first'], ['paused', "You can't send money right now"], ['limit', "You can't send money right now"]])('does not let someone send who is blocked: %s', async (reason, title) => {
+  m.rpc.mockResolvedValue({ data: reason, error: null });
+  show();
+  expect(await screen.findByText(title)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Send €10.00' })).toBeDisabled();
+  expect(document.body.textContent).not.toMatch(/launder|review|alert/i);
+  expect(m.rpc).toHaveBeenCalledWith('my_sending_block');
 });

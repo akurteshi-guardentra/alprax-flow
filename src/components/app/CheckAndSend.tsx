@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { reloadOnce } from '@/app-pages';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSendingBlock } from '@/hooks/useSendingBlock';
 import { useStellarAccount } from '@/hooks/useStellarAccount';
 import { townOf } from '@/lib/land';
 import { formatMoney } from '@/lib/transfer-display';
@@ -10,6 +11,7 @@ import type { SendOutcome, TestMoneyOrder, TestMoneyQuote } from '@/services/ste
 import { t } from '@/lib/language';
 import { toPerson } from '@/lib/people-text';
 import { lookFor } from './scenery/looks';
+import { SendingBlock } from './SendingBlock';
 import { SlideToSend } from './SlideToSend';
 import { Actions, AppButton, CostList, Note, Screen, TextLink } from './ui';
 
@@ -39,6 +41,7 @@ function Check({ person, cents, currency, onBack, ownerId, source }: Props & { o
   const sent = useRef<{ order: TestMoneyOrder; quote: TestMoneyQuote } | null>(null);
   useEffect(() => () => { work.current?.abort(); work.current = null; }, []);
 
+  const block = useSendingBlock();
   const busy = state === 'sending' || state === 'asking';
   const unsure = state === 'checking' || state === 'asking';
   const order = ownerId && source && person.address ? { ownerId, source, destination: person.address, cents, currency } : null;
@@ -69,7 +72,7 @@ function Check({ person, cents, currency, onBack, ownerId, source }: Props & { o
     navigate(`/history/${outcome.hash}`, { replace: true, state: { sentTo: { name: person.name, country: person.detail, address: person.address, currency } } });
   };
   const send = () => {
-    if (!order || quote?.kind !== 'ready' || busy || unsure) return;
+    if (block || !order || quote?.kind !== 'ready' || busy || unsure) return;
     sent.current = { order, quote };
     void run('sending');
   };
@@ -94,6 +97,7 @@ function Check({ person, cents, currency, onBack, ownerId, source }: Props & { o
           : state === 'wait' ? <Note role="status" title={t('Not sent yet')}>{t('An earlier payment is still being checked, so this one was not sent. Try again in about 6 minutes.')}</Note>
           : state === 'not-sent' ? <Note role="status" title={t("It wasn't sent")}>{t('Your money is still in your account. You can try again.')}</Note>
           : state === 'stopped' ? <Note role="status" title={t("We couldn't send it")}>{t('Look at your history before you try again.')}</Note>
+          : block ? <SendingBlock reason={block} />
           : !person.address ? <Note role="status" title={t("We can't send to them yet")}>{t('Go back and look them up by email or @username.')}</Note>
           : quote?.kind === 'cannot-receive' ? <Note role="status" title={t("They can't get money yet")}>{t('Ask them to open Alprax and finish setting up.')}</Note>
           : quote?.kind === 'too-little' ? <Note role="status" title={t("That's more than you can send")}>{t('Go back and choose a smaller amount.')}</Note>
@@ -106,7 +110,7 @@ function Check({ person, cents, currency, onBack, ownerId, source }: Props & { o
           <AppButton disabled={busy} onClick={() => void run('asking')}>{busy ? t('Checking…') : t('Check again')}</AppButton>
           <AppButton tone="secondary" disabled={busy} onClick={() => navigate('/history')}>{t('Go to history')}</AppButton>
         </Actions>
-      ) : <SlideToSend key={attempt} disabled={!ready || busy} label={t('Send {amount}', { amount: sum })} hint={busy ? t('Sending…') : ready ? undefined : t('Not ready yet')} onProgress={setSlid} onSend={send} />}
+      ) : <SlideToSend key={attempt} disabled={!ready || busy || !!block} label={t('Send {amount}', { amount: sum })} hint={busy ? t('Sending…') : ready && !block ? undefined : t('Not ready yet')} onProgress={setSlid} onSend={send} />}
     </Screen>
   );
 }

@@ -33,6 +33,7 @@
     "backend:preflight": "node scripts/verify/backend-preflight.mjs",
     "test:preflight": "node --test scripts/verify/backend-preflight.test.mjs",
     "test:payment-contract": "node --experimental-strip-types --test scripts/verify/payment-contract.test.mjs scripts/verify/payment-legacy-schema.test.mjs scripts/verify/payment-records.test.mjs",
+    "test:fresh-project": "node scripts/verify/fresh-project-postgres.mjs",
     "test:payment-postgres": "node scripts/verify/payment-postgres.mjs",
     "test:payment-recovery": "node --experimental-strip-types --test scripts/verify/payment-recovery-integration.test.mjs",
     "test:e2e": "playwright test",

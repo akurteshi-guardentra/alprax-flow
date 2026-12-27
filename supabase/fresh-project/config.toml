@@ -1,0 +1,26 @@
+# Sign-in settings of the prod Supabase project. prod-backend.yml applies them on
+# every run, so change them here and not in the dashboard. Settings that are not
+# listed keep the value they have in the dashboard.
+
+[auth]
+site_url = "https://alprax-prod.atdhee-kurteshi-cloudflare.workers.dev"
+additional_redirect_urls = ["https://alprax-prod.atdhee-kurteshi-cloudflare.workers.dev/**"]
+# Closed until testers are invited. Opening it needs an email service first,
+# because Supabase's own one only writes to the project's team.
+enable_signup = false
+enable_anonymous_sign_ins = false
+enable_manual_linking = false
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+minimum_password_length = 10
+
+[auth.email]
+enabled = true
+enable_confirmations = true
+double_confirm_changes = true
+secure_password_change = true
+otp_expiry = 3600
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true

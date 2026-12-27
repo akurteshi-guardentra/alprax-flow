@@ -25,8 +25,8 @@ export function createTreasury(secret: string, fetcher: typeof fetch = fetch) {
   const key = Keypair.fromSecret(secret);
   const publicKey = key.publicKey();
 
-  async function request(url: string, init?: RequestInit) {
-    const response = await fetcher(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(25_000) });
+  async function request(url: string, init?: RequestInit, patience = 25_000) {
+    const response = await fetcher(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(patience) });
     const text = await response.text();
     if (text.length > 262_144) throw new Error('Ledger unavailable');
     return { status: response.status, body: JSON.parse(text) };
@@ -42,10 +42,10 @@ export function createTreasury(secret: string, fetcher: typeof fetch = fetch) {
 
   /** Sends a signed transaction. False means that the ledger did not take it, or
    * that nobody knows: look the transaction up before drawing a conclusion. */
-  async function submit(tx: Transaction | FeeBumpTransaction): Promise<boolean> {
+  async function submit(tx: Transaction | FeeBumpTransaction, patience?: number): Promise<boolean> {
     try {
       const { status, body } = await request(`${horizon}/transactions`, { method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `tx=${encodeURIComponent(tx.toXDR())}` });
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `tx=${encodeURIComponent(tx.toXDR())}` }, patience);
       return status === 200 && body?.successful === true;
     } catch { return false; }
   }

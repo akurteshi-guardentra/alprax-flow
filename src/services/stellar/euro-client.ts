@@ -107,8 +107,8 @@ export function createEuroClient({ base, issuer, client, decrypt, storage, locks
 
     /** Makes the account ready for euros. Safe to repeat. */
     open: (ownerId: string, source: string, signal?: AbortSignal) => inSession(ownerId, async scope => {
-      for (let tries = 0; tries < 4; tries++) {
-        if (tries) await wait(1500 * tries);
+      for (let tries = 0; tries < 6; tries++) {
+        if (tries) await wait(1000 * tries);
         const prepared = await ask(scope, '/account/prepare', { source }, signal);
         if (prepared.status === 'ready') return;
         if (prepared.status !== 'sign') throw new Error(`Account not opened: ${prepared.reason}`);

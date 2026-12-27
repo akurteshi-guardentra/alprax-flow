@@ -62,7 +62,9 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
       throw error;
     }
     treasury.sign(opening);
-    await treasury.submit(opening);
+    // The ledger answers in about 5 seconds. When two people open at the same moment it
+    // stays silent to one of them, who should try again soon instead of waiting.
+    await treasury.submit(opening, 8_000);
     const account = await treasury.account(source);
     if (account && !account.cosigned && account.euros !== null) { // The key was added at the last moment.
       await treasury.freeze(source);

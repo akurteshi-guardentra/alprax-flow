@@ -150,6 +150,7 @@ export default defineConfig({
       'src/tests/stellarPaymentsFlow.test.ts',
       'src/tests/sendingGate.test.ts',
       'src/tests/euroPayments.test.ts',
+      'src/tests/paymentReview.test.tsx',
     ],
     exclude: [
       '**/node_modules/**',

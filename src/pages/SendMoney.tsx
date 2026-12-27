@@ -10,8 +10,9 @@ import { lookFor } from '@/components/app/scenery/looks';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFavoriteRecipients } from '@/hooks/useFavoriteRecipients';
 import { useUserAccount } from '@/hooks/useUserAccount';
+import { cleanAmount, toCents, typedAmount } from '@/lib/amount';
 import { townOf } from '@/lib/land';
-import { payLinkHandle } from '@/lib/pay-link';
+import { payLinkEuros, payLinkHandle } from '@/lib/pay-link';
 import { isAccountAddress } from '@/lib/stellar/address';
 import { decimalMark, formatMoney } from '@/lib/transfer-display';
 import { testPaymentsEnabled } from '@/services/stellar/test-payment-config';
@@ -22,14 +23,6 @@ type SendCurrency = 'EUR' | 'USD';
 type Recipient = { name: string; detail?: string; handle?: string; address?: string | null };
 const quickAmounts = [20, 50, 100, 200];
 const firstName = (person: Recipient) => person.name.includes('@') ? person.name : person.name.trim().split(/\s+/)[0];
-const typedAmount = /^\d{1,7}(\.\d{0,2})?$/;
-
-/** Whole cents from what was typed, or 0 while it isn't a usable amount. */
-function toCents(text: string): number {
-  if (!typedAmount.test(text)) return 0;
-  const [whole, fraction = ''] = text.split('.');
-  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-}
 
 function PersonStep({ onBack, onSelect, onNew }: { onBack: () => void; onSelect: (id: string) => void; onNew: () => void }) {
   const { user } = useAuth();
@@ -76,7 +69,7 @@ function AmountStep({ person, amount, currency, onAmount, onCurrency, onBack, on
   const balance = account?.currency === currency ? account.balance : null;
   const tooMuch = balance !== null && cents > Math.round(balance * 100);
   const change = (value: string) => {
-    const next = value.replace(',', '.').replace(/^0+(?=\d)/, '');
+    const next = cleanAmount(value);
     if (next === '' || typedAmount.test(next)) onAmount(next);
   };
   const press = (key: string) => change(key === '.' ? (amount.includes('.') ? amount : `${amount || '0'}.`) : amount + key);
@@ -137,8 +130,9 @@ const SendMoney = () => {
   const [linkHandle] = useState(() => payLinkHandle(location.hash));
   const [addingNew, setAddingNew] = useState(!!linkHandle);
   const [newPerson, setNewPerson] = useState<Recipient | null>(null);
-  const [amount, setAmount] = useState('');
-  const [chosenCurrency, setCurrency] = useState<SendCurrency | null>(null);
+  const [asked] = useState(() => payLinkEuros(location.hash));
+  const [amount, setAmount] = useState(asked);
+  const [chosenCurrency, setCurrency] = useState<SendCurrency | null>(asked ? 'EUR' : null);
   const [checking, setChecking] = useState(false);
   const [slid, setSlid] = useState(0);
   const currency = chosenCurrency ?? (preferred === 'USD' ? 'USD' : 'EUR');

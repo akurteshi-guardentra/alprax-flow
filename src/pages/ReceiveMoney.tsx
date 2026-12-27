@@ -1,12 +1,14 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { Actions, AppButton, Screen } from '@/components/app/ui';
+import { Actions, AppButton, Screen, TextField, TextLink } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUsername } from '@/hooks/useUsername';
 import { useStellarAccount } from '@/hooks/useStellarAccount';
+import { cleanAmount, toCents, typedAmount } from '@/lib/amount';
 import { payLink } from '@/lib/pay-link';
 import { copyText, shareText } from '@/lib/share';
+import { decimalMark, formatMoney } from '@/lib/transfer-display';
 import { t } from '@/lib/language';
 
 function CodeImage({ value }: { value: string }) {
@@ -34,6 +36,14 @@ const ReceiveMoney = () => {
   const handle = username ? `@${username}` : email;
   const first: unknown = user?.user_metadata?.first_name, last: unknown = user?.user_metadata?.last_name;
   const name = [first, last].filter(part => typeof part === 'string' && part).join(' ');
+  const [asking, setAsking] = useState(false);
+  const [amount, setAmount] = useState('');
+  const cents = asking ? toCents(amount) : 0;
+  const link = handle ? payLink(handle, asking ? amount : '') : '';
+  const change = (typed: string) => {
+    const next = cleanAmount(typed);
+    if (next === '' || typedAmount.test(next)) setAmount(next);
+  };
   const ready = !!publicKey && !!handle && known;
 
   return (
@@ -46,14 +56,17 @@ const ReceiveMoney = () => {
             <Actions><AppButton onClick={() => navigate('/dashboard')}>{t('Go to Home')}</AppButton></Actions>
           </>
       ) : <>
-        <CodeImage value={payLink(handle)} />
+        <CodeImage value={link} />
         <div className="mt-3 text-center">
           {name && <p className="text-lg font-bold [overflow-wrap:anywhere]">{name}</p>}
           <p className="[overflow-wrap:anywhere]">{handle}</p>
+          {cents > 0 && <p role="status" className="font-bold">{t('Asks for {amount}', { amount: formatMoney(cents / 100, 'EUR') })}</p>}
           <p className="mt-2 text-[15px] text-app-muted">{username ? t('They scan this code, open your link or type your username. Your email stays private.') : t('They scan this code or open your link. Both show your email, so share them only with people you know.')} {t('Test money only for now.')}</p>
         </div>
+        {asking && <TextField className="mt-4" label={t('Amount in euros')} hint={t('They see it filled in and can still change it.')} inputMode="decimal" autoComplete="off" placeholder="0" value={amount.replace('.', decimalMark())} onChange={event => change(event.target.value)} />}
+        <div className="mt-2 text-center"><TextLink onClick={() => { setAsking(!asking); setAmount(''); }}>{asking ? t('No set amount') : t('Ask for a set amount')}</TextLink></div>
         <Actions>
-          <AppButton onClick={() => void shareText(t('Send me money with Alprax'), payLink(handle), t('Link copied'))}>{t('Share my link')}</AppButton>
+          <AppButton onClick={() => void shareText(t('Send me money with Alprax'), link, t('Link copied'))}>{t('Share my link')}</AppButton>
           <AppButton tone="secondary" onClick={() => void copyText(handle, username ? t('Username copied') : t('Email copied'))}>{username ? t('Copy my username') : t('Copy my email')}</AppButton>
         </Actions>
       </>}

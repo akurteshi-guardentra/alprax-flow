@@ -29,22 +29,16 @@ import { t, useLanguage } from "@/lib/language";
 
 const Username = page(() => import("./pages/Username"));
 const Profile = page(() => import("./pages/Profile"));
-const ModernPayments = page(() => import("./pages/ModernPayments")); // The actual send money form
-const Payments = page(() => import("./pages/Payments")); // Payment methods management
-const RequestMoney = page(() => import("./pages/RequestMoney"));
 const AddFunds = page(() => import("./pages/AddFunds"));
 const Contacts = page(() => import("./pages/Contacts"));
 const SignInSafety = page(() => import("./pages/SignInSafety"));
 const Notifications = page(() => import("./pages/Notifications"));
 const Help = page(() => import("./pages/Help"));
 const Setup2FA = page(() => import("./pages/Setup2FA"));
-const BiometricAuthSetup = page(() => import("./pages/BiometricAuthSetup"));
 const KYC = page(() => import("./pages/KYC"));
-const Analytics = page(() => import("./pages/Analytics"));
 const SystemHealth = page(() => import("./pages/SystemHealth"));
 const TestDashboard = page(() => import("./pages/TestDashboard"));
 const MultiUserTesting = page(() => import("./pages/MultiUserTesting"));
-const AutoPay = page(() => import("./pages/AutoPay"));
 const NotFound = page(() => import("./pages/NotFound"));
 const Wallet = page(() => import("./pages/Wallet"));
 const OAuthConsent = page(() => import("./pages/OAuthConsent"));
@@ -63,6 +57,11 @@ const queryClient = new QueryClient({
   },
 });
 
+/** Older pages, and the screens that do their job now. */
+const MOVED: Record<string, string> = {
+  '/payments': '/send-money', '/payment-methods': '/add-funds', '/request': '/receive-money', '/biometric-setup': '/profile/safety', '/analytics': '/history', '/autopay': '/send-money', '/cards': '/add-funds',
+};
+
 /** Pages in the new look, which carry the menu on computers as well. */
 const REDESIGNED = ['/dashboard', '/send-money', '/receive-money', '/history', '/profile', '/help', '/contacts', '/kyc', '/add-funds', '/setup-2fa'];
 
@@ -72,7 +71,7 @@ const RouteAwareMobileNav: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
   const redesigned = REDESIGNED.some(path => pathname === path || pathname.startsWith(`${path}/`));
   if (!user || (!isMobile && !redesigned)) return null;
   // On phones a redesigned screen without room for the menu covers it; older pages are listed here.
-  return ['/payments', '/request', '/login', '/oauth'].some(path => pathname.startsWith(path)) ? null : <MobileBottomNav />;
+  return ['/login', '/oauth'].some(path => pathname.startsWith(path)) ? null : <MobileBottomNav />;
 };
 
 /** The same quiet screen as while the sign-in is checked, so the two don't flicker. */
@@ -157,7 +156,6 @@ const AppContent = () => {
                     </AuthGuard>
                   } />
                   <Route path="/wallet" element={<AuthGuard requireAuth={true}><Wallet /></AuthGuard>} />
-                  <Route path="/cards" element={<AuthGuard requireAuth={true}><Wallet /></AuthGuard>} />
                   <Route path="/profile" element={<AuthGuard requireAuth={true}><Settings /></AuthGuard>} />
                   <Route path="/profile/username" element={<AuthGuard requireAuth={true}><Username /></AuthGuard>} />
                   <Route path="/profile/details" element={<AuthGuard requireAuth={true}><Profile /></AuthGuard>} />
@@ -184,21 +182,6 @@ const AppContent = () => {
                       <ReceiveMoney />
                     </AuthGuard>
                   } />
-                  <Route path="/payments" element={
-                    <AuthGuard requireAuth={true}>
-                      <ModernPayments />
-                    </AuthGuard>
-                  } />
-                  <Route path="/payment-methods" element={
-                    <AuthGuard requireAuth={true}>
-                      <Payments />
-                    </AuthGuard>
-                  } />
-                  <Route path="/request" element={
-                    <AuthGuard requireAuth={true}>
-                      <RequestMoney />
-                    </AuthGuard>
-                  } />
                   <Route path="/add-funds" element={
                     <AuthGuard requireAuth={true}>
                       <AddFunds />
@@ -210,29 +193,15 @@ const AppContent = () => {
                     </AuthGuard>
                   } />
                   <Route path="/settings" element={<Navigate to="/profile" replace />} />
-                  <Route path="/help" element={
-                    <AuthGuard requireAuth={true}>
-                      <Help />
-                    </AuthGuard>
-                  } />
+                  <Route path="/help" element={<Help />} />
                   <Route path="/setup-2fa" element={
                     <AuthGuard requireAuth={true}>
                       <Setup2FA />
                     </AuthGuard>
                   } />
-                  <Route path="/biometric-setup" element={
-                    <AuthGuard requireAuth={true}>
-                      <BiometricAuthSetup />
-                    </AuthGuard>
-                  } />
                   <Route path="/kyc" element={
                     <AuthGuard requireAuth={true}>
                       <KYC />
-                    </AuthGuard>
-                  } />
-                  <Route path="/analytics" element={
-                    <AuthGuard requireAuth={true}>
-                      <Analytics />
                     </AuthGuard>
                   } />
                   {ENV.isDevelopment && (
@@ -256,11 +225,7 @@ const AppContent = () => {
                       </AuthGuard>
                     } />
                   )}
-                  <Route path="/autopay" element={
-                    <AuthGuard requireAuth={true}>
-                      <AutoPay />
-                    </AuthGuard>
-                  } />
+                  {Object.entries(MOVED).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
                   <Route path="/oauth/consent" element={<OAuthConsent />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>

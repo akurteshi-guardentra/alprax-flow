@@ -29,10 +29,19 @@ jobs:
     if: github.event.action != 'closed'
     uses: ./.github/workflows/checks.yml
 
+  # The site must never be ahead of its database.
+  prod-backend:
+    needs: checks
+    if: github.event_name == 'push' && github.ref_name == 'main' && vars.PROD_ENABLED == 'true'
+    uses: ./.github/workflows/prod-backend.yml
+    secrets: inherit
+
   site:
     name: Deploy and smoke test
-    needs: checks
+    needs: [checks, prod-backend]
     if: >-
+      !cancelled() && needs.checks.result == 'success' &&
+      (needs.prod-backend.result == 'success' || needs.prod-backend.result == 'skipped') &&
       ((github.event_name == 'push' && (github.ref_name != 'main' || vars.PROD_ENABLED == 'true')) ||
       (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
     runs-on: ubuntu-latest

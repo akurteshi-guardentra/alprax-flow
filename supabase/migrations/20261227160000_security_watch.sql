@@ -9,8 +9,18 @@
 -- Needs Vault, 20261225090000_stellar_payments.sql and
 -- 20261225120000_find_person.sql. Safe to run more than once, and keeps changed limits.
 
-CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
-CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
+-- Not CREATE EXTENSION IF NOT EXISTS: on a project that has pg_cron, Supabase's own hook
+-- fails on that line even though there is nothing to create.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
+    CREATE EXTENSION pg_cron WITH SCHEMA pg_catalog;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_net') THEN
+    CREATE EXTENSION pg_net WITH SCHEMA extensions;
+  END IF;
+END;
+$$;
 
 CREATE SCHEMA IF NOT EXISTS security_watch;
 REVOKE ALL ON SCHEMA security_watch FROM PUBLIC, anon, authenticated, service_role;

@@ -1,8 +1,9 @@
-import { AtSign, Bell, ChevronRight, Globe, HelpCircle, Lock, LogOut, Shuffle, User, Users, type LucideIcon } from 'lucide-react';
+import { AtSign, Bell, ChevronRight, Globe, HelpCircle, Lock, LogOut, ShieldAlert, Shuffle, User, Users, type LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { nextLook, useMe } from '@/components/app/scenery/looks';
 import { AppButton, Avatar, Line, RoundIcon, Screen } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { useReviewAccess } from '@/hooks/usePaymentReview';
 import { useUsername } from '@/hooks/useUsername';
 import { t, type Text } from '@/lib/language';
 
@@ -16,12 +17,16 @@ const rows: { icon: LucideIcon; to: string; title: Text; detail: Text }[] = [
   { icon: HelpCircle, to: '/help', title: 'Help', detail: 'Find a transfer, or sign in again' },
 ];
 
+const review: (typeof rows)[number] = { icon: ShieldAlert, to: '/review-payments', title: 'Payments to check', detail: 'Only for reviewers' };
+
 /** The Profile tab: everything about your account in one list. */
 const Settings = () => {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const { look } = useMe();
   const { username } = useUsername();
+  const { access } = useReviewAccess();
+  const shown = access === 'ok' || access === 'code_needed' ? [...rows, review] : rows;
   const first: unknown = user?.user_metadata?.first_name, last: unknown = user?.user_metadata?.last_name;
   const name = [first, last].filter(part => typeof part === 'string' && part).join(' ');
   return (
@@ -29,7 +34,7 @@ const Settings = () => {
       hero={<button type="button" onClick={nextLook} className="ax-chip mt-4"><Shuffle aria-hidden className="h-[18px] w-[18px]" />{t('Change your look')}</button>}>
       <div className="mb-1 flex items-center justify-between gap-3"><h2>{t('Your account')}</h2><Avatar small look={look} /></div>
       <ul>
-        {rows.map(({ icon, to, title, detail }) => (
+        {shown.map(({ icon, to, title, detail }) => (
           <li key={to}>
             <button type="button" className="ax-row" onClick={() => navigate(to)}>
               <Line lead={<RoundIcon icon={icon} />} title={t(title)} detail={username && to === '/profile/username' ? `@${username}` : t(detail)} end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />

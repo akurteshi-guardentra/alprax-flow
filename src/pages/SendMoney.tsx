@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Delete, Search, UserPlus } from 'lucide-reac
 import { toast } from 'sonner';
 import { AppButton, Avatar, CostList, Line, Note, RoundIcon, Screen, TextLink } from '@/components/app/ui';
 import { CheckAndSend } from '@/components/app/CheckAndSend';
+import { SendingNotice } from '@/components/app/SendingBlock';
 import { SlideToSend } from '@/components/app/SlideToSend';
 import { SomeoneNew } from '@/components/app/SomeoneNew';
 import { lookFor } from '@/components/app/scenery/looks';
@@ -46,6 +47,7 @@ function PersonStep({ onBack, onSelect, onNew }: { onBack: () => void; onSelect:
           <input type="search" aria-label={t('Search your saved people')} placeholder={t('Search your people')} value={search} onChange={event => setSearch(event.target.value)} />
         </label>
       )}>
+      {testPaymentsEnabled && <SendingNotice />}
       <h2 className="mb-2">{t('Your people')}</h2>
       {isLoading ? <p role="status" className="py-3 text-app-muted">{t('Loading your people…')}</p>
         : recipientsError ? <div role="alert" className="py-3"><p>{t("We can't show your saved people right now.")}</p><TextLink onClick={() => void refetchRecipients()}>{t('Try again')}</TextLink></div>

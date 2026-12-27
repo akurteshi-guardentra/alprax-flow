@@ -40,6 +40,7 @@ const Help = page(() => import("./pages/Help"));
 const Setup2FA = page(() => import("./pages/Setup2FA"));
 const BiometricAuthSetup = page(() => import("./pages/BiometricAuthSetup"));
 const KYC = page(() => import("./pages/KYC"));
+const PaymentReview = page(() => import("./pages/PaymentReview"));
 const Analytics = page(() => import("./pages/Analytics"));
 const SystemHealth = page(() => import("./pages/SystemHealth"));
 const TestDashboard = page(() => import("./pages/TestDashboard"));
@@ -64,7 +65,7 @@ const queryClient = new QueryClient({
 });
 
 /** Pages in the new look, which carry the menu on computers as well. */
-const REDESIGNED = ['/dashboard', '/send-money', '/receive-money', '/history', '/profile', '/help', '/contacts', '/kyc', '/add-funds', '/setup-2fa'];
+const REDESIGNED = ['/dashboard', '/send-money', '/receive-money', '/history', '/profile', '/help', '/contacts', '/kyc', '/review-payments', '/add-funds', '/setup-2fa'];
 
 const RouteAwareMobileNav: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
   const { pathname } = useLocation();
@@ -164,6 +165,7 @@ const AppContent = () => {
                   <Route path="/profile/country" element={<AuthGuard requireAuth={true}><Profile section="country" /></AuthGuard>} />
                   <Route path="/profile/safety" element={<AuthGuard requireAuth={true}><SignInSafety /></AuthGuard>} />
                   <Route path="/profile/notifications" element={<AuthGuard requireAuth={true}><Notifications /></AuthGuard>} />
+                  <Route path="/review-payments" element={<AuthGuard requireAuth={true}><PaymentReview /></AuthGuard>} />
                   <Route path="/send-money" element={
                     <AuthGuard requireAuth={true}>
                       <SendMoney />

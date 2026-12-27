@@ -77,6 +77,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
 
       - name: Try it on an emulator
+        timeout-minutes: 20
         uses: ReactiveCircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
         env:
           TEST_USER_1_PASSWORD: ${{ secrets.TEST_USER_1_PASSWORD }}
@@ -127,6 +128,7 @@ jobs:
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
 
       - name: Try it on a simulator
+        timeout-minutes: 20
         env:
           TEST_USER_1_PASSWORD: ${{ secrets.TEST_USER_1_PASSWORD }}
         run: |

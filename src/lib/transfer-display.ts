@@ -1,4 +1,6 @@
 import type { Database } from '@/integrations/supabase/types';
+import { dateText, t } from '@/lib/language';
+import { countryText } from '@/lib/people-text';
 
 export type TransferRow = Database['public']['Tables']['stellar_transactions']['Row'];
 export type MoneyCurrency = 'EUR' | 'USD' | 'GBP';
@@ -44,9 +46,10 @@ export function transferMoney(row: TransferRow, today: MoneyRate): { amount: num
 
 export function transferAmountText(row: TransferRow, today: MoneyRate): string {
   const money = transferMoney(row, today);
-  if (!money) return 'Amount unavailable';
+  if (!money) return t('Amount unavailable');
   const sign = row.transaction_type === 'received' ? '+' : '';
-  return `${money.approximate ? 'about ' : ''}${sign}${formatMoney(money.amount, money.currency)}`;
+  const amount = `${sign}${formatMoney(money.amount, money.currency)}`;
+  return money.approximate ? t('about {amount}', { amount }) : amount;
 }
 
 /** Anything not known to have finished is still being checked, never shown as done. */
@@ -57,19 +60,19 @@ export function transferState(status: string): TransferState {
 }
 
 export function transferTitle(row: TransferRow): string {
-  if (row.transaction_type === 'received') return row.recipient_name || 'Money received';
-  if (row.transaction_type === 'sent') return row.recipient_name || 'Money sent';
-  if (row.transaction_type === 'funding') return 'Money added';
-  return row.recipient_name || 'Transfer';
+  if (row.transaction_type === 'received') return row.recipient_name || t('Money received');
+  if (row.transaction_type === 'sent') return row.recipient_name || t('Money sent');
+  if (row.transaction_type === 'funding') return t('Money added');
+  return row.recipient_name || t('Transfer');
 }
 
 export function transferDetail(row: TransferRow): string {
-  const day = new Date(row.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const day = dateText(new Date(row.created_at), 'day');
   const state = transferState(row.status);
-  if (state === 'failed') return `Didn't go through, ${day}`;
-  if (state === 'checking') return `Still checking, ${day}`;
-  if (row.transaction_type === 'received') return `Received ${day}`;
-  if (row.transaction_type === 'sent') return row.recipient_country ? `To ${row.recipient_country}, ${day}` : `Sent ${day}`;
+  if (state === 'failed') return t("Didn't go through, {day}", { day });
+  if (state === 'checking') return t('Still checking, {day}', { day });
+  if (row.transaction_type === 'received') return t('Received {day}', { day });
+  if (row.transaction_type === 'sent') return row.recipient_country ? t('To {country}, {day}', { country: countryText(row.recipient_country) ?? '', day }) : t('Sent {day}', { day });
   return day;
 }
 
@@ -90,7 +93,7 @@ export function groupByMonth(rows: TransferRow[], today: MoneyRate, now = new Da
     const exact = !!first && sent.every(money => money && !money.approximate && money.currency === first.currency);
     return {
       key, rows: monthRows,
-      label: date.toLocaleDateString('en-GB', { month: 'long', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }),
+      label: dateText(date, date.getFullYear() === now.getFullYear() ? 'month' : 'month-year'),
       sent: exact && first ? formatMoney(sent.reduce((sum, money) => sum + Math.round((money?.amount ?? 0) * 100), 0) / 100, first.currency) : null,
     };
   });

@@ -3,8 +3,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { HomeScreen } from "@/components/app/HomeScreen";
 import { OnboardingFlow } from "@/components/onboarding/OnboardingFlow";
 import { AbstractAccountService } from "@/services/account/AbstractAccountService";
+import { t } from "@/lib/language";
 
-const Loading = () => <p role="status" className="min-h-dvh bg-app-card p-6 text-app-muted">Loading your account...</p>;
+const Loading = () => <p role="status" className="min-h-dvh bg-app-card p-6 text-app-muted">{t('Loading your account...')}</p>;
 
 const Dashboard = () => {
   const { user, loading } = useAuth();

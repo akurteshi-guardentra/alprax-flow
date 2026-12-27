@@ -7,6 +7,8 @@ import { useStellarAccount } from '@/hooks/useStellarAccount';
 import { townOf } from '@/lib/land';
 import { formatMoney } from '@/lib/transfer-display';
 import type { SendOutcome, TestMoneyOrder, TestMoneyQuote } from '@/services/stellar/send-test-money';
+import { t } from '@/lib/language';
+import { toPerson } from '@/lib/people-text';
 import { lookFor } from './scenery/looks';
 import { SlideToSend } from './SlideToSend';
 import { Actions, AppButton, CostList, Note, Screen, TextLink } from './ui';
@@ -73,38 +75,38 @@ function Check({ person, cents, currency, onBack, ownerId, source }: Props & { o
   };
 
   const sum = formatMoney(cents / 100, currency);
-  const first = person.name.includes('@') ? 'They' : person.name.trim().split(/\s+/)[0];
+  const first = person.name.includes('@') ? null : person.name.trim().split(/\s+/)[0];
   const ready = quote?.kind === 'ready' ? quote : null;
-  const fee = !ready ? '–' : ready.fee < 0.01 ? `Less than ${formatMoney(0.01, currency)}` : formatMoney(ready.fee, currency);
+  const fee = !ready ? '–' : ready.fee < 0.01 ? t('Less than {amount}', { amount: formatMoney(0.01, currency) }) : formatMoney(ready.fee, currency);
   return (
-    <Screen sheet view="amount" top={<p>Step 3 of 3</p>} onBack={busy ? undefined : onBack}
+    <Screen sheet view="amount" top={<p>{t('Step 3 of 3')}</p>} onBack={busy ? undefined : onBack}
       scene={{ flight: { from: 0, to: slid * 0.72 }, other: { look: lookFor(person.name), town: townOf(person.detail) } }}
-      hero={<><h1>{sum}</h1><p className="ax-sub">To {person.name}{person.detail ? ` in ${person.detail}` : ''}</p></>}>
-      <h2>Check and send</h2>
+      hero={<><h1>{sum}</h1><p className="ax-sub">{toPerson(person.name, person.detail)}</p></>}>
+      <h2>{t('Check and send')}</h2>
       <CostList lines={[
-        ...(person.handle ? [{ label: person.handle.startsWith('@') ? 'Their username' : 'Their email', value: person.handle }] : []),
-        { label: first === 'They' ? 'They get' : `${first} gets`, value: `About ${sum}` },
-        { label: 'Fee', value: fee }, { label: 'Money', value: 'Test money' },
+        ...(person.handle ? [{ label: person.handle.startsWith('@') ? t('Their username') : t('Their email'), value: person.handle }] : []),
+        { label: first ? t('{name} gets', { name: first }) : t('They get'), value: t('About {amount}', { amount: sum }) },
+        { label: t('Fee'), value: fee }, { label: t('Money'), value: t('Test money') },
       ]} />
       <div className="mb-4 mt-2">
-        {unsure ? <Note role="status" title="We're still checking">Please don't send it again. We don't know yet whether your money arrived.</Note>
-          : state === 'sending' ? <Note role="status" title="Sending…">This can take up to half a minute. Please keep this page open.</Note>
-          : state === 'wait' ? <Note role="status" title="Not sent yet">An earlier payment is still being checked, so this one was not sent. Try again in about 6 minutes.</Note>
-          : state === 'not-sent' ? <Note role="status" title="It wasn't sent">Your money is still in your account. You can try again.</Note>
-          : state === 'stopped' ? <Note role="status" title="We couldn't send it">Look at your history before you try again.</Note>
-          : !person.address ? <Note role="status" title="We can't send to them yet">Go back and look them up by email or @username.</Note>
-          : quote?.kind === 'cannot-receive' ? <Note role="status" title="They can't get money yet">Ask them to open Alprax and finish setting up.</Note>
-          : quote?.kind === 'too-little' ? <Note role="status" title="That's more than you can send">Go back and choose a smaller amount.</Note>
-          : isError && !isFetching ? <Note role="alert" title="We can't show the fee right now">Nothing was sent. <TextLink onClick={() => void refetch()}>Try again</TextLink></Note>
-          : !ready ? <Note role="status" title="Getting today's fee…" />
-          : <Note title="This is test money">It has no real value. Check the name and the amount, then send.</Note>}
+        {unsure ? <Note role="status" title={t("We're still checking")}>{t("Please don't send it again. We don't know yet whether your money arrived.")}</Note>
+          : state === 'sending' ? <Note role="status" title={t('Sending…')}>{t('This can take up to half a minute. Please keep this page open.')}</Note>
+          : state === 'wait' ? <Note role="status" title={t('Not sent yet')}>{t('An earlier payment is still being checked, so this one was not sent. Try again in about 6 minutes.')}</Note>
+          : state === 'not-sent' ? <Note role="status" title={t("It wasn't sent")}>{t('Your money is still in your account. You can try again.')}</Note>
+          : state === 'stopped' ? <Note role="status" title={t("We couldn't send it")}>{t('Look at your history before you try again.')}</Note>
+          : !person.address ? <Note role="status" title={t("We can't send to them yet")}>{t('Go back and look them up by email or @username.')}</Note>
+          : quote?.kind === 'cannot-receive' ? <Note role="status" title={t("They can't get money yet")}>{t('Ask them to open Alprax and finish setting up.')}</Note>
+          : quote?.kind === 'too-little' ? <Note role="status" title={t("That's more than you can send")}>{t('Go back and choose a smaller amount.')}</Note>
+          : isError && !isFetching ? <Note role="alert" title={t("We can't show the fee right now")}>{t('Nothing was sent.')}{' '}<TextLink onClick={() => void refetch()}>{t('Try again')}</TextLink></Note>
+          : !ready ? <Note role="status" title={t("Getting today's fee…")} />
+          : <Note title={t('This is test money')}>{t('It has no real value. Check the name and the amount, then send.')}</Note>}
       </div>
       {unsure ? (
         <Actions>
-          <AppButton disabled={busy} onClick={() => void run('asking')}>{busy ? 'Checking…' : 'Check again'}</AppButton>
-          <AppButton tone="secondary" disabled={busy} onClick={() => navigate('/history')}>Go to history</AppButton>
+          <AppButton disabled={busy} onClick={() => void run('asking')}>{busy ? t('Checking…') : t('Check again')}</AppButton>
+          <AppButton tone="secondary" disabled={busy} onClick={() => navigate('/history')}>{t('Go to history')}</AppButton>
         </Actions>
-      ) : <SlideToSend key={attempt} disabled={!ready || busy} label={`Send ${sum}`} hint={busy ? 'Sending…' : ready ? undefined : 'Not ready yet'} onProgress={setSlid} onSend={send} />}
+      ) : <SlideToSend key={attempt} disabled={!ready || busy} label={t('Send {amount}', { amount: sum })} hint={busy ? t('Sending…') : ready ? undefined : t('Not ready yet')} onProgress={setSlid} onSend={send} />}
     </Screen>
   );
 }

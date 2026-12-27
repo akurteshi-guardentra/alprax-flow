@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Loader2 } from 'lucide-react';
 import { consumeNextOr, withNext } from '@/lib/next-redirect';
 import { needsSecondStep } from '@/lib/auth/second-step';
+import { t } from '@/lib/language';
 
 interface AuthGuardProps {
   children: React.ReactNode;
@@ -38,7 +39,7 @@ export function AuthGuard({
   if (loading) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-app-card text-app-ink">
-        <p role="status" className="flex items-center gap-3 font-semibold"><Loader2 aria-hidden className="h-6 w-6 animate-spin" />Loading…</p>
+        <p role="status" className="flex items-center gap-3 font-semibold"><Loader2 aria-hidden className="h-6 w-6 animate-spin" />{t('Loading…')}</p>
       </div>
     );
   }

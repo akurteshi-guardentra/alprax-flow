@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Actions, AppButton, PasswordField, TextField, TextLink } from '@/components/app/ui';
 import { getNextParam, withNext } from '@/lib/next-redirect';
+import { t } from '@/lib/language';
 
 interface LoginFormProps {
   email: string;
@@ -18,16 +19,16 @@ export const LoginForm = ({ email, setEmail, password, setPassword, isLoading, o
   return (
     <form onSubmit={onSubmit}>
       <div className="space-y-4">
-        <TextField label="Email" type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required />
-        <PasswordField label="Password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required />
+        <TextField label={t('Email')} type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required />
+        <PasswordField label={t('Password')} value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required />
       </div>
-      <TextLink className="mt-1 self-start" onClick={onForgotPassword}>Forgot your password?</TextLink>
+      <TextLink className="mt-1 self-start" onClick={onForgotPassword}>{t('Forgot your password?')}</TextLink>
       <Actions>
-        <AppButton type="submit" disabled={isLoading}>{isLoading ? 'Signing in…' : 'Sign in'}</AppButton>
+        <AppButton type="submit" disabled={isLoading}>{isLoading ? t('Signing in…') : t('Sign in')}</AppButton>
         <AppButton tone="secondary" onClick={() => {
           const next = getNextParam();
           navigate(next ? withNext('/signup', next) : '/signup');
-        }}>Create account</AppButton>
+        }}>{t('Create account')}</AppButton>
       </Actions>
     </form>
   );

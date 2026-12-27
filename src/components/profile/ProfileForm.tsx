@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Profile } from "@/types/profile";
+import { t } from "@/lib/language";
 import { FullNameField } from "./form-fields/FullNameField";
 import { PhoneNumberField } from "./form-fields/PhoneNumberField";
 import { CountryField } from "./form-fields/CountryField";
@@ -75,11 +76,11 @@ export const ProfileForm = ({ profile, setProfile, section }: ProfileFormProps) 
       if (!current()) return;
       if (error || data?.id !== ownerId) throw new Error('Profile update unavailable');
       setBaseline({ scope, profile: snapshot });
-      toast.success(automatic ? 'Profile saved automatically' : 'Profile updated successfully');
+      toast.success(automatic ? t('Profile saved automatically') : t('Profile updated successfully'));
     } catch {
       if (current()) {
         console.error('Profile save failed');
-        if (!automatic) toast.error('Failed to update profile');
+        if (!automatic) toast.error(t('Failed to update profile'));
       }
     } finally {
       if (current() && pending.current === operation) {
@@ -99,7 +100,7 @@ export const ProfileForm = ({ profile, setProfile, section }: ProfileFormProps) 
   const handleSave = () => { void saveProfile(false); };
 
   if (!ownsProfile) {
-    return <p role="status">{authLoading ? "Loading profile..." : "Profile unavailable for this account."}</p>;
+    return <p role="status">{authLoading ? t('Loading profile...') : t('Profile unavailable for this account.')}</p>;
   }
 
   return (
@@ -114,10 +115,10 @@ export const ProfileForm = ({ profile, setProfile, section }: ProfileFormProps) 
           <LanguageField profile={profile} setProfile={setProfile} />
         </>}
       </div>
-      {hasUnsavedChanges && <p role="status" className="pt-4 text-[15px] font-semibold">You have unsaved changes</p>}
+      {hasUnsavedChanges && <p role="status" className="pt-4 text-[15px] font-semibold">{t('You have unsaved changes')}</p>}
       <Actions>
         <Button onClick={handleSave} disabled={loading || autoSaving || !hasUnsavedChanges} className="ax-btn red !rounded-full disabled:!opacity-100 transition-colors h-11">
-          {loading || autoSaving ? 'Saving...' : 'Save changes'}
+          {loading || autoSaving ? t('Saving...') : t('Save changes')}
         </Button>
       </Actions>
     </>

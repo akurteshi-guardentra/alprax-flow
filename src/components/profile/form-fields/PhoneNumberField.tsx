@@ -1,5 +1,6 @@
 import { TextField } from "@/components/app/ui";
 import { Profile } from "@/types/profile";
+import { t } from "@/lib/language";
 
 interface PhoneNumberFieldProps {
   profile: Profile | null;
@@ -7,5 +8,5 @@ interface PhoneNumberFieldProps {
 }
 
 export const PhoneNumberField = ({ profile, setProfile }: PhoneNumberFieldProps) => (
-  <TextField label="Phone number" type="tel" autoComplete="tel" value={profile?.phone_number || ''} onChange={event => setProfile({ ...profile!, phone_number: event.target.value })} />
+  <TextField label={t('Phone number')} type="tel" autoComplete="tel" value={profile?.phone_number || ''} onChange={event => setProfile({ ...profile!, phone_number: event.target.value })} />
 );

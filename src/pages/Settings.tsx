@@ -1,11 +1,12 @@
-import { AtSign, Bell, ChevronRight, Globe, HelpCircle, Lock, LogOut, Shuffle, User, Users } from 'lucide-react';
+import { AtSign, Bell, ChevronRight, Globe, HelpCircle, Lock, LogOut, Shuffle, User, Users, type LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { nextLook, useMe } from '@/components/app/scenery/looks';
 import { AppButton, Avatar, Line, RoundIcon, Screen } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUsername } from '@/hooks/useUsername';
+import { t, type Text } from '@/lib/language';
 
-const rows = [
+const rows: { icon: LucideIcon; to: string; title: Text; detail: Text }[] = [
   { icon: AtSign, to: '/profile/username', title: 'Your username', detail: 'So people can find you' },
   { icon: User, to: '/profile/details', title: 'Your details', detail: 'Name, phone, picture' },
   { icon: Users, to: '/contacts', title: 'Your people', detail: 'Everyone you saved' },
@@ -24,19 +25,19 @@ const Settings = () => {
   const first: unknown = user?.user_metadata?.first_name, last: unknown = user?.user_metadata?.last_name;
   const name = [first, last].filter(part => typeof part === 'string' && part).join(' ');
   return (
-    <Screen nav view="profile" title={name || 'Your account'} sub={user?.email}
-      hero={<button type="button" onClick={nextLook} className="ax-chip mt-4"><Shuffle aria-hidden className="h-[18px] w-[18px]" />Change your look</button>}>
-      <div className="mb-1 flex items-center justify-between gap-3"><h2>Your account</h2><Avatar small look={look} /></div>
+    <Screen nav view="profile" title={name || t('Your account')} sub={user?.email}
+      hero={<button type="button" onClick={nextLook} className="ax-chip mt-4"><Shuffle aria-hidden className="h-[18px] w-[18px]" />{t('Change your look')}</button>}>
+      <div className="mb-1 flex items-center justify-between gap-3"><h2>{t('Your account')}</h2><Avatar small look={look} /></div>
       <ul>
         {rows.map(({ icon, to, title, detail }) => (
           <li key={to}>
             <button type="button" className="ax-row" onClick={() => navigate(to)}>
-              <Line lead={<RoundIcon icon={icon} />} title={title} detail={username && to === '/profile/username' ? `@${username}` : detail} end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
+              <Line lead={<RoundIcon icon={icon} />} title={t(title)} detail={username && to === '/profile/username' ? `@${username}` : t(detail)} end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
             </button>
           </li>
         ))}
       </ul>
-      <AppButton tone="secondary" className="mt-4" onClick={() => void signOut()}><LogOut aria-hidden className="h-5 w-5" />Sign out</AppButton>
+      <AppButton tone="secondary" className="mt-4" onClick={() => void signOut()}><LogOut aria-hidden className="h-5 w-5" />{t('Sign out')}</AppButton>
     </Screen>
   );
 };

@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { AppButton, TextLink } from '@/components/app/ui'
 import { usePWA } from '@/hooks/use-pwa'
 import { logger } from '@/utils/logger'
+import { t } from '@/lib/language'
 
 const SEEN = 'alprax:install_hint_closed'
 const MONTH = 30 * 24 * 60 * 60 * 1000
@@ -47,15 +48,15 @@ export function InstallPrompt() {
   }
 
   return (
-    <section aria-label="Install Alprax" className="ax-notice">
-      <b>Put Alprax on your home screen</b>
-      <p>{byHand ? 'Tap Share in your browser, then “Add to Home Screen”.' : 'It opens like your other apps, on the whole screen.'}</p>
+    <section aria-label={t('Install Alprax')} className="ax-notice">
+      <b>{t('Put Alprax on your home screen')}</b>
+      <p>{byHand ? t('Tap Share in your browser, then “Add to Home Screen”.') : t('It opens like your other apps, on the whole screen.')}</p>
       <div>
         {byHand
-          ? <AppButton tone="secondary" onClick={close}>Got it</AppButton>
+          ? <AppButton tone="secondary" onClick={close}>{t('Got it')}</AppButton>
           : <>
-            <AppButton onClick={handleInstall} disabled={isInstalling}>{isInstalling ? 'Adding…' : 'Add'}</AppButton>
-            <TextLink onClick={close}>Not now</TextLink>
+            <AppButton onClick={handleInstall} disabled={isInstalling}>{isInstalling ? t('Adding…') : t('Add')}</AppButton>
+            <TextLink onClick={close}>{t('Not now')}</TextLink>
           </>}
       </div>
     </section>

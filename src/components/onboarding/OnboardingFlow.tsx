@@ -5,6 +5,7 @@ import { Actions, AppButton, Line, RoundIcon, Screen, StepNumber } from '@/compo
 import { useAuth } from '@/contexts/AuthContext';
 import { AbstractAccountService } from '@/services/account/AbstractAccountService';
 import { supabase } from '@/integrations/supabase/client';
+import { t } from '@/lib/language';
 
 interface OnboardingFlowProps {
   onComplete: () => void;
@@ -43,11 +44,11 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
         if (!isCurrent()) return;
       }
       setStep('ready');
-      toast.success('Your account is ready');
+      toast.success(t('Your account is ready'));
     } catch {
       if (!isCurrent()) return;
       setStep('failed');
-      toast.error("We couldn't finish setting up your account");
+      toast.error(t("We couldn't finish setting up your account"));
     } finally {
       if (pending.current === scope) pending.current = null;
     }
@@ -56,11 +57,11 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
 
   if (step === 'failed') {
     return (
-      <Screen key="failed" title="Your account isn't ready yet">
-        <p role="status">We couldn't finish setting it up. You don't need to sign up again, and anything already set up has been kept. Try once more, or come back later.</p>
+      <Screen key="failed" title={t("Your account isn't ready yet")}>
+        <p role="status">{t("We couldn't finish setting it up. You don't need to sign up again, and anything already set up has been kept. Try once more, or come back later.")}</p>
         <Actions>
-          <AppButton onClick={() => void getReady()}>Try again</AppButton>
-          <AppButton tone="secondary" onClick={leave}>Go to Home</AppButton>
+          <AppButton onClick={() => void getReady()}>{t('Try again')}</AppButton>
+          <AppButton tone="secondary" onClick={leave}>{t('Go to Home')}</AppButton>
         </Actions>
       </Screen>
     );
@@ -69,16 +70,16 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
   const firstName: unknown = user?.user_metadata?.first_name;
   const done = <RoundIcon done icon={Check} />;
   return (
-    <Screen key="welcome" title={`Welcome${typeof firstName === 'string' && firstName ? `, ${firstName}` : ''}`} sub={ready ? 'Your account is ready.' : 'One more step to get your account ready.'}>
+    <Screen key="welcome" title={typeof firstName === 'string' && firstName ? t('Welcome, {name}', { name: firstName }) : t('Welcome')} sub={ready ? t('Your account is ready.') : t('One more step to get your account ready.')}>
       <ol>
-        <li className="flex items-center gap-3.5 py-2"><Line lead={done} title="Create your account" detail="Done" /></li>
-        <li className="flex items-center gap-3.5 py-2"><Line lead={ready ? done : <StepNumber>2</StepNumber>} title="Get it ready for money" detail={ready ? 'Done' : 'It takes a moment'} /></li>
-        <li className="flex items-center gap-3.5 py-2"><Line lead={<StepNumber>3</StepNumber>} title="Confirm who you are" detail="Later, with your passport or ID card. This isn't open yet." /></li>
+        <li className="flex items-center gap-3.5 py-2"><Line lead={done} title={t('Create your account')} detail={t('Done')} /></li>
+        <li className="flex items-center gap-3.5 py-2"><Line lead={ready ? done : <StepNumber>2</StepNumber>} title={t('Get it ready for money')} detail={ready ? t('Done') : t('It takes a moment')} /></li>
+        <li className="flex items-center gap-3.5 py-2"><Line lead={<StepNumber>3</StepNumber>} title={t('Confirm who you are')} detail={t("Later, with your passport or ID card. This isn't open yet.")} /></li>
       </ol>
       <Actions>
-        {ready ? <AppButton onClick={leave}>Go to Home</AppButton> : <>
-          <AppButton disabled={working} onClick={() => void getReady()}>{working ? 'Getting it ready…' : 'Get my account ready'}</AppButton>
-          <AppButton tone="secondary" disabled={working} onClick={leave}>Look around first</AppButton>
+        {ready ? <AppButton onClick={leave}>{t('Go to Home')}</AppButton> : <>
+          <AppButton disabled={working} onClick={() => void getReady()}>{working ? t('Getting it ready…') : t('Get my account ready')}</AppButton>
+          <AppButton tone="secondary" disabled={working} onClick={leave}>{t('Look around first')}</AppButton>
         </>}
       </Actions>
     </Screen>

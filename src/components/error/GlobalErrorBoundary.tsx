@@ -5,6 +5,7 @@ import { AlertTriangle, RefreshCw, Home, Bug } from "lucide-react";
 import { toast } from "sonner";
 import { errorTracker } from '@/utils/error-tracking';
 import { ENV } from '@/config/environment';
+import { t } from '@/lib/language';
 
 interface Props {
   children: ReactNode;
@@ -80,7 +81,7 @@ class GlobalErrorBoundary extends Component<Props, State> {
     // Show user-friendly toast
     const userMessage = ENV.isDevelopment 
       ? `Error: ${error.message}` 
-      : 'Something went wrong. The error has been logged.';
+      : t('Something went wrong. The error has been logged.');
     toast.error(userMessage);
     
     this.setState({ errorInfo });
@@ -112,7 +113,7 @@ class GlobalErrorBoundary extends Component<Props, State> {
     if (errorDetails) {
       // In a real app, this would send to error reporting service
       console.log('Error details for reporting:', errorDetails);
-      toast.success('Error details have been logged for review');
+      toast.success(t('Error details have been logged for review'));
     }
   };
 
@@ -131,12 +132,12 @@ class GlobalErrorBoundary extends Component<Props, State> {
             </div>
             
             <div className="space-y-2">
-              <h1 className="text-2xl font-bold text-white">Something went wrong</h1>
+              <h1 className="text-2xl font-bold text-white">{t('Something went wrong')}</h1>
               <p className="text-white/70">
-                We encountered an unexpected error. Your data is safe, and we're working to fix this.
+                {t("We encountered an unexpected error. Your data is safe, and we're working to fix this.")}
               </p>
               <p className="text-white/50 text-sm">
-                Error ID: {this.state.errorId}
+                {t('Error ID: {id}', { id: this.state.errorId })}
               </p>
             </div>
             
@@ -146,7 +147,7 @@ class GlobalErrorBoundary extends Component<Props, State> {
                 className="premium-button"
               >
                 <RefreshCw className="w-4 h-4 mr-2" />
-                Reload Page
+                {t('Reload Page')}
               </Button>
               <Button
                 onClick={this.handleGoHome}
@@ -154,7 +155,7 @@ class GlobalErrorBoundary extends Component<Props, State> {
                 className="border-white/20 text-white hover:bg-white/10"
               >
                 <Home className="w-4 h-4 mr-2" />
-                Go Home
+                {t('Go Home')}
               </Button>
               <Button
                 onClick={this.handleReportError}
@@ -162,7 +163,7 @@ class GlobalErrorBoundary extends Component<Props, State> {
                 className="text-white/60 hover:text-white hover:bg-white/10"
               >
                 <Bug className="w-4 h-4 mr-2" />
-                Report Issue
+                {t('Report Issue')}
               </Button>
             </div>
           </div>

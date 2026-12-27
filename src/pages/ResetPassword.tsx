@@ -6,6 +6,7 @@ import { ResetPasswordForm } from '@/components/auth/ResetPasswordForm';
 import { TwoFactorForm } from '@/components/auth/TwoFactorForm';
 import { passwordRecovery } from '@/integrations/supabase/client';
 import type { RecoveryLease } from '@/lib/auth/password-recovery';
+import { t } from '@/lib/language';
 import { toast } from 'sonner';
 
 export default function ResetPassword() {
@@ -25,32 +26,32 @@ export default function ResetPassword() {
     const accepted = await active?.verifyCode(code);
     setCode('');
     if (accepted === false && passwordRecovery.getSnapshot().status === 'code') {
-      toast.error("That code didn't work. Check your sign-in app and try again.");
+      toast.error(t("That code didn't work. Check your sign-in app and try again."));
     }
   };
   const choosing = (state.status === 'ready' || state.status === 'updating') && !!active;
   return (
-    <LoginContainer title={choosing ? 'Choose a new password' : asking ? 'Enter your code' : 'Reset your password'} onBack={() => navigate('/login')}>
+    <LoginContainer title={choosing ? t('Choose a new password') : asking ? t('Enter your code') : t('Reset your password')} onBack={() => navigate('/login')}>
       {choosing && active ? (
         <ResetPasswordForm key={state.generation} onSubmitPassword={password => active.submit(password)} />
       ) : asking ? (
         <TwoFactorForm twoFactorCode={code} setTwoFactorCode={setCode} isLoading={state.status === 'verifying'} onSubmit={submitCode} />
       ) : state.status === 'checking' || state.status === 'captured' ? (
-        <p role="status">Checking your password reset link...</p>
+        <p role="status">{t('Checking your password reset link...')}</p>
       ) : state.status === 'success' ? <>
         <div role="status">
-          <h2>Password updated</h2>
-          <p className="mt-1">Your password has been updated.</p>
+          <h2>{t('Password updated')}</h2>
+          <p className="mt-1">{t('Your password has been updated.')}</p>
         </div>
-        <Actions><AppButton onClick={() => navigate('/dashboard')}>Continue</AppButton></Actions>
+        <Actions><AppButton onClick={() => navigate('/dashboard')}>{t('Continue')}</AppButton></Actions>
       </> : <>
         <div role="status">
-          <h2>Password reset link required</h2>
-          <p className="mt-1">Open the newest link we emailed you. If it no longer works, ask for a new one.</p>
+          <h2>{t('Password reset link required')}</h2>
+          <p className="mt-1">{t('Open the newest link we emailed you. If it no longer works, ask for a new one.')}</p>
         </div>
         <Actions>
-          <AppButton onClick={() => navigate('/forgot-password')}>Email me a new link</AppButton>
-          <AppButton tone="secondary" onClick={() => navigate('/login')}>Back to sign in</AppButton>
+          <AppButton onClick={() => navigate('/forgot-password')}>{t('Email me a new link')}</AppButton>
+          <AppButton tone="secondary" onClick={() => navigate('/login')}>{t('Back to sign in')}</AppButton>
         </Actions>
       </>}
     </LoginContainer>

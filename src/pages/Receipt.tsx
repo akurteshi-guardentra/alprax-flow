@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from 'react-router-dom';
 import { lookFor } from '@/components/app/scenery/looks';
 import { AppButton, CostList, Note, Screen, TextLink } from '@/components/app/ui';
+import { useMoneyRate } from '@/hooks/useMoneyRate';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
 import { townOf } from '@/lib/land';
 import { shareText } from '@/lib/share';
@@ -18,7 +19,8 @@ function headline(row: TransferRow): string {
 const Receipt = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { transactions, isLoading, error, retry, fiatRate } = useTransactionHistory();
+  const { transactions, isLoading, error, retry, fiatRates } = useTransactionHistory();
+  const today = useMoneyRate(fiatRates);
   const row = transactions.find(candidate => candidate.id === id || candidate.stellar_tx_hash === id);
 
   if (!row) {
@@ -32,7 +34,7 @@ const Receipt = () => {
   }
 
   const state = transferState(row.status);
-  const money = transferMoney(row, fiatRate);
+  const money = transferMoney(row, today);
   const amount = money ? formatMoney(money.amount, money.currency) : null;
   const when = new Date(row.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const number = (row.confirmation_id || row.id.slice(0, 8)).toUpperCase();

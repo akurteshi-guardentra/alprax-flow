@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ChevronRight, IdCard, Lock, Smartphone } from 'lucide-react';
+import { ChevronRight, IdCard, Lock, LogOut, Smartphone } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { AppButton, Line, RoundIcon, Screen } from '@/components/app/ui';
@@ -9,7 +9,7 @@ import { absoluteAppUrl } from '@/lib/app-base';
 
 const SignInSafety = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const email = user?.email;
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
   const busy = useRef(false);
@@ -42,6 +42,7 @@ const SignInSafety = () => {
       </AppButton>
       <button type="button" className="ax-row" onClick={() => navigate('/setup-2fa')}><Line lead={<RoundIcon icon={Smartphone} />} title="Sign-in codes" detail="Ask for a code from your app" end={next} /></button>
       <button type="button" className="ax-row" onClick={() => navigate('/kyc')}><Line lead={<RoundIcon icon={IdCard} />} title="ID check" detail="Confirm who you are" end={next} /></button>
+      <button type="button" className="ax-row" onClick={() => void signOut(true)}><Line lead={<RoundIcon icon={LogOut} />} title="Sign out everywhere" detail="Every phone and computer, also this one" /></button>
     </Screen>
   );
 };

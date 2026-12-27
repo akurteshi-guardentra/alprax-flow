@@ -11,7 +11,7 @@ export function useTransactionHistory() {
   const queryClient = useQueryClient();
   const { user, loading } = useAuth();
   const { publicKey, isLoading: accountLoading, accountsUnavailable = false } = useStellarAccount();
-  const { fiatRate, defaultFiat } = useFiatQuote();
+  const { fiatRate, fiatRates, defaultFiat } = useFiatQuote();
   const ownerId = !loading ? user?.id ?? null : null;
   const scope = useMemo(() => ({ ownerId, publicKey }), [ownerId, publicKey]);
   const committed = useRef<typeof scope | null>(null);
@@ -68,6 +68,7 @@ export function useTransactionHistory() {
       else void refetch();
     },
     fiatRate,
+    fiatRates,
     defaultFiat,
   };
 }

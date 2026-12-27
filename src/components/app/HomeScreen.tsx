@@ -3,6 +3,7 @@ import { ArrowDownToLine, Plus, Send } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFavoriteRecipients } from '@/hooks/useFavoriteRecipients';
+import { useMoneyRate } from '@/hooks/useMoneyRate';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
 import { useUserAccount } from '@/hooks/useUserAccount';
 import { LOOKS, lookFor, useMe } from './scenery/looks';
@@ -24,6 +25,7 @@ export function HomeScreen({ onSetUp }: { onSetUp: () => void }) {
   const { account, isLoading, error, refreshAccount } = useUserAccount();
   const { recipients } = useFavoriteRecipients();
   const history = useTransactionHistory();
+  const today = useMoneyRate(history.fiatRates);
   const { look } = useMe();
   const [hello] = useState(() => greeting(new Date().getHours()));
   const firstName: unknown = user?.user_metadata?.first_name;
@@ -68,7 +70,7 @@ export function HomeScreen({ onSetUp }: { onSetUp: () => void }) {
         {history.isLoading ? <p role="status" className="py-3 text-app-muted">Loading your transfers…</p>
           : history.error ? <div role="alert" className="py-3"><p>We can't show your transfers right now.</p><TextLink onClick={history.retry}>Try again</TextLink></div>
           : history.transactions.length === 0 ? <p className="py-3 text-app-muted">Your transfers will show up here.</p>
-          : <TransferList rows={history.transactions.slice(0, 5)} eurRate={history.fiatRate} />}
+          : <TransferList rows={history.transactions.slice(0, 5)} today={today} />}
       </section>
     </Screen>
   );

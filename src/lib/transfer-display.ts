@@ -2,6 +2,8 @@ import type { Database } from '@/integrations/supabase/types';
 
 export type TransferRow = Database['public']['Tables']['stellar_transactions']['Row'];
 export type MoneyCurrency = 'EUR' | 'USD' | 'GBP';
+/** What one unit of test money is worth today. A rate of zero means it isn't known. */
+export interface MoneyRate { currency: MoneyCurrency; rate: number }
 export type TransferState = 'arrived' | 'failed' | 'checking';
 
 const isMoneyCurrency = (value: unknown): value is MoneyCurrency => value === 'EUR' || value === 'USD' || value === 'GBP';
@@ -28,7 +30,7 @@ export function moneyParts(amount: number, currency: MoneyCurrency): { text: str
 export const decimalMark = (): string => new Intl.NumberFormat(moneyLocale).formatToParts(1.5).find(part => part.type === 'decimal')?.value ?? '.';
 
 /** Amount in everyday money. Returns null rather than guess when no recorded amount or live rate exists. */
-export function transferMoney(row: TransferRow, eurRate: number): { amount: number; currency: MoneyCurrency; approximate: boolean } | null {
+export function transferMoney(row: TransferRow, today: MoneyRate): { amount: number; currency: MoneyCurrency; approximate: boolean } | null {
   if (typeof row.fiat_amount === 'number' && Number.isFinite(row.fiat_amount) && isMoneyCurrency(row.fiat_currency)) {
     return { amount: row.fiat_amount, currency: row.fiat_currency, approximate: false };
   }
@@ -36,12 +38,12 @@ export function transferMoney(row: TransferRow, eurRate: number): { amount: numb
   if (!Number.isFinite(amount)) return null;
   if (row.from_asset === 'EURC') return { amount, currency: 'EUR', approximate: false };
   if (row.from_asset === 'USDC') return { amount, currency: 'USD', approximate: false };
-  if (row.from_asset === 'XLM' && eurRate > 0) return { amount: amount * eurRate, currency: 'EUR', approximate: true };
+  if (row.from_asset === 'XLM' && today.rate > 0) return { amount: amount * today.rate, currency: today.currency, approximate: true };
   return null;
 }
 
-export function transferAmountText(row: TransferRow, eurRate: number): string {
-  const money = transferMoney(row, eurRate);
+export function transferAmountText(row: TransferRow, today: MoneyRate): string {
+  const money = transferMoney(row, today);
   if (!money) return 'Amount unavailable';
   const sign = row.transaction_type === 'received' ? '+' : '';
   return `${money.approximate ? 'about ' : ''}${sign}${formatMoney(money.amount, money.currency)}`;
@@ -74,7 +76,7 @@ export function transferDetail(row: TransferRow): string {
 export interface TransferMonth { key: string; label: string; rows: TransferRow[]; sent: string | null }
 
 /** Groups newest first. The monthly total appears only when every sent amount is exact and in one currency. */
-export function groupByMonth(rows: TransferRow[], eurRate: number, now = new Date()): TransferMonth[] {
+export function groupByMonth(rows: TransferRow[], today: MoneyRate, now = new Date()): TransferMonth[] {
   const months = new Map<string, TransferRow[]>();
   for (const row of rows) {
     const date = new Date(row.created_at);
@@ -83,7 +85,7 @@ export function groupByMonth(rows: TransferRow[], eurRate: number, now = new Dat
   }
   return [...months].map(([key, monthRows]) => {
     const date = new Date(monthRows[0].created_at);
-    const sent = monthRows.filter(row => row.transaction_type === 'sent' && transferState(row.status) === 'arrived').map(row => transferMoney(row, eurRate));
+    const sent = monthRows.filter(row => row.transaction_type === 'sent' && transferState(row.status) === 'arrived').map(row => transferMoney(row, today));
     const first = sent[0];
     const exact = !!first && sent.every(money => money && !money.approximate && money.currency === first.currency);
     return {
@@ -95,12 +97,12 @@ export function groupByMonth(rows: TransferRow[], eurRate: number, now = new Dat
 }
 
 /** What the newest month's sent money went to, largest first. Null unless every amount is exact and in one currency. */
-export function sentByPerson(rows: TransferRow[], eurRate: number): { currency: MoneyCurrency; total: number; people: { name: string; amount: number }[] } | null {
+export function sentByPerson(rows: TransferRow[], today: MoneyRate): { currency: MoneyCurrency; total: number; people: { name: string; amount: number }[] } | null {
   const sent = rows.filter(row => row.transaction_type === 'sent' && transferState(row.status) === 'arrived');
   const people = new Map<string, number>();
   let currency: MoneyCurrency | null = null;
   for (const row of sent) {
-    const money = transferMoney(row, eurRate);
+    const money = transferMoney(row, today);
     if (!money || money.approximate || (currency && money.currency !== currency)) return null;
     currency = money.currency;
     const name = transferTitle(row);

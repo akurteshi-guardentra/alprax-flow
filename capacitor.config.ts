@@ -15,8 +15,9 @@ const config: CapacitorConfig = {
   // The page keeps clear of the notch and the home bar itself, with env(safe-area-inset-*).
   ios: { contentInset: 'never' },
   plugins: {
-    // The app hides it once its first screen is drawn (src/lib/native/start.ts).
-    SplashScreen: { launchAutoHide: false },
+    // The app hides it once its first screen is drawn (src/lib/native/start.ts). If the app can't start,
+    // it goes away by itself, so that the error can be seen.
+    SplashScreen: { launchAutoHide: true, launchShowDuration: 8000 },
   },
 };
 

@@ -5,6 +5,8 @@ const phone = vi.hoisted(() => ({
   native: true, saved: new Map<string, string>(), stuck: false, secure: true, passes: true, asked: [] as unknown[],
 }));
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => phone.native } }));
+const browser = vi.hoisted(() => ({ open: vi.fn(async () => {}) }));
+vi.mock('@capacitor/browser', () => ({ Browser: { ...browser, addListener: async () => ({ remove: async () => {} }) } }));
 vi.mock('@capgo/capacitor-native-biometric', () => ({
   BiometryType: { MULTIPLE: 6, DEVICE_CREDENTIAL: 7 },
   NativeBiometric: {
@@ -22,7 +24,7 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
 import { AppLock } from '@/components/app/AppLock';
 import { absoluteAppUrl } from '@/lib/app-base';
 import { confirmOnDevice, setAppLock } from '@/lib/native/app-lock';
-import { pathFromLink } from '@/lib/native/links';
+import { openLink, pathFromLink } from '@/lib/native/links';
 import { createSecureSessionStorage } from '@/lib/native/session-storage';
 import { goBack } from '@/lib/native/start';
 
@@ -70,6 +72,32 @@ describe('links', () => {
     for (const link of ['https://evil.invalid/send-money', 'http://site.invalid/', `${site}:444/`, 'https://a:b@site.invalid/', `${site}//evil.invalid`, `${site}/%2f%2fevil.invalid`, 'javascript:alert(1)', 'nothing']) {
       expect(pathFromLink(link), link).toBeNull();
     }
+  });
+});
+
+describe('a link another app hands us', () => {
+  it('never signs the app in, and finishes on the website instead', async () => {
+    for (const end of ['/reset-password#access_token=x&refresh_token=y&type=recovery', '/dashboard?code=x', '/login?token_hash=x&type=magiclink']) {
+      browser.open.mockClear();
+      openLink(site + end);
+      await waitFor(() => expect(browser.open).toHaveBeenCalledWith({ url: site + end }));
+      expect(window.location.pathname + window.location.search + window.location.hash).toBe('/');
+    }
+    openLink('https://evil.invalid/#access_token=x');
+    openLink(`${site}/send-money#to=%40ana`);
+    expect(window.location.pathname).toBe('/send-money');
+    expect(browser.open).toHaveBeenCalledTimes(1);
+  });
+  it('is not read for a sign-in by the app, only by the website', async () => {
+    const made = vi.fn((..._: unknown[]) => ({ auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } }));
+    vi.doMock('@supabase/supabase-js', () => ({ createClient: made }));
+    for (const native of [true, false]) {
+      phone.native = native; made.mockClear(); vi.resetModules();
+      await import('@/integrations/supabase/client');
+      const options = made.mock.calls[0][2] as { auth?: { detectSessionInUrl?: boolean } };
+      expect(options.auth?.detectSessionInUrl).toBe(native ? false : undefined);
+    }
+    vi.doUnmock('@supabase/supabase-js');
   });
 });
 

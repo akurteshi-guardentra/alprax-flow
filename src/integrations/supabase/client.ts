@@ -11,8 +11,8 @@ import type { Database } from './types';
 // import { supabase } from "@/integrations/supabase/client";
 
 export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY,
-  // The phone apps keep the sign-in in the phone's own safe.
-  isNativeApp() ? { auth: { storage: createSecureSessionStorage() } } : {});
+  // The phone apps keep the sign-in in the phone's own safe, and never take one from a link (see lib/native/links.ts).
+  isNativeApp() ? { auth: { storage: createSecureSessionStorage(), detectSessionInUrl: false } } : {});
 // Subscribe immediately: React effects can miss initialization recovery events.
 export const passwordRecovery = attachPasswordRecovery(supabase.auth, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 if (import.meta.hot) import.meta.hot.dispose(() => passwordRecovery.dispose());

@@ -12,23 +12,24 @@ export function pathFromLink(link: string, site: string = siteOrigin()): string 
   }
 }
 
-/** Email links carry a sign-in that is read only when the app starts. */
-const carriesSignIn = (path: string) => /[#?&](access_token|code|token_hash|error_code)=/.test(path);
+/**
+ * Links from our emails carry a sign-in. Any app on the phone can hand us such a link, also one for somebody else's
+ * account, so the app never signs in from a link: these finish on the website, and the person then signs in here.
+ */
+const carriesSignIn = (path: string) => /[#?&](access_token|refresh_token|code|token|token_hash|error_code)=/.test(path);
 
 export function openLink(link: string): void {
   const path = pathFromLink(link);
   if (!path) return;
   if (carriesSignIn(path)) {
-    window.location.replace(path);
-    // A change after the # alone doesn't load the page again.
-    if (new URL(path, window.location.origin).pathname === window.location.pathname) window.location.reload();
+    openOver(new URL(path, siteOrigin()).href, () => {}).catch(() => {});
     return;
   }
   window.history.pushState(null, '', path);
   window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
 }
 
-/** Opens a page of someone else over the app. `onClose` runs when the person is back. */
+/** Opens a web page over the app. `onClose` runs when the person is back. */
 export async function openOver(url: string, onClose: () => void): Promise<void> {
   const { Browser } = await import('@capacitor/browser');
   const closed = await Browser.addListener('browserFinished', () => { void closed.remove(); onClose(); });

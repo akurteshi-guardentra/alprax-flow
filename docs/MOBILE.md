@@ -23,7 +23,7 @@ GitHub does all of this in `.github/workflows/mobile.yml`, free of charge while 
 - **Sign-in** is kept in the Keychain or the Android Keystore, is deleted on sign-out and does not survive a reinstall. Android backups leave everything out.
 - **App lock**: asks for fingerprint, face or phone code on start and after a minute away. On by default; Profile > Sign-in and safety turns it off. `confirmOnDevice()` asks the same before a payment.
 - **Addresses**: the apps' pages live at `https://localhost` (Android) and `capacitor://localhost` (iPhone). The payment server must list both in `ALPRAX_ALLOWED_ORIGINS`, after the website.
-- **Links** for others always use `VITE_SITE_URL`, through `absoluteAppUrl()`.
+- **Links** for others always use `VITE_SITE_URL`, through `absoluteAppUrl()`. The apps never take a sign-in from a link, because any app on the phone can send one: password and confirmation links finish on the website.
 - The list of recent apps shows no balances or names.
 
 ## Before the stores

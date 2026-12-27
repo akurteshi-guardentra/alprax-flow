@@ -90,7 +90,7 @@ jobs:
           add stellar_payments.alerts 20261227171000_payment_monitoring.sql
           add sign_in_recovery.codes 20261227223000_sign_in_recovery.sql
           # Every time and last, so that tables added since then get the rule too.
-          query --file supabase/migrations/20261225110000_require_second_sign_in_step.sql
+          query --file "$PWD/supabase/migrations/20261225110000_require_second_sign_in_step.sql"
           open=$(query --read-only "select case when exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
             where c.relkind in ('r','p') and (n.nspname = 'public' or (n.nspname = 'storage' and c.relname = 'objects'))
             and not exists (select 1 from pg_policies p where p.schemaname = n.nspname and p.tablename = c.relname

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { reloadOnce } from '@/app-pages';
 import { useAuth } from '@/contexts/AuthContext';
 import { useStellarAccount } from '@/hooks/useStellarAccount';
 import { townOf } from '@/lib/land';
@@ -10,8 +11,8 @@ import { lookFor } from './scenery/looks';
 import { SlideToSend } from './SlideToSend';
 import { Actions, AppButton, CostList, Note, Screen, TextLink } from './ui';
 
-// Loaded here, because it brings the whole Stellar SDK.
-const money = () => import('@/services/stellar/send-test-money');
+// Loaded here, because it brings the whole Stellar SDK. The fee needs it first, so a reload never interrupts a payment.
+const money = () => import('@/services/stellar/send-test-money').catch(reloadOnce);
 
 interface Props {
   person: { name: string; detail?: string; handle?: string; address?: string | null };
@@ -87,7 +88,7 @@ function Check({ person, cents, currency, onBack, ownerId, source }: Props & { o
       ]} />
       <div className="mb-4 mt-2">
         {unsure ? <Note role="status" title="We're still checking">Please don't send it again. We don't know yet whether your money arrived.</Note>
-          : state === 'sending' ? <Note role="status" title="Sending…">This takes a few seconds. Please keep this page open.</Note>
+          : state === 'sending' ? <Note role="status" title="Sending…">This can take up to half a minute. Please keep this page open.</Note>
           : state === 'wait' ? <Note role="status" title="Not sent yet">An earlier payment is still being checked, so this one was not sent. Try again in about 6 minutes.</Note>
           : state === 'not-sent' ? <Note role="status" title="It wasn't sent">Your money is still in your account. You can try again.</Note>
           : state === 'stopped' ? <Note role="status" title="We couldn't send it">Look at your history before you try again.</Note>

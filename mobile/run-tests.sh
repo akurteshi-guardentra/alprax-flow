@@ -19,6 +19,11 @@ run() {
     case $name in [0-9]-*) ;; *) name="$1-$name" ;; esac
     cp "$picture" "$pictures/$name"
   done
+  if [ $result != 0 ]; then
+    # The app's own log isn't shown: it holds the sign-in.
+    echo "== Words on the screen when it failed"
+    maestro hierarchy 2>/dev/null | grep -oE '"(text|accessibilityText|hintText)" *: *"[^"]+"' | sort -u || true
+  fi
   return $result
 }
 
@@ -34,7 +39,7 @@ if [ "$platform" = android ]; then
   # The code goes into Android's own window, so it is typed like on a keyboard.
   adb shell input text 1234
   adb shell input keyevent KEYCODE_ENTER
-  run 4-unlocked || { adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true; exit 1; }
+  run 4-unlocked
 else
   xcrun simctl spawn booted notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
   xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit.enrollmentChanged

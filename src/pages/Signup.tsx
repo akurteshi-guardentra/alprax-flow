@@ -6,7 +6,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { absoluteAppUrl } from '@/lib/app-base';
 import { SIGNUP_COUNTRIES } from '@/lib/constants/countries';
 import { getNextParam, withNext } from '@/lib/next-redirect';
-import { serverText, t } from '@/lib/language';
+import { currentLanguage, serverText, t } from '@/lib/language';
 
 const MIN_PASSWORD = 10;
 
@@ -38,7 +38,7 @@ const Signup = () => {
         password: form.password,
         options: {
           emailRedirectTo: absoluteAppUrl(getNextParam() ?? '/dashboard'),
-          data: { first_name: firstName, last_name: lastName, country: form.country },
+          data: { first_name: firstName, last_name: lastName, country: form.country, language: currentLanguage() },
         },
       });
       if (error) throw error;

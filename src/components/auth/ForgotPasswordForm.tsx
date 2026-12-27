@@ -66,7 +66,7 @@ export const ForgotPasswordForm = ({ onBackToLogin }: ForgotPasswordFormProps) =
       <Screen key="sent" title="Check your email" onBack={() => setIsSuccess(false)}>
         <p>If <span className="font-bold [overflow-wrap:anywhere]">{submittedEmail}</span> has an Alprax account, a link is on its way. It can take a few minutes, so check your spam folder too.</p>
         <Actions>
-          <AppButton onClick={goBack}>Back to login</AppButton>
+          <AppButton onClick={goBack}>Back to sign in</AppButton>
           <AppButton tone="secondary" onClick={handleSubmit} disabled={isLoading}>{isLoading ? 'Sending...' : 'Send it again'}</AppButton>
         </Actions>
       </Screen>
@@ -78,7 +78,7 @@ export const ForgotPasswordForm = ({ onBackToLogin }: ForgotPasswordFormProps) =
         <TextField label="Email you use for Alprax" type="email" placeholder="Enter your email" value={email} disabled={isLoading} onChange={event => setEmail(event.target.value)} autoComplete="email" required />
         <Actions>
           <AppButton type="submit" disabled={isLoading}>{isLoading ? 'Sending...' : 'Send the link'}</AppButton>
-          <AppButton tone="secondary" onClick={goBack}>Back to login</AppButton>
+          <AppButton tone="secondary" onClick={goBack}>Back to sign in</AppButton>
         </Actions>
       </form>
     </Screen>

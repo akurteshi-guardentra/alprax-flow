@@ -85,6 +85,8 @@ jobs:
           add person_search.usernames 20261226150000_usernames.sql
           add identity_checks.sessions 20261226170000_identity_checks.sql
           add identity_checks.problems 20261226210000_identity_check_problems.sql
+          add identity_checks.test_accounts 20261227170000_id_check_before_sending.sql
+          add stellar_payments.alerts 20261227171000_payment_monitoring.sql
 
       - name: Set the payment server's settings
         if: steps.token.outputs.ready

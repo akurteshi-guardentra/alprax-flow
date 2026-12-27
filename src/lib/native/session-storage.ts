@@ -2,8 +2,11 @@ import type { SupportedStorage } from '@supabase/supabase-js';
 
 // The import is awaited, never the plugin itself: a plugin answers to every name, also to "then".
 const plugin = () => import('@capgo/capacitor-native-biometric');
-/** The iPhone keeps its Keychain when an app is deleted, so the first start of a new install clears it. */
-const INSTALLED = 'alprax:installed';
+/**
+ * The iPhone keeps its Keychain when an app is deleted. So what is saved counts only once this install has cleared or
+ * written it, and that is remembered for each key: the sign-in isn't the first thing that is read.
+ */
+const OURS = 'alprax:installed:';
 
 /** Keeps the sign-in in the iPhone's Keychain or the Android Keystore instead of the page's own storage. */
 export function createSecureSessionStorage(marks: Storage = window.localStorage): SupportedStorage {
@@ -25,9 +28,9 @@ export function createSecureSessionStorage(marks: Storage = window.localStorage)
   };
   return {
     getItem: key => inTurn(async () => {
-      if (!marks.getItem(INSTALLED)) {
+      if (!marks.getItem(OURS + key)) {
         await remove(key);
-        marks.setItem(INSTALLED, '1');
+        marks.setItem(OURS + key, '1');
       }
       const { NativeBiometric } = await plugin();
       // Nothing saved, or it can't be read any more: the person signs in again.
@@ -36,6 +39,7 @@ export function createSecureSessionStorage(marks: Storage = window.localStorage)
     setItem: (key, value) => inTurn(async () => {
       const { NativeBiometric } = await plugin();
       await NativeBiometric.setData({ key, value });
+      marks.setItem(OURS + key, '1');
     }),
     removeItem: key => inTurn(() => remove(key)),
   };

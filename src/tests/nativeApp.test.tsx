@@ -42,7 +42,6 @@ describe('sign-in storage of the phone apps', () => {
     const storage = createSecureSessionStorage();
     await storage.setItem('session', 'secret');
     expect(JSON.stringify({ ...localStorage })).not.toContain('secret');
-    localStorage.setItem('alprax:installed', '1');
     expect(await storage.getItem('session')).toBe('secret');
     await storage.removeItem('session');
     expect(await storage.getItem('session')).toBeNull();
@@ -54,6 +53,14 @@ describe('sign-in storage of the phone apps', () => {
     expect(await storage.getItem('session')).toBeNull();
     await storage.setItem('session', 'new');
     expect(await createSecureSessionStorage().getItem('session')).toBe('new');
+  });
+  it('forgets it also when something else is read or written first, as Supabase does', async () => {
+    phone.saved.set('session', 'old');
+    const storage = createSecureSessionStorage();
+    expect(await storage.getItem('session-code-verifier')).toBeNull();
+    await storage.setItem('session-code-verifier', 'x');
+    expect(await storage.getItem('session')).toBeNull();
+    expect(phone.saved.has('session')).toBe(false);
   });
   it('says so when a session could not be removed', async () => {
     phone.saved.set('session', 'secret'); phone.stuck = true;

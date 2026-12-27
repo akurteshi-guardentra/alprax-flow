@@ -7,7 +7,9 @@ appId: com.alprax.app
 - extendedWaitUntil:
     visible: "Sign in"
     timeout: 90000
-- tapOn: "Sign in"
+- tapOn:
+    text: "Sign in"
+    retryTapIfNoChange: true
 - tapOn: "Email"
 - inputText: ${EMAIL}
 - tapOn: "Password"

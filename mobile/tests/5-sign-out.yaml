@@ -1,7 +1,9 @@
 # The lock is on, and signing out leaves nothing behind.
 appId: com.alprax.app
 ---
-- tapOn: "Profile"
+- tapOn:
+    text: "Profile"
+    retryTapIfNoChange: true
 - tapOn:
     text: "Sign-in and safety.*"
 - assertVisible:

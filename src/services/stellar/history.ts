@@ -110,43 +110,6 @@ export const getTransactionDetails = async (transactionId: string) => {
   }
 };
 
-// Add missing functions
-export const trackTransaction = async (transactionData: StellarTransactionTable['Insert']) => {
-  try {
-    const { data, error } = await supabase
-      .from('stellar_transactions')
-      .insert(transactionData)
-      .select()
-      .single();
-
-    if (error) throw error;
-    return data;
-  } catch (error) {
-    console.error('Error tracking transaction:', error);
-    throw error;
-  }
-};
-
-export const updateTransactionTimeline = async (transactionId: string, timelineData: Pick<StellarTransactionTable['Update'], 'status' | 'completed_at'>) => {
-  try {
-    // Since timeline is not a column in the stellar_transactions table,
-    // we'll update the status and any other relevant fields instead
-    const { error } = await supabase
-      .from('stellar_transactions')
-      .update({ 
-        status: timelineData.status || 'completed',
-        completed_at: timelineData.completed_at || new Date().toISOString()
-      })
-      .eq('id', transactionId);
-
-    if (error) throw error;
-    return true;
-  } catch (error) {
-    console.error('Error updating transaction timeline:', error);
-    return false;
-  }
-};
-
 // Fix the StellarTransaction type reference
 export interface StellarTransaction {
   id: string;

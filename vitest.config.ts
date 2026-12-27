@@ -135,7 +135,7 @@ export default defineConfig({
       'src/tests/contactsOwnershipBoundary.test.tsx',
       'src/tests/performanceMetricsBoundary.test.tsx',
       'src/tests/appScreens.test.tsx',
-      'src/tests/slideToSend.test.tsx',
+      'src/tests/nativeApp.test.tsx', 'src/tests/slideToSend.test.tsx',
       'src/tests/land.test.ts',
       'src/tests/someoneNew.test.tsx',
       'src/tests/fundingStep.test.tsx',

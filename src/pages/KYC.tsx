@@ -3,6 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Actions, AppButton, CostList, Line, Note, Screen, StepNumber } from '@/components/app/ui';
 import { startIdentityCheck, testIdCheckOpen, useIdentityCheck, type IdentityCheckPart } from '@/hooks/useIdentityCheck';
 import { t, type Text } from '@/lib/language';
+import { openOver } from '@/lib/native/links';
+import { isNativeApp } from '@/lib/native/platform';
 
 const steps: [Text, Text][] = [
   ['Photo of your ID', 'Passport, ID card or residence permit'],
@@ -37,6 +39,11 @@ const KYC = () => {
     setProblem(false);
     try {
       const page = await startIdentityCheck();
+      if (page && isNativeApp()) {
+        // Over the app, where the camera works. Coming back looks the same as on the web.
+        await openOver(page, () => window.location.assign('/kyc?verificationSessionId=app'));
+        return;
+      }
       if (page) { window.location.assign(page); return; }
       setOpen(false);
     } catch {

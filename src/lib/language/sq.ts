@@ -569,5 +569,21 @@ const albanian: Words = {
   'Turkey': 'Turqi',
   'United Kingdom': 'Mbretëri e Bashkuar',
   'United States': 'Shtetet e Bashkuara',
+
+  // The phone apps
+  'Unlock': 'Shkyç',
+  'Unlock Alprax': 'Shkyç Alprax',
+  'Alprax is locked': 'Alprax është i kyçur',
+  'Unlock it to see your money.': 'Shkyçe për të parë paratë e tua.',
+  'App lock': 'Kyçja e aplikacionit',
+  'Ask for your fingerprint, face or phone code': 'Kërko gjurmën e gishtit, fytyrën ose kodin e telefonit',
+  'On': 'Ndezur',
+  'Off': 'Fikur',
+  'Turn on the app lock': 'Ndiz kyçjen e aplikacionit',
+  'Turn off the app lock': 'Fik kyçjen e aplikacionit',
+  'First set a screen lock in the settings of your phone.': 'Vendos së pari një kyçje ekrani te cilësimet e telefonit.',
+  "The app lock couldn't be changed. Please try again.": 'Kyçja e aplikacionit nuk u ndryshua. Provo përsëri.',
+  "That's all for now": 'Kaq për tani',
+  'Close this page and go back to Alprax. You see the result there.': 'Mbylle këtë faqe dhe kthehu te Alprax. Atje e sheh rezultatin.',
 };
 export default albanian;

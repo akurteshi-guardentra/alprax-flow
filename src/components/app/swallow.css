@@ -31,6 +31,8 @@
 .ax :focus-visible, .ax-nav :focus-visible { outline: 3px solid var(--ax-red); outline-offset: 3px; }
 .ax button, .ax-nav a { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 .ax-hero { position: absolute; inset: 0; }
+/* Over everything else, also the menu and the notices. */
+.ax-locked { position: fixed; inset: 0; z-index: 70; }
 
 /* ---------- the world ---------- */
 .ax-stage { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(var(--ax-s1), var(--ax-s2) 46%, var(--ax-s3) 78%); }

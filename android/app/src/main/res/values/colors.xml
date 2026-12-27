@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#CF2946</color>
+    <color name="colorPrimaryDark">#CF2946</color>
+    <color name="colorAccent">#CF2946</color>
+    <!-- The same as the page's own loading screen (index.html). -->
+    <color name="launch_background">#FFFAF2</color>
+</resources>

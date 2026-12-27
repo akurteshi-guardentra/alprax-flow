@@ -44,7 +44,7 @@ before(async () => {
   db = new PGlite();
   await db.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
     create schema auth; create table auth.users(id uuid primary key); insert into auth.users values ('${owner}'), ('${other}');`);
-  const sql = await readFile(new URL('../../supabase/migrations/20261227160000_sign_in_recovery.sql', import.meta.url), 'utf8');
+  const sql = await readFile(new URL('../../supabase/migrations/20261227223000_sign_in_recovery.sql', import.meta.url), 'utf8');
   await db.exec(sql);
   await db.exec(sql); // Applying twice must be harmless.
   const source = await readFile(new URL('../../supabase/functions/sign-in-recovery/index.ts', import.meta.url), 'utf8');

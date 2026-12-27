@@ -564,4 +564,20 @@ export default {
   'Turkey': 'Türkei',
   'United Kingdom': 'Vereinigtes Königreich',
   'United States': 'Vereinigte Staaten',
+
+  // The phone apps
+  'Unlock': 'Entsperren',
+  'Unlock Alprax': 'Alprax entsperren',
+  'Alprax is locked': 'Alprax ist gesperrt',
+  'Unlock it to see your money.': 'Entsperre es, um dein Geld zu sehen.',
+  'App lock': 'App-Sperre',
+  'Ask for your fingerprint, face or phone code': 'Nach Fingerabdruck, Gesicht oder Handy-Code fragen',
+  'On': 'An',
+  'Off': 'Aus',
+  'Turn on the app lock': 'App-Sperre einschalten',
+  'Turn off the app lock': 'App-Sperre ausschalten',
+  'First set a screen lock in the settings of your phone.': 'Richte zuerst in den Einstellungen deines Handys eine Bildschirmsperre ein.',
+  "The app lock couldn't be changed. Please try again.": 'Die App-Sperre konnte nicht geändert werden. Bitte versuche es noch einmal.',
+  "That's all for now": 'Das war alles',
+  'Close this page and go back to Alprax. You see the result there.': 'Schließe diese Seite und geh zurück zu Alprax. Dort siehst du das Ergebnis.',
 };

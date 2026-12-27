@@ -1,0 +1,175 @@
+name: Phone apps
+
+# Builds the Android and iPhone test apps and tries them on an emulator and a simulator.
+# Needs no store account. The Android app can be installed from the run's page.
+on:
+  push:
+    branches: [develop]
+    paths: &paths
+      - '.github/workflows/mobile.yml'
+      - 'android/**'
+      - 'ios/**'
+      - 'mobile/**'
+      - 'src/**'
+      - 'index.html'
+      - '.env*'
+      - 'capacitor.config.ts'
+      - 'package-lock.json'
+  pull_request:
+    branches: [main, develop]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_BUILD: ${{ github.run_number }}
+  # Capacitor's tools need a newer Node than the website's build (.nvmrc).
+  NODE_VERSION: 24.24.0
+  MAESTRO_URL: https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.14.0/maestro.zip
+  MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+
+jobs:
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build:app
+      - run: npx cap sync android
+
+      # The second one is built like a store version, only without the store's signature.
+      - name: Build
+        working-directory: android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          ./gradlew -I ../mobile/maven-mirror.gradle :app:assembleDebug :app:assembleRelease :app:lintDebug --console=plain
+
+      - name: Keep the app
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: alprax-android-test-app
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Install the test tool
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "$MAESTRO_URL"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+          # Lets the emulator use the machine's own virtual hardware.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Try it on an emulator
+        timeout-minutes: 20
+        uses: ReactiveCircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        env:
+          TEST_USER_1_PASSWORD: ${{ secrets.TEST_USER_1_PASSWORD }}
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: adb install android/app/build/outputs/apk/debug/app-debug.apk && mobile/run-tests.sh android
+
+      - name: Keep the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-pictures
+          path: mobile-pictures
+          retention-days: 14
+
+  ios:
+    name: iPhone app
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build:app
+      - run: npx cap sync ios
+
+      # The second one is for real iPhones. Only a paid Apple account can sign it.
+      - name: Build
+        run: |
+          build() { xcodebuild -project ios/App/App.xcodeproj -scheme App -derivedDataPath "$RUNNER_TEMP/build" CURRENT_PROJECT_VERSION="$APP_BUILD" CODE_SIGNING_ALLOWED=NO -quiet "$@" build; }
+          build -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+          build -configuration Release -destination 'generic/platform=iOS'
+
+      - name: Pack the simulator app
+        run: tar -czf "$RUNNER_TEMP/App.tgz" -C "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator" App.app
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: alprax-iphone-simulator-app
+          path: ${{ runner.temp }}/App.tgz
+          retention-days: 7
+          if-no-files-found: error
+
+  # Built with the newest tools, but tried on the machine before it: a started simulator overloads the
+  # xcode-27 machines (https://github.com/actions/runner-images/issues/15553).
+  ios-test:
+    name: iPhone app on a simulator
+    needs: ios
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: alprax-iphone-simulator-app
+          path: ${{ runner.temp }}
+      - name: Install the test tool
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "$MAESTRO_URL"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=${JAVA_HOME_21_arm64:-$JAVA_HOME}" >> "$GITHUB_ENV"
+
+      - name: Start the simulator
+        timeout-minutes: 15
+        run: |
+          phone=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone [0-9]+$"))] | last | .udid')
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone"
+          tar -xzf "$RUNNER_TEMP/App.tgz" -C "$RUNNER_TEMP"
+          xcrun simctl install "$phone" "$RUNNER_TEMP/App.app"
+      - name: Try it
+        timeout-minutes: 30
+        env:
+          TEST_USER_1_PASSWORD: ${{ secrets.TEST_USER_1_PASSWORD }}
+        run: mobile/run-tests.sh ios
+
+      - name: Keep the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: iphone-pictures
+          path: mobile-pictures
+          retention-days: 14

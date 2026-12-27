@@ -7,6 +7,7 @@ import { createStellarAttemptJournal } from './attempt-journal';
 import { buildEuroPayment } from './euro-payment';
 import { readOpening } from './euro-account';
 import { EURO, hex, toUnits } from './euro';
+import { euroIssuer } from './euro-config';
 
 const horizon = 'https://horizon-testnet.stellar.org';
 
@@ -34,10 +35,6 @@ export type EuroDependencies = {
   fetcher?: typeof fetch;
   wait?: (ms: number) => Promise<void>;
 };
-
-const env = import.meta.env as Record<string, string | undefined>;
-export const euroIssuer = env.VITE_ENABLE_TEST_PAYMENTS === 'true' ? env.VITE_STELLAR_TREASURY_KEY?.trim() || null : null;
-export const eurosEnabled = euroIssuer !== null;
 
 export function browserEuros() {
   if (!euroIssuer) throw new Error('Test euros are off');

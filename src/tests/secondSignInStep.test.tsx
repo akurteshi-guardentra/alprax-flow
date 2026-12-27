@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 type Listener = (event: string, session: unknown) => void;
 const mocks = vi.hoisted(() => ({
   stored: null as unknown, listener: null as Listener | null, from: vi.fn(),
-  signIn: vi.fn(), verify: vi.fn(), signOut: vi.fn(), details: vi.fn(),
+  signIn: vi.fn(), verify: vi.fn(), signOut: vi.fn(), details: vi.fn(), invoke: vi.fn(), refresh: vi.fn(),
 }));
-vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: mocks.from, auth: {
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: mocks.from, functions: { invoke: mocks.invoke }, auth: {
   onAuthStateChange: (listener: Listener) => { mocks.listener = listener; return { data: { subscription: { unsubscribe: vi.fn() } } }; },
   getSession: async () => ({ data: { session: mocks.stored }, error: null }),
-  signInWithPassword: mocks.signIn, signOut: mocks.signOut,
+  signInWithPassword: mocks.signIn, refreshSession: mocks.refresh, signOut: mocks.signOut,
   mfa: { challengeAndVerify: mocks.verify }, oauth: { getAuthorizationDetails: mocks.details },
 } } }));
 import { AuthProvider } from '@/contexts/AuthContext';
@@ -73,6 +73,29 @@ describe('accounts with an authenticator app', () => {
     fireEvent.submit(form);
     await waitFor(() => expect(screen.getByLabelText('Digits')).toHaveValue(''));
     expect(screen.queryByText('Private page')).not.toBeInTheDocument();
+  });
+  it.each(['wrong', 'too_many', null])('stay out when the recovery code is answered with %s', async result => {
+    mocks.stored = session('aal1', [factor()]);
+    mocks.invoke.mockResolvedValue(result ? { data: { result }, error: null } : { data: null, error: new Error('down') });
+    mount('/login');
+    const form = await screen.findByRole('form', { name: 'Code' });
+    fireEvent.change(screen.getByLabelText('Digits'), { target: { value: '7K3M-9QXT-W2BD-5HNR-C8VA' } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(mocks.invoke).toHaveBeenCalledOnce());
+    await act(async () => {});
+    expect(mocks.refresh).not.toHaveBeenCalled(); expect(mocks.verify).not.toHaveBeenCalled();
+    expect(screen.queryByText('Private page')).not.toBeInTheDocument();
+  });
+  it('get in with the recovery code when the app is lost', async () => {
+    mocks.stored = session('aal1', [factor()]);
+    mocks.invoke.mockResolvedValue({ data: { result: 'right' }, error: null });
+    mocks.refresh.mockImplementation(announce('TOKEN_REFRESHED', session('aal1', []), { error: null }));
+    mount('/login');
+    const form = await screen.findByRole('form', { name: 'Code' });
+    fireEvent.change(screen.getByLabelText('Digits'), { target: { value: '7K3M-9QXT-W2BD-5HNR-C8VA' } });
+    fireEvent.submit(form);
+    expect(await screen.findByText('Private page')).toBeInTheDocument();
+    expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith('sign-in-recovery/use', { body: { code: '7K3M-9QXT-W2BD-5HNR-C8VA' } });
   });
   it('can cancel, which signs out this device only', async () => {
     mocks.stored = session('aal1', [factor()]);

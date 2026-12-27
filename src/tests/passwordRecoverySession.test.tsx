@@ -235,3 +235,20 @@ it('sends the code for the authenticator app of the captured account only', asyn
   expect(verify).toHaveBeenCalledExactlyOnceWith({ factorId: 'factor-1', code: '123456' });
   expect(await lease.submit('New-password1')).toBe(true);
 });
+
+it('accepts the recovery code from someone who lost the app, on the isolated client only', async () => {
+  const events = source(); const token = `h.${btoa(JSON.stringify({ aal: 'aal1' }))}.s`;
+  let user: object = { id: 'A', factors: [{ id: 'factor-1', status: 'verified', factor_type: 'totp' }] };
+  const answer = async () => ({ data: { user }, error: null });
+  const invoke = vi.fn().mockResolvedValueOnce({ data: { result: 'wrong' }, error: null }).mockResolvedValueOnce({ data: { result: 'right' }, error: null });
+  sdk.createClient.mockReturnValue({ functions: { invoke }, auth: { initialize: vi.fn().mockResolvedValue({ error: null }), stopAutoRefresh: vi.fn().mockResolvedValue(undefined),
+    setSession: vi.fn(answer), getUser: vi.fn(answer), updateUser: vi.fn(answer), refreshSession: vi.fn(async () => { user = { id: 'A', factors: [] }; return { error: null }; }),
+    getSession: vi.fn(async () => ({ data: { session: { access_token: token, user } }, error: null })) } });
+  const recovery = attachPasswordRecovery(events.auth, 'https://example.invalid', 'publishable-test'); sdk.current = recovery;
+  events.emit('PASSWORD_RECOVERY', session()); const lease = recovery.acquire();
+  await waitFor(() => expect(recovery.getSnapshot().status).toBe('code'));
+  expect(await lease.verifyCode('7K3M-9QXT-W2BD-5HNR-C8VB')).toBe(false);
+  expect(await lease.submit('New-password1')).toBe(false);
+  expect(await lease.verifyCode('7K3M-9QXT-W2BD-5HNR-C8VA')).toBe(true);
+  expect(await lease.submit('New-password1')).toBe(true);
+});

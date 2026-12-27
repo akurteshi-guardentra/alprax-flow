@@ -52,7 +52,7 @@ jobs:
           echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
           # A workdir of its own: only these functions can be deployed.
           mkdir -p "$RUNNER_TEMP/prod/supabase/functions"
-          cp -r supabase/functions/{_shared,find-user-by-email,wallet-encryption-key} "$RUNNER_TEMP/prod/supabase/functions/"
+          cp -r supabase/functions/{_shared,find-user-by-email,sign-in-recovery,wallet-encryption-key} "$RUNNER_TEMP/prod/supabase/functions/"
           printf 'project_id = "%s"\n' "$SUPABASE_PROJECT" > "$RUNNER_TEMP/prod/supabase/config.toml"
 
       - name: Bring the database up to date
@@ -98,11 +98,11 @@ jobs:
             echo "::warning::WALLET_MASTER_KEY is not set, so nobody can set up a wallet on prod yet"
           fi
           # Each checks the sign-in itself, before anything else.
-          for name in find-user-by-email wallet-encryption-key; do
+          for name in find-user-by-email sign-in-recovery wallet-encryption-key; do
             supabase functions deploy "$name" "${remote[@]}" --use-api --yes --no-verify-jwt
           done
           sleep 10
-          for name in find-user-by-email wallet-encryption-key; do
+          for name in find-user-by-email sign-in-recovery wallet-encryption-key; do
             status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
               -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$name")
             echo "$name: $status"

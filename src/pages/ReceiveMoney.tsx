@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import QRCode from 'qrcode';
+import { CodeImage } from '@/components/app/CodeImage';
 import { Actions, AppButton, Screen, TextField, TextLink } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUsername } from '@/hooks/useUsername';
@@ -10,20 +10,6 @@ import { payLink } from '@/lib/pay-link';
 import { copyText, shareText } from '@/lib/share';
 import { decimalMark, formatMoney } from '@/lib/transfer-display';
 import { t } from '@/lib/language';
-
-function CodeImage({ value }: { value: string }) {
-  const { size, path } = useMemo(() => {
-    const { modules } = QRCode.create(value, { errorCorrectionLevel: 'M' });
-    let cells = '';
-    for (let y = 0; y < modules.size; y++) for (let x = 0; x < modules.size; x++) if (modules.get(y, x)) cells += `M${x} ${y}h1v1h-1z`;
-    return { size: modules.size, path: cells };
-  }, [value]);
-  return (
-    <svg role="img" aria-label={t('Your code')} data-link={value} viewBox={`-4 -4 ${size + 8} ${size + 8}`} shapeRendering="crispEdges" className="mx-auto w-[min(232px,64%)] rounded-[26px] border-2 border-app-line bg-white">
-      <path fill="#3b1a3f" d={path} />
-    </svg>
-  );
-}
 
 const ReceiveMoney = () => {
   const navigate = useNavigate();
@@ -56,7 +42,7 @@ const ReceiveMoney = () => {
             <Actions><AppButton onClick={() => navigate('/dashboard')}>{t('Go to Home')}</AppButton></Actions>
           </>
       ) : <>
-        <CodeImage value={link} />
+        <CodeImage value={link} label={t('Your code')} />
         <div className="mt-3 text-center">
           {name && <p className="text-lg font-bold [overflow-wrap:anywhere]">{name}</p>}
           <p className="[overflow-wrap:anywhere]">{handle}</p>

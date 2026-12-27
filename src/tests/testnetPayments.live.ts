@@ -28,6 +28,7 @@ beforeAll(async () => {
     if (!response.ok) throw new Error(`Friendbot answered ${response.status}`);
   }
   harness = await createPaymentHarness(fetch);
+  await harness.allow(alice);
   browser = harness.createBrowser(alice, sender);
   await browser.prove();
   expected = await stroops(receiver.publicKey());

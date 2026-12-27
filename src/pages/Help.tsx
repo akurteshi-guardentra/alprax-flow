@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronDown, ChevronRight, HelpCircle, Lock, Send, type LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Line, Note, RoundIcon, Screen } from '@/components/app/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { t, type Text } from '@/lib/language';
 
 const answers: { icon: LucideIcon; title: Text; detail: Text; text: Text }[] = [
@@ -11,12 +12,14 @@ const answers: { icon: LucideIcon; title: Text; detail: Text; text: Text }[] = [
 
 const Help = () => {
   const navigate = useNavigate();
+  // Someone who can't sign in needs this page too.
+  const { user } = useAuth();
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <Screen nav title={t('How can we help?')} onBack={() => navigate('/profile')}>
-      <button type="button" className="ax-row" onClick={() => navigate('/history')}>
+    <Screen nav={!!user} title={t('How can we help?')} onBack={() => navigate(user ? '/profile' : '/login')}>
+      {user && <button type="button" className="ax-row" onClick={() => navigate('/history')}>
         <Line lead={<RoundIcon icon={Send} />} title={t('Where is my money?')} detail={t('Find a transfer')} end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
-      </button>
+      </button>}
       {answers.map(({ icon, title, detail, text }) => (
         <div key={title}>
           <button type="button" aria-expanded={open === title} className="ax-row" onClick={() => setOpen(open === title ? null : title)}>

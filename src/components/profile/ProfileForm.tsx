@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Profile } from "@/types/profile";
 import { t } from "@/lib/language";
+import { updateShownProfile } from "@/lib/shown-profile";
 import { FullNameField } from "./form-fields/FullNameField";
 import { PhoneNumberField } from "./form-fields/PhoneNumberField";
 import { CountryField } from "./form-fields/CountryField";
@@ -75,6 +76,10 @@ export const ProfileForm = ({ profile, setProfile, section }: ProfileFormProps) 
         .maybeSingle();
       if (!current()) return;
       if (error || data?.id !== ownerId) throw new Error('Profile update unavailable');
+      if (snapshot.full_name !== originalProfile?.full_name || snapshot.country !== originalProfile?.country || snapshot.preferred_language !== originalProfile?.preferred_language) {
+        await updateShownProfile({ fullName: snapshot.full_name, country: snapshot.country, language: snapshot.preferred_language });
+        if (!current()) return;
+      }
       setBaseline({ scope, profile: snapshot });
       toast.success(automatic ? t('Profile saved automatically') : t('Profile updated successfully'));
     } catch {
@@ -89,7 +94,7 @@ export const ProfileForm = ({ profile, setProfile, section }: ProfileFormProps) 
         setAutoSaving(false);
       }
     }
-  }, [ownerId, profile, scope, hasUnsavedChanges]);
+  }, [ownerId, profile, originalProfile, scope, hasUnsavedChanges]);
 
   useEffect(() => {
     if (!autoSaveEnabled || !hasUnsavedChanges) return;

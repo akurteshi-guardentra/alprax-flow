@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { payLinkHandle } from '@/lib/pay-link';
+import { payLinkEuros, payLinkHandle } from '@/lib/pay-link';
 
 const mocks = vi.hoisted(() => ({
   user: { email: 'ana@example.invalid', user_metadata: { first_name: 'Ana', last_name: 'Test' } } as { email: string; user_metadata: Record<string, string> } | null,
@@ -71,4 +71,20 @@ it('waits to know the username before it shows the email', () => {
   expect(rendered.container.innerHTML).not.toContain('ana@example.invalid');
   mocks.failed = true; rendered.rerender(view());
   expect(payLinkHandle(new URL(link()).hash)).toBe('ana@example.invalid');
+});
+it('asks for a set amount only while that is switched on', () => {
+  render(view());
+  fireEvent.click(screen.getByRole('button', { name: 'Ask for a set amount' }));
+  const field = screen.getByLabelText('Amount in euros');
+  fireEvent.change(field, { target: { value: '12,50' } });
+  expect(payLinkEuros(new URL(link()).hash)).toBe('12.50');
+  expect(payLinkHandle(new URL(link()).hash)).toBe('ana@example.invalid');
+  expect(screen.getByRole('status')).toHaveTextContent('Asks for €12.50');
+  fireEvent.change(field, { target: { value: '12.505' } });
+  expect(payLinkEuros(new URL(link()).hash)).toBe('12.50');
+  fireEvent.click(screen.getByRole('button', { name: 'No set amount' }));
+  expect(link()).not.toContain('eur=');
+});
+it.each(['', '0', '0.00', '-5', '1e5', '12.505', '99999999', 'abc', '5&to=x'])('ignores an amount in a link that is not usable: %s', amount => {
+  expect(payLinkEuros(`#to=ana&eur=${encodeURIComponent(amount)}`)).toBe('');
 });

@@ -29,6 +29,7 @@ export const LoginForm = ({ email, setEmail, password, setPassword, isLoading, o
           const next = getNextParam();
           navigate(next ? withNext('/signup', next) : '/signup');
         }}>{t('Create account')}</AppButton>
+        <TextLink onClick={() => navigate('/help')}>{t('Get help')}</TextLink>
       </Actions>
     </form>
   );

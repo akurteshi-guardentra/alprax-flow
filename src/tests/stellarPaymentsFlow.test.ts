@@ -39,6 +39,7 @@ beforeEach(async () => {
     const tx = applied.get(id);
     return tx ? json({ hash: id, ledger: 42, successful: true, envelope_xdr: tx.toXDR() }) : json({}, 404);
   }) as typeof fetch);
+  await harness.allow(alice);
 });
 afterEach(async () => { vi.restoreAllMocks(); await harness.close(); });
 

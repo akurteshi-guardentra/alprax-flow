@@ -1984,6 +1984,10 @@ export type Database = {
       my_identity_check: { Args: never; Returns: string | null }
       my_identity_check_details: { Args: never; Returns: Json }
       my_username: { Args: never; Returns: string | null }
+      my_review_access: { Args: never; Returns: string }
+      my_sending_block: { Args: never; Returns: string | null }
+      payment_alerts: { Args: never; Returns: Json }
+      decide_payment_alert: { Args: { p_alert: string; p_decision: string; p_note: string }; Returns: undefined }
       log_sensitive_operation: {
         Args: { operation_type: string; record_id?: string; table_name: string }
         Returns: undefined

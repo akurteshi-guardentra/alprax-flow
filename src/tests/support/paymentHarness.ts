@@ -27,7 +27,17 @@ export async function createPaymentHarness(ledgerFetch: typeof fetch) {
   await db.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
     grant usage on schema public to anon, authenticated, service_role;
     alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;`);
-  await db.exec(await readFile('supabase/migrations/20261225090000_stellar_payments.sql', 'utf8'));
+  await db.exec(`create schema auth; grant usage on schema auth to authenticated;
+    create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, phone text, phone_confirmed_at timestamptz);
+    create table auth.mfa_factors(user_id uuid, status text);
+    create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $$;
+    create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
+    create table public.profiles(id uuid primary key, full_name text, country text);
+    create table public.stellar_accounts(user_id uuid, public_key text);`);
+  for (const name of ['20261225090000_stellar_payments', '20261225120000_find_person', '20261226150000_usernames', '20261226170000_identity_checks',
+    '20261226210000_identity_check_problems', '20261227170000_id_check_before_sending', '20261227171000_payment_monitoring'])
+    await db.exec(await readFile(`supabase/migrations/${name}.sql`, 'utf8'));
+  await db.exec(`alter table identity_checks.test_accounts drop constraint test_accounts_owner_fkey`); // Its owners need no sign-in here.
   const exclusive = mutex();
   // Answers like Supabase's rpc(): JSON rows, or the bare value of a scalar function.
   const rpc = (name: string, args: Record<string, unknown>) => exclusive(async () => {
@@ -41,7 +51,7 @@ export async function createPaymentHarness(ledgerFetch: typeof fetch) {
       const values = json.map(row => (Object.keys(row).join() === `stellar_${name}` ? row[`stellar_${name}`] : row));
       return { data: name === 'consume_wallet_challenge' ? values[0] : values, error: null };
     } catch (error) {
-      return { data: null, error };
+      return { data: null, error: { code: (error as { code?: string }).code, details: (error as { detail?: string }).detail } };
     } finally { await db.exec('reset role'); }
   });
   const authKey = Keypair.random();
@@ -92,5 +102,13 @@ export async function createPaymentHarness(ledgerFetch: typeof fetch) {
       check: () => settleSavedPayment(ownerId, source, { ...wallet, transport }, signal),
     };
   };
-  return { db, server, factors, origin, base, createBrowser, close: () => db.close() };
+  /** Lets an owner send, as if the ID check had passed. */
+  const allow = (ownerId: string) => db.query('insert into identity_checks.test_accounts values ($1) on conflict do nothing', [ownerId]);
+  /** Calls a function as a signed-in person. */
+  const as = (ownerId: string, sql: string, args: unknown[] = [], aal = 'aal2') => exclusive(async () => {
+    await db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ sub: ownerId, aal })]);
+    await db.exec('set role authenticated');
+    try { return Object.values((await db.query<Record<string, unknown>>(`select ${sql}`, args)).rows[0])[0]; } finally { await db.exec('reset role'); }
+  });
+  return { db, rpc, allow, as, server, factors, origin, base, createBrowser, close: () => db.close() };
 }

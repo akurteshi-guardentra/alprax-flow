@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { authenticatorFactorId, needsSecondStep } from "@/lib/auth/second-step";
+import { isRecoveryCode, signInWithRecoveryCode } from "@/lib/auth/recovery-code";
 import { serverText, t } from "@/lib/language";
 
 export function useLogin() {
@@ -73,6 +74,18 @@ export function useLogin() {
     setIsLoading(true);
 
     try {
+      if (isRecoveryCode(twoFactorCode)) {
+        const result = await signInWithRecoveryCode(supabase, twoFactorCode);
+        setTwoFactorCode('');
+        if (result !== 'right') {
+          toast.error(result === 'wrong' ? t('That recovery code is not right.') : t('Too many wrong codes. Try again tomorrow.'));
+          return;
+        }
+        toast.success(t('Your recovery code worked. Sign-in codes are off now. Set them up again on your new phone.'), { duration: 10_000 });
+        navigate((await import("@/lib/next-redirect")).consumeNextOr("/dashboard"));
+        return;
+      }
+
       const factorId = authenticatorFactorId(session);
       if (!factorId) {
         toast.error(t('This account needs a sign-in method the app does not support yet.'));

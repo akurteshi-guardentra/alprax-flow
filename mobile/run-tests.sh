@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Runs the phone tests on the started Android emulator or iPhone simulator: mobile/run-tests.sh android|ios
+# Runs the phone tests on the started Android emulator or iPhone simulator: mobile/run-tests.sh android|ios [part]
+# Parts: welcome, sign-in, unlock, sign-out. Without one, all of them in this order.
 # TEST_USER_1_PASSWORD is needed for everything after the welcome screen.
 set -euo pipefail
 platform=$1
+part=${2:-all}
 tests=$(cd "$(dirname "$0")/tests" && pwd)
 mkdir -p mobile-pictures
 pictures=$(cd mobile-pictures && pwd)
@@ -29,26 +31,30 @@ run() {
   return $result
 }
 
-run 1-welcome
+wanted() { [ "$part" = all ] || [ "$part" = "$1" ]; }
+
+if wanted welcome; then run 1-welcome; fi
 if [ -z "${TEST_USER_1_PASSWORD:-}" ]; then
   echo "::notice::TEST_USER_1_PASSWORD is not set, so signing in was not tested"
   exit 0
 fi
-run 2-sign-in
-if [ "$platform" = android ]; then
-  adb shell locksettings set-pin 1234
-  run 3-locked
-  # The code goes into Android's own window, so it is typed like on a keyboard.
-  adb shell input text 1234
-  adb shell input keyevent KEYCODE_ENTER
-  run 4-unlocked
-else
-  xcrun simctl spawn booted notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
-  xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit.enrollmentChanged
-  while sleep 4; do xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit_Sim.pearl.match; done &
-  answers=$!
-  trap 'kill $answers' EXIT
-  run 3-locked
-  run 4-unlocked
+if wanted sign-in; then run 2-sign-in; fi
+if wanted unlock; then
+  if [ "$platform" = android ]; then
+    adb shell locksettings set-pin 1234
+    run 3-locked
+    # The code goes into Android's own window, so it is typed like on a keyboard.
+    adb shell input text 1234
+    adb shell input keyevent KEYCODE_ENTER
+    run 4-unlocked
+  else
+    xcrun simctl spawn booted notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
+    xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit.enrollmentChanged
+    while sleep 4; do xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit_Sim.pearl.match; done >/dev/null 2>&1 &
+    answers=$!
+    trap 'kill $answers' EXIT
+    run 3-locked
+    run 4-unlocked
+  fi
 fi
-run 5-sign-out
+if wanted sign-out; then run 5-sign-out; fi

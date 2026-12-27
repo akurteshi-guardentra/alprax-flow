@@ -127,16 +127,36 @@ jobs:
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
 
-      - name: Try it on a simulator
-        timeout-minutes: 20
-        env:
-          TEST_USER_1_PASSWORD: ${{ secrets.TEST_USER_1_PASSWORD }}
+      # One step for each part, because the machine's log can only be read when everything has ended.
+      - name: Start the simulator
+        timeout-minutes: 10
         run: |
           phone=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone [0-9]+$"))] | last | .udid')
+          sysctl hw.ncpu hw.memsize vm.swapusage
           xcrun simctl boot "$phone"
           xcrun simctl bootstatus "$phone"
           xcrun simctl install "$phone" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/App.app"
-          mobile/run-tests.sh ios
+          sysctl vm.swapusage vm.loadavg
+      - name: Open it
+        timeout-minutes: 8
+        env:
+          TEST_USER_1_PASSWORD: ${{ secrets.TEST_USER_1_PASSWORD }}
+        run: mobile/run-tests.sh ios welcome
+      - name: Sign in
+        timeout-minutes: 8
+        env:
+          TEST_USER_1_PASSWORD: ${{ secrets.TEST_USER_1_PASSWORD }}
+        run: mobile/run-tests.sh ios sign-in
+      - name: Unlock it
+        timeout-minutes: 8
+        env:
+          TEST_USER_1_PASSWORD: ${{ secrets.TEST_USER_1_PASSWORD }}
+        run: mobile/run-tests.sh ios unlock
+      - name: Sign out
+        timeout-minutes: 8
+        env:
+          TEST_USER_1_PASSWORD: ${{ secrets.TEST_USER_1_PASSWORD }}
+        run: mobile/run-tests.sh ios sign-out
 
       - name: Keep the pictures
         if: ${{ !cancelled() }}

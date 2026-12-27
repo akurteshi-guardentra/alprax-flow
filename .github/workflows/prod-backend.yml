@@ -26,14 +26,14 @@ jobs:
       name: prod
       deployment: false
     env:
-      SUPABASE_PROJECT: ${{ vars.SUPABASE_PROJECT_ID }}
+      SUPABASE_PROJECT: pbkkquaaapqrtainsomy # Not a secret. Also in hosting.yml.
     steps:
       - name: Require prod's own project
         env:
           TOKEN: ${{ secrets.SUPABASE_PROD_ACCESS_TOKEN }}
         run: |
-          if ! [[ "$SUPABASE_PROJECT" =~ ^[a-z]{20}$ ]] || [ -z "$TOKEN" ]; then
-            echo "::error::Set SUPABASE_PROJECT_ID and SUPABASE_PROD_ACCESS_TOKEN in the GitHub environment 'prod'"
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Save SUPABASE_PROD_ACCESS_TOKEN in the GitHub environment 'prod'"
             exit 1
           fi
           if [ "$SUPABASE_PROJECT" = "$DEV_PROJECT" ]; then
@@ -53,7 +53,7 @@ jobs:
           # A workdir of its own: only these functions can be deployed.
           mkdir -p "$RUNNER_TEMP/prod/supabase/functions"
           cp -r supabase/functions/{_shared,find-user-by-email,wallet-encryption-key} "$RUNNER_TEMP/prod/supabase/functions/"
-          { printf 'project_id = "%s"\n' "$SUPABASE_PROJECT"; cat supabase/fresh-project/config.toml; } > "$RUNNER_TEMP/prod/supabase/config.toml"
+          printf 'project_id = "%s"\n' "$SUPABASE_PROJECT" > "$RUNNER_TEMP/prod/supabase/config.toml"
 
       - name: Bring the database up to date
         env:
@@ -76,7 +76,15 @@ jobs:
       - name: Apply the sign-in settings
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PROD_ACCESS_TOKEN }}
-        run: supabase config push --workdir "$RUNNER_TEMP/prod" --remote="$SUPABASE_PROJECT" --yes
+        run: |
+          settings=supabase/fresh-project/sign-in-settings.json
+          curl -sS --fail-with-body -X PATCH "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT/config/auth" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' \
+            --data-binary "@$settings" -o "$RUNNER_TEMP/now.json" || { jq -r '.message?' "$RUNNER_TEMP/now.json"; exit 1; }
+          # Names only: the answer also holds private settings.
+          wrong=$(jq -r --slurpfile now "$RUNNER_TEMP/now.json" 'to_entries[] | select($now[0][.key] != .value) | .key' "$settings")
+          rm "$RUNNER_TEMP/now.json"
+          if [ -n "$wrong" ]; then echo "::error::Not applied:" $wrong; exit 1; fi
 
       - name: Deploy the functions
         env:

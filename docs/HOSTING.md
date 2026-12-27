@@ -19,14 +19,13 @@ Repository, under Settings > Secrets and variables > Actions:
 - Variable `PROD_ENABLED`, set to `true` once prod's own Supabase project is ready
 - Variable `PROD_URL`, the address of the prod site. This starts the hourly test.
 
-Environment `prod`, under Settings > Environments, with its own variables:
+Environment `prod`, under Settings > Environments:
 
-- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PROJECT_ID`
 - Secret `SUPABASE_PROD_ACCESS_TOKEN`, see "Prod backend"
 
-The three variables are public values. Never store a Supabase service-role key here. A
-prod deployment stops if one is missing, so prod can't use dev's data. The `dev`
-environment uses the project in `.env` unless it has the same variables.
+The address, id and publishable key of prod's Supabase project are public values
+and stand in `hosting.yml`, so a prod build can't use dev's data. Never store a
+Supabase service-role key in GitHub. Dev uses the project in `.env`.
 
 `STELLAR_AUTH_KEY` in `hosting.yml` is the public key of the dev payment server.
 It turns on sending test XLM on dev. Prod builds ignore it. If the server gets a
@@ -57,7 +56,8 @@ It refuses to run on the dev project.
    which the older migrations can't build), then every migration from
    `20261224210000` on that prod doesn't have yet, then the sign-in code rule for
    every table and the checks in `check.sql`.
-2. **Sign-in settings** from `supabase/fresh-project/config.toml`. Sign-ups are closed.
+2. **Sign-in settings** from `supabase/fresh-project/sign-in-settings.json`. Sign-ups
+   are closed. Change them there, not in the dashboard.
 3. **Functions**: the person search and the wallet key. Card payments, test
    payments and the ID check are not on prod.
 
@@ -66,17 +66,16 @@ and checks who can read and write what. It needs Docker and runs in every check.
 
 To set prod up, once:
 
-1. Create a Supabase project in `eu-central-1` (Frankfurt), like dev. Leave
-   "Automatically expose new tables" off.
-2. Create a Supabase access token limited to that project, with read and write on
-   Database, Auth, Edge Functions, Edge function secrets and project settings.
-3. In the GitHub environment `prod`, save the three variables and the secret
-   above. Limit the environment to the branch `main`.
-4. Make a long random `WALLET_MASTER_KEY`, keep a copy in a password manager, and
+1. The Supabase project "Alprax live" exists since 27 December 2026, in Frankfurt.
+2. Create a Supabase access token limited to that project: read and write on
+   Database, Auth config, Project settings and Edge Functions, read only on Edge
+   function secrets. Save it as `SUPABASE_PROD_ACCESS_TOKEN` in the GitHub
+   environment `prod`, and limit the environment to the branch `main`.
+3. Make a long random `WALLET_MASTER_KEY`, keep a copy in a password manager, and
    save it in Supabase under Edge Functions > Secrets. Use a different one from
    dev. If it is lost or changed, no saved wallet can be opened again.
-5. Set `PROD_ENABLED` to `true`, then merge `develop` into `main`.
-6. Once the site is up, set `PROD_URL` to start the hourly test.
+4. Set `PROD_ENABLED` to `true`, then merge `develop` into `main`.
+5. Once the site is up, set `PROD_URL` to start the hourly test.
 
 Before the first tester: an email service (Supabase's own only writes to the
 project's team) and daily backups, which the free plan doesn't have.

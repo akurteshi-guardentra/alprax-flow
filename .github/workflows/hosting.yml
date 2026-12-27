@@ -51,23 +51,13 @@ jobs:
       url: ${{ steps.deploy.outputs.url }}
     env:
       TARGET: ${{ github.event_name == 'push' && github.ref_name == 'main' && 'prod' || 'dev' }}
-      VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
-      VITE_SUPABASE_PROJECT_ID: ${{ vars.SUPABASE_PROJECT_ID }}
+      # Prod's own project. These are public values. Dev uses the project in .env.
+      VITE_SUPABASE_URL: ${{ github.event_name == 'push' && github.ref_name == 'main' && 'https://pbkkquaaapqrtainsomy.supabase.co' || vars.SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'push' && github.ref_name == 'main' && 'sb_publishable_n4oZMzmI_OTI4_yZiMcwDw_mhdU5H_E' || vars.SUPABASE_PUBLISHABLE_KEY }}
+      VITE_SUPABASE_PROJECT_ID: ${{ github.event_name == 'push' && github.ref_name == 'main' && 'pbkkquaaapqrtainsomy' || vars.SUPABASE_PROJECT_ID }}
       # Public key of the dev payment server. The Dev backend workflow made it.
       VITE_STELLAR_AUTH_KEY: ${{ vars.STELLAR_AUTH_KEY || 'GB46TVA2DMGHPXCTJG24KDBWNGBXXQ5UUJTPMAU2ZVCV6JY6KPJWQ7S5' }}
     steps:
-      - name: Require prod's own settings
-        if: env.TARGET == 'prod'
-        run: |
-          for name in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_PROJECT_ID; do
-            value="VITE_$name"
-            if [ -z "${!value}" ]; then
-              echo "::error::Set $name in the GitHub environment 'prod'"
-              exit 1
-            fi
-          done
-
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:

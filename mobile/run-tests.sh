@@ -23,6 +23,8 @@ run() {
     # The app's own log isn't shown: it holds the sign-in.
     echo "== Words on the screen when it failed"
     maestro hierarchy 2>/dev/null | grep -oE '"(text|accessibilityText|hintText)" *: *"[^"]+"' | sort -u || true
+    ls -l "$pictures"
+    if [ "$platform" = android ]; then timeout 30 node "$tests/../page-state.mjs" || true; fi
   fi
   return $result
 }

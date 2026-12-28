@@ -49,13 +49,19 @@ async function ask(method, params = {}) {
   }
 }
 const wanted = process.argv[2];
+const aboveKeyboard = process.argv[3] === 'above-keyboard';
 const look = async () => (await ask('Runtime.evaluate', { returnByValue: true, expression: `({
   path: location.pathname, visible: document.visibilityState, focused: document.hasFocus(),
   inert: document.querySelectorAll('[inert]').length, hidden: document.querySelectorAll('[aria-hidden=true]').length,
   size: [innerWidth, innerHeight], root: document.getElementById('root')?.getBoundingClientRect().height,
+  keys: document.documentElement.dataset.keys ?? 'closed', seen: [visualViewport.offsetTop, visualViewport.height],
+  button: (box => box && [box.top, box.bottom])([...document.querySelectorAll('button')]
+    .find(button => button.innerText.trim() === ${JSON.stringify(wanted ?? '')})?.getBoundingClientRect()),
   words: document.body.innerText.slice(0, 600), browser: navigator.userAgent,
 })` }))?.result?.value;
-const right = page => !!page && page.visible === 'visible' && page.inert === 0 && page.words.split('\n').includes(wanted);
+const right = page => !!page && page.visible === 'visible' && page.inert === 0 && page.words.split('\n').includes(wanted)
+  && (!aboveKeyboard || (page.keys !== 'closed' && !!page.button
+    && page.button[0] >= page.seen[0] && page.button[1] <= page.seen[0] + page.seen[1]));
 let page = await look();
 for (let tries = 0; wanted && !right(page) && tries < 60; tries++) {
   await new Promise(done => setTimeout(done, 1000));
@@ -65,4 +71,4 @@ console.log(JSON.stringify(page, null, 1));
 const { nodes = [] } = await ask('Accessibility.getFullAXTree') ?? {};
 console.log('Readable names:', nodes.filter(node => !node.ignored && node.name?.value).length);
 socket?.close();
-if (wanted && !right(page)) { console.error(`The page doesn't show "${wanted}"`); process.exit(1); }
+if (wanted && !right(page)) { console.error(`The page doesn't show "${wanted}"${aboveKeyboard ? ' above the open keyboard' : ''}`); process.exit(1); }

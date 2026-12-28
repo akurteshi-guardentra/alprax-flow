@@ -1,0 +1,12 @@
+# The form to find a person, with the phone's keyboard open.
+appId: com.alprax.app
+---
+- tapOn:
+    text: "Send"
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: "Send to someone new.*"
+    timeout: 30000
+- tapOn: "Send to someone new.*"
+- tapOn: "Their email or @username"
+- inputText: ${PAYEE}

@@ -1,8 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Actions, AppButton, Line, RoundIcon, Screen, StepNumber } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { testIdCheckOpen } from '@/hooks/useIdentityCheck';
 import { AbstractAccountService } from '@/services/account/AbstractAccountService';
 import { supabase } from '@/integrations/supabase/client';
 import { t } from '@/lib/language';
@@ -14,6 +16,7 @@ interface OnboardingFlowProps {
 /** First visit: gets the account ready to hold money, and says what comes next. */
 export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
   const { user, loading } = useAuth();
+  const navigate = useNavigate();
   const ownerId = loading ? null : user?.id ?? null;
   const scope = useMemo(() => ({ ownerId }), [ownerId]);
   const committed = useRef<typeof scope | null>(null);
@@ -66,6 +69,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
       </Screen>
     );
   }
+  const idCheckOpen = testIdCheckOpen();
   const ready = step === 'ready', working = step === 'working';
   const firstName: unknown = user?.user_metadata?.first_name;
   const done = <RoundIcon done icon={Check} />;
@@ -74,10 +78,13 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
       <ol>
         <li className="flex items-center gap-3.5 py-2"><Line lead={done} title={t('Create your account')} detail={t('Done')} /></li>
         <li className="flex items-center gap-3.5 py-2"><Line lead={ready ? done : <StepNumber>2</StepNumber>} title={t('Get it ready for money')} detail={ready ? t('Done') : t('It takes a moment')} /></li>
-        <li className="flex items-center gap-3.5 py-2"><Line lead={<StepNumber>3</StepNumber>} title={t('Confirm who you are')} detail={t("Later, with your passport or ID card. This isn't open yet.")} /></li>
+        <li className="flex items-center gap-3.5 py-2"><Line lead={<StepNumber>3</StepNumber>} title={t('Confirm who you are')} detail={idCheckOpen ? t('With your passport or ID card. You need this before you can send money.') : t("Later, with your passport or ID card. This isn't open yet.")} /></li>
       </ol>
       <Actions>
-        {ready ? <AppButton onClick={leave}>{t('Go to Home')}</AppButton> : <>
+        {ready ? <>
+          {idCheckOpen && <AppButton onClick={() => { leave(); navigate('/kyc'); }}>{t('Go to the ID check')}</AppButton>}
+          <AppButton tone={idCheckOpen ? 'secondary' : 'primary'} onClick={leave}>{t('Go to Home')}</AppButton>
+        </> : <>
           <AppButton disabled={working} onClick={() => void getReady()}>{working ? t('Getting it ready…') : t('Get my account ready')}</AppButton>
           <AppButton tone="secondary" disabled={working} onClick={leave}>{t('Look around first')}</AppButton>
         </>}

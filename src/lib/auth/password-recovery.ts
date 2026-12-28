@@ -23,9 +23,14 @@ export interface RecoveryClient {
   updatePassword(password: string): Promise<string>;
   dispose(): void;
 }
+/** The server didn't take this password, and nothing else is wrong. */
+export class PasswordRefused extends Error {}
 export type RecoveryStatus = 'unavailable' | 'captured' | 'checking' | 'code' | 'verifying' | 'ready' | 'updating' | 'success' | 'invalid';
 export interface RecoverySnapshot { status: RecoveryStatus; generation: number }
-export interface RecoveryLease { verifyCode(code: string): Promise<boolean>; submit(password: string): Promise<boolean>; release(): void }
+export interface RecoveryLease { verifyCode(code: string): Promise<boolean>; 
+  /** 'refused' when only the password was the problem: the link still works. */
+  submit(password: string): Promise<boolean | 'refused'>;
+  release(): void }
 
 export function createPasswordRecovery(source: RecoveryAuthSource, createClient: () => RecoveryClient, now = Date.now) {
   let generation = 0;
@@ -131,7 +136,12 @@ export function createPasswordRecovery(source: RecoveryAuthSource, createClient:
             if (updatedOwner !== owner) throw new Error('Recovery owner mismatch');
             clear('success');
             return true;
-          } catch {
+          } catch (reason) {
+            if (reason instanceof PasswordRefused && lease.active && valid(candidate)) {
+              mutationLease = null;
+              publish('ready');
+              return 'refused';
+            }
             if (lease.active && valid(candidate)) clear('invalid');
             return false;
           }

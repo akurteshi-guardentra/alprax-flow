@@ -38,6 +38,7 @@ it('gives the recovery code first, then adds the app, and is on only after a rig
   expect(await screen.findByRole('img', { name: 'Code for your sign-in app' })).toBeInTheDocument();
   expect(m.unenroll).toHaveBeenCalledExactlyOnceWith({ factorId: 'unfinished' });
   expect(screen.getByText('ABC234')).toBeInTheDocument();
+  await press('Continue');
   await type('000000'); await press('Turn on sign-in codes');
   await waitFor(() => expect(m.error).toHaveBeenCalledOnce());
   expect(screen.queryByRole('heading', { name: 'Sign-in codes are on' })).toBeNull();

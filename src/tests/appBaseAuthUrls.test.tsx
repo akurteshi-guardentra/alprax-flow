@@ -35,10 +35,15 @@ describe.each(['/', '/alprax-flow/'])('auth callback hosting %s', base => {
   it('Signup preserves app-local canonical consent next in its email callback', async () => {
     const next = '/oauth/consent?authorization_id=fixture'; mocks.location.search = '?next=' + encodeURIComponent(next);
     render(<Signup />);
-    for (const [label, value] of [['Where do you live?', 'DE'], ['First name', 'Test'], ['Last name', 'User'], ['Email', 'fixture@example.invalid'], ['Password', 'synthetic-password']]) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    for (const step of [{ Country: 'DE' }, { 'First name': 'Test', 'Last name': 'User' }, { Email: 'fixture@example.invalid' }, { Password: 'synthetic-password' }]) {
+      const next = screen.queryByRole('button', { name: 'Continue' });
+      for (const [label, value] of Object.entries(step)) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      if (next) fireEvent.click(next);
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
     await waitFor(() => expect(mocks.signup).toHaveBeenCalled());
     expect(mocks.signup.mock.calls[0][0].options.emailRedirectTo).toBe(`https://fixture.invalid${base}oauth/consent?authorization_id=fixture`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to sign in' }));
     expect(mocks.navigate).toHaveBeenCalledWith('/login?next=' + encodeURIComponent(next));
   });
   it('unauthenticated consent redirects to hosted login with app-local next and no fragment transport', async () => {

@@ -1,11 +1,13 @@
 
-import { Fragment, useEffect } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Loader2 } from 'lucide-react';
-import { consumeNextOr, withNext } from '@/lib/next-redirect';
+import { getNextParam, withNext } from '@/lib/next-redirect';
+import { forgetPayLink, keepPayLink } from '@/lib/pay-link';
 import { needsSecondStep } from '@/lib/auth/second-step';
 import { t } from '@/lib/language';
+import { toast } from 'sonner';
 
 interface AuthGuardProps {
   children: React.ReactNode;
@@ -24,15 +26,23 @@ export function AuthGuard({
   const signedIn = Boolean(user) && !needsSecondStep(session);
   const navigate = useNavigate();
   const location = useLocation();
+  const wasIn = useRef(false);
 
   useEffect(() => {
     if (!loading) {
       if (requireAuth && !signedIn) {
-        const here = location.pathname + location.search;
-        navigate(withNext(redirectTo, here));
+        // After signing out, the next person starts at Home and not on this page.
+        if (wasIn.current) { wasIn.current = false; forgetPayLink(); navigate(redirectTo); return; }
+        keepPayLink(location.pathname, location.hash);
+        if (new URLSearchParams(location.hash.slice(1)).get('error_code') === 'otp_expired') {
+          toast.info(t('This link was already used or is too old. Sign in, or ask for a new one.'), { id: 'old-link', duration: 10_000 });
+        }
+        navigate(withNext(redirectTo, location.pathname + location.search));
       } else if (!requireAuth && signedIn) {
-        navigate(consumeNextOr('/dashboard'));
+        // From this page's own address: the browser's may already show the next page while that one loads.
+        navigate(getNextParam(location.search) ?? '/dashboard', { replace: true });
       }
+      wasIn.current = signedIn;
     }
   }, [signedIn, loading, requireAuth, navigate, redirectTo, location]);
 

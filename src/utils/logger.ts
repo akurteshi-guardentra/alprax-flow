@@ -67,43 +67,24 @@ class Logger {
     }
   }
 
-  private async sendToBackend(entry: LogEntry) {
-    if (this.environment === 'production') {
-      try {
-        // Send to logging service in production
-        await fetch('/api/logs', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(entry)
-        })
-      } catch (error) {
-        console.warn('Failed to send log to backend:', error)
-      }
-    }
-  }
-
   debug(message: string, context?: LogContext) {
     const entry = this.createLogEntry('debug', message, context)
     console.debug('[DEBUG]', entry)
-    this.sendToBackend(entry)
   }
 
   info(message: string, context?: LogContext) {
     const entry = this.createLogEntry('info', message, context)
     console.info('[INFO]', entry)
-    this.sendToBackend(entry)
   }
 
   warn(message: string, context?: LogContext) {
     const entry = this.createLogEntry('warn', message, context)
     console.warn('[WARN]', entry)
-    this.sendToBackend(entry)
   }
 
   error(message: string, context?: LogContext) {
     const entry = this.createLogEntry('error', message, context)
     console.error('[ERROR]', entry)
-    this.sendToBackend(entry)
   }
 
   // Transaction-specific logging

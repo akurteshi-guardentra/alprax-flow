@@ -56,7 +56,8 @@ try {
       $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
     create or replace function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid $$;
     alter table auth.users add column if not exists phone text, add column if not exists phone_confirmed_at timestamptz,
-      add column if not exists email_confirmed_at timestamptz;
+      add column if not exists email_confirmed_at timestamptz, add column if not exists is_sso_user boolean not null default false;
+    create unique index if not exists users_email_partial_key on auth.users (email) where (is_sso_user = false);
     grant select on auth.mfa_factors to postgres;
     grant all on auth.sessions to postgres;
     grant usage on schema auth to anon, authenticated, service_role;
@@ -102,6 +103,15 @@ try {
   await sql(as('authenticated', lena, `update public.profiles set full_name = 'Lena' where true`));
   assert.equal(await sql(`select string_agg(coalesce(full_name, '-'), ',' order by id) from public.profiles`), 'Lena,-');
   await rejects(as('authenticated', lena, `update public.profiles set kyc_level = 'verified'`), /set by the backend/);
+
+  // A person is found by confirmed email, however it is typed, through the index and not by reading every account.
+  const search = email => as('service_role', null, `select user_id, email from public.find_person('${arben}', 'email', '${email}')`);
+  assert.equal(await sql(search('lena@example.com')), '');
+  await sql(`update auth.users set email_confirmed_at = now() where id = '${lena}'`, 'supabase_admin');
+  assert.equal(await sql(search('Lena@Example.com')), `${lena}|lena@example.com`);
+  const plan = query => sql(`set enable_seqscan = off; explain ${query}`, 'supabase_admin');
+  assert.match(await plan(`select id from auth.users u where u.email = lower('Lena@Example.com') and not u.is_sso_user`), /users_email_partial_key/);
+  assert.match(await plan(`select from stellar_payments.wallets where owner_id = '${lena}'`), /wallets_owner/);
 
   // Signed-out visitors reach nothing. Backend records are closed to everyone else.
   await rejects(as('anon', null, 'select * from public.profiles'), /permission denied/);

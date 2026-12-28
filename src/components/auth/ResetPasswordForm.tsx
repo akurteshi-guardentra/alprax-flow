@@ -1,12 +1,13 @@
 import { useState, useRef, useLayoutEffect } from 'react';
 import { AlertTriangle, Check } from 'lucide-react';
 import { Actions, AppButton, PasswordField } from '@/components/app/ui';
+import { MIN_PASSWORD } from '@/lib/auth/password';
 import { t, type Text } from '@/lib/language';
 import { toast } from "sonner";
 
 interface Strength { score: number; message: Text }
 
-export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (password: string) => Promise<boolean> }) => {
+export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (password: string) => Promise<boolean | 'refused'> }) => {
   const mounted = useRef(false);
   const submitting = useRef(false);
   useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -79,12 +80,20 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
       return;
     }
 
+    // The server refuses it too, but by then the link would be used up.
+    if (password.length < MIN_PASSWORD) {
+      toast.error(t('Choose a password with at least {count} characters', { count: MIN_PASSWORD }));
+      return;
+    }
+
     submitting.current = true;
     setIsLoading(true);
     try {
       const success = await onSubmitPassword?.(password) ?? false;
       if (!mounted.current) return;
-      if (success) {
+      if (success === 'refused') {
+        toast.error(t('Choose a different password. This one is too easy to guess, or you already use it.'));
+      } else if (success) {
         setPassword(''); setConfirmPassword(''); setIsSuccess(true);
       } else {
         toast.error(t('Unable to reset your password. Open a fresh reset link and try again.'));
@@ -104,26 +113,26 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
       </div>
     );
   }
-  const same = password === confirmPassword;
+  const same = password === confirmPassword, long = password.length >= MIN_PASSWORD;
   return (
     <form onSubmit={handleSubmit}>
       <p className="ax-rest mb-4 text-app-muted">{t('Enter your new password below')}</p>
       <div className="ax-fields">
         <div>
-          <PasswordField label={t('New Password')} value={password} onChange={handlePasswordChange} autoComplete="new-password" required />
-          {password && (
+          <PasswordField label={t('New Password')} value={password} onChange={handlePasswordChange} hint={long ? undefined : t('At least {count} characters', { count: MIN_PASSWORD })} autoComplete="new-password" required />
+          {long && (
             <div className="mt-2">
               <div aria-hidden className="flex h-1.5 gap-1.5">
                 {[1, 2, 3, 4].map(part => <div key={part} className={`flex-1 rounded-full ${part <= passwordStrength.score ? (passwordStrength.score < 3 ? 'bg-app-accent' : 'bg-app-success') : 'bg-app-line'}`} />)}
               </div>
-              <p className="mt-1.5 text-sm text-app-muted">{t(passwordStrength.message)}</p>
+              <p className="ax-roomy mt-1.5 text-sm text-app-muted">{t(passwordStrength.message)}</p>
             </div>
           )}
         </div>
         <div>
           <PasswordField label={t('Confirm Password')} value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" required />
           {confirmPassword && (
-            <div className={`mt-2 flex items-center gap-1.5 text-sm font-semibold ${same ? 'text-app-success' : 'text-app-link'}`}>
+            <div className={`${same ? 'ax-roomy ' : ''}mt-2 flex items-center gap-1.5 text-sm font-semibold ${same ? 'text-app-success' : 'text-app-link'}`}>
               {same ? <Check aria-hidden className="h-4 w-4" /> : <AlertTriangle aria-hidden className="h-4 w-4" />}
               <p>{same ? t('Passwords match') : t("Passwords don't match")}</p>
             </div>

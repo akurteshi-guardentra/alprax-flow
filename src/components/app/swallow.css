@@ -334,7 +334,7 @@ a:hover > .ax-face, button:hover > .ax-face { transform: scale(1.08) rotate(-4de
 @media (max-width: 719px) {
   [data-keys] .ax { top: var(--seen-top); bottom: auto; height: var(--seen-height); }
   [data-keys] .ax-nav, [data-keys] .ax-notice, [data-keys] .ax .ax-rest, [data-keys] .ax .ax-stage, [data-keys] .ax .ax-edge, [data-keys] .ax .ax-sub,
-  [data-keys] .ax .ax-push > :not(:first-child), [data-keys] .ax .ax-note:not([role]), [data-keys] .ax[data-view='pick'] h1, [data-keys='low'] .ax .ax-hero { display: none; }
+  [data-keys] .ax .ax-push > :not(:first-child), [data-keys] .ax .ax-note:not([role]), [data-keys] .ax[data-view='pick'] h1, [data-keys='low'] .ax .ax-hero, [data-keys='low'] .ax .ax-roomy { display: none; }
   [data-keys] .ax[data-view] .ax-hero { min-height: 0; }
   [data-keys] .ax[data-view] .ax-sc { flex-direction: row; align-items: center; gap: 10px; padding: calc(6px + env(safe-area-inset-top)) 16px 0; }
   [data-keys] .ax .ax-top { flex: none; min-height: 44px; font-size: 0; }
@@ -347,6 +347,7 @@ a:hover > .ax-face, button:hover > .ax-face { transform: scale(1.08) rotate(-4de
   [data-keys] .ax .ax-code input { height: 52px; }
   [data-keys] .ax textarea.ax-control { height: 72px; padding-block: 8px; }
   [data-keys] .ax .ax-fields { gap: 8px; }
+  [data-keys='low'] .ax .ax-fields { gap: 1px; }
   [data-keys] .ax .ax-fields label { margin-bottom: 2px; }
   [data-keys] .ax .ax-btn { min-height: 48px; }
   [data-keys] .ax .ax-push { padding-top: 8px; padding-bottom: 8px; }

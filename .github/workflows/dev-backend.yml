@@ -93,6 +93,7 @@ jobs:
           add account_service.notices 20261227150000_messages_notices_and_account.sql
           add stellar_payments.attempts_received 20261228010000_payment_senders.sql
           add stellar_payments.wallets_owner 20261228015000_faster_lookups.sql
+          add stellar_payments.helpers 20261228020000_opening_helpers.sql
           # Both only set rules and are safe to repeat. The second needs the first.
           for name in 20261227110000_close_unused_browser_writes 20261227180000_business_badge_and_family_reads; do
             { echo 'begin;'; cat "supabase/migrations/$name.sql"; echo 'commit;'; } > "$RUNNER_TEMP/migration.sql"

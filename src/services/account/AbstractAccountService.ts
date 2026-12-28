@@ -34,7 +34,7 @@ export class AbstractAccountService {
       scope = await captureCreationOwner(userId, isCurrent);
       scope.assertCurrent();
       const { data: profile, error: profileError } = await supabase.from('profiles')
-        .select('id, user_account_id').eq('id', userId)
+        .select('id, user_account_id, full_name, country').eq('id', userId)
         .setHeader('Authorization', `Bearer ${scope.token}`).single();
       await scope.check(); scope.assertCurrent();
       if (profileError || !profile || profile.id !== userId) throw new Error('Account profile unavailable');
@@ -54,6 +54,8 @@ export class AbstractAccountService {
         await scope.check(); scope.assertCurrent();
         if (error || updated?.id !== userId || updated.user_account_id !== accountId) throw new Error('Account profile update unavailable');
       }
+      await this.fillProfile(userId, profile, scope.token);
+      await scope.check(); scope.assertCurrent();
       const account = await this.getAccount(userId);
       await scope.check(); scope.assertCurrent();
       if (!account || account.accountId === 'N/A') throw new Error('Account setup could not be confirmed');
@@ -63,6 +65,22 @@ export class AbstractAccountService {
       creatingOwners.delete(userId);
     }
   }
+  /**
+   * Copies the name and country given at sign-up to the profile, where others find them.
+   * Never replaces what is there. Without them people only see an email or @username.
+   */
+  private static async fillProfile(userId: string, profile: { full_name: string | null; country: string | null }, token: string): Promise<void> {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user?.id !== userId) return;
+    const said = (key: string) => { const value: unknown = user.user_metadata?.[key]; return typeof value === 'string' ? value.trim().slice(0, 100) : ''; };
+    const name = [said('first_name'), said('last_name')].filter(Boolean).join(' '), country = said('country');
+    const missing = { ...(!profile.full_name?.trim() && name ? { full_name: name } : {}), ...(!profile.country && country ? { country } : {}) };
+    if (Object.keys(missing).length === 0) return;
+    // A failure leaves them to be typed in under "Your details". The account works without them.
+    const { error } = await supabase.from('profiles').update(missing).eq('id', userId).setHeader('Authorization', `Bearer ${token}`);
+    if (error) console.warn('Profile details not filled in');
+  }
+
   /** Whether setup has finished. Accounts from before the test euros have to finish it again. */
   static async isReady(userId: string): Promise<boolean> {
     const [profile, wallet] = await Promise.all([

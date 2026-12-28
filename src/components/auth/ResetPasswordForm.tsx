@@ -1,12 +1,13 @@
 import { useState, useRef, useLayoutEffect } from 'react';
 import { AlertTriangle, Check } from 'lucide-react';
 import { Actions, AppButton, PasswordField } from '@/components/app/ui';
+import { MIN_PASSWORD } from '@/lib/auth/password';
 import { t, type Text } from '@/lib/language';
 import { toast } from "sonner";
 
 interface Strength { score: number; message: Text }
 
-export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (password: string) => Promise<boolean> }) => {
+export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (password: string) => Promise<boolean | 'refused'> }) => {
   const mounted = useRef(false);
   const submitting = useRef(false);
   useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -79,12 +80,20 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
       return;
     }
 
+    // The server refuses it too, but by then the link would be used up.
+    if (password.length < MIN_PASSWORD) {
+      toast.error(t('Choose a password with at least {count} characters', { count: MIN_PASSWORD }));
+      return;
+    }
+
     submitting.current = true;
     setIsLoading(true);
     try {
       const success = await onSubmitPassword?.(password) ?? false;
       if (!mounted.current) return;
-      if (success) {
+      if (success === 'refused') {
+        toast.error(t('Choose a different password. This one is too easy to guess, or you already use it.'));
+      } else if (success) {
         setPassword(''); setConfirmPassword(''); setIsSuccess(true);
       } else {
         toast.error(t('Unable to reset your password. Open a fresh reset link and try again.'));
@@ -110,7 +119,7 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
       <p className="mb-4 text-app-muted">{t('Enter your new password below')}</p>
       <div className="space-y-4">
         <div>
-          <PasswordField label={t('New Password')} value={password} onChange={handlePasswordChange} autoComplete="new-password" required />
+          <PasswordField label={t('New Password')} value={password} onChange={handlePasswordChange} hint={t('At least {count} characters', { count: MIN_PASSWORD })} autoComplete="new-password" required />
           {password && (
             <div className="mt-2">
               <div aria-hidden className="flex h-1.5 gap-1.5">

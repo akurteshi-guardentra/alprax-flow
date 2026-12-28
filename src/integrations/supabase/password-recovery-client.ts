@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { authenticatorFactorId, needsSecondStep } from '@/lib/auth/second-step';
 import { isRecoveryCode, signInWithRecoveryCode } from '@/lib/auth/recovery-code';
-import { createPasswordRecovery, type RecoveryAuthSource, type RecoveryClient } from '@/lib/auth/password-recovery';
+import { createPasswordRecovery, PasswordRefused, type RecoveryAuthSource, type RecoveryClient } from '@/lib/auth/password-recovery';
 
 /** The isolated SDK client never shares session storage or broadcasts with the app.
  * autoRefreshToken:false disables background refresh; SDK operations may still
@@ -47,7 +47,9 @@ export function attachPasswordRecovery(source: RecoveryAuthSource, url: string, 
       },
       async updatePassword(password) {
         if (!client) throw new Error('Recovery closed');
-        return ownerOf(await client.auth.updateUser({ password }));
+        const result = await client.auth.updateUser({ password });
+        if (result.error?.code === 'weak_password' || result.error?.code === 'same_password') throw new PasswordRefused();
+        return ownerOf(result);
       },
       dispose() {
         const previous = client; client = null;

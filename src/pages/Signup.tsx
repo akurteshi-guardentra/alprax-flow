@@ -3,17 +3,17 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Actions, AppButton, PasswordField, Screen, SelectField, TextField, TextLink } from '@/components/app/ui';
 import { supabase } from '@/integrations/supabase/client';
-import { absoluteAppUrl } from '@/lib/app-base';
+import { ConfirmEmail } from '@/components/auth/ConfirmEmail';
 import { SIGNUP_COUNTRIES } from '@/lib/constants/countries';
-import { getNextParam, withNext } from '@/lib/next-redirect';
+import { MIN_PASSWORD } from '@/lib/auth/password';
+import { afterConfirming, getNextParam, withNext } from '@/lib/next-redirect';
 import { currentLanguage, serverText, t } from '@/lib/language';
-
-const MIN_PASSWORD = 10;
 
 const Signup = () => {
   const navigate = useNavigate();
   const [form, setForm] = useState({ country: '', firstName: '', lastName: '', email: '', password: '' });
   const [isLoading, setIsLoading] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const set = (field: keyof typeof form) => (event: { target: { value: string } }) => setForm(current => ({ ...current, [field]: event.target.value }));
   const toLogin = () => {
     const next = getNextParam();
@@ -37,15 +37,14 @@ const Signup = () => {
         email,
         password: form.password,
         options: {
-          emailRedirectTo: absoluteAppUrl(getNextParam() ?? '/dashboard'),
+          emailRedirectTo: afterConfirming(),
           data: { first_name: firstName, last_name: lastName, country: form.country, language: currentLanguage() },
         },
       });
       if (error) throw error;
       if (data.user) {
-        toast.success(t('Account created. Please check your email to confirm it.'));
         if (data.session) navigate(getNextParam() ?? '/dashboard');
-        else toLogin();
+        else setSentTo(email);
       }
     } catch (error) {
       toast.error(serverText(error, 'We could not create your account. Please try again.'));
@@ -54,6 +53,7 @@ const Signup = () => {
     }
   };
 
+  if (sentTo) return <ConfirmEmail email={sentTo} onBack={toLogin} />;
   return (
     <Screen title={t('Create your account')} onBack={() => navigate('/welcome')}>
       <form onSubmit={handleSignUp}>

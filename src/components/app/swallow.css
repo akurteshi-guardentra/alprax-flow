@@ -7,7 +7,7 @@
 :root {
   --ax-ink: #3b1a3f; --ax-mute: #765a75; --ax-card: #fffaf2; --ax-lift: #fff; --ax-field: #fff; --ax-soft: #fbe8dc; --ax-line: #3b1a3f1a; --ax-edge: #9a8099;
   --ax-red: #cf2946; --ax-red2: #a81733; --ax-link: #b81f3c; --ax-in: #17705f; --ax-on-in: #fffaf2;
-  --ax-s1: #a9dcf0; --ax-s2: #dff0ea; --ax-s3: #ffe9c9; --ax-sun: #ffc84e; --ax-halo: #ffe39a; --ax-cloud: #fff;
+  --ax-s1: #a9dcf0; --ax-s2: #dff0ea; --ax-s3: #ffe9c9; --ax-sun: #ffc84e; --ax-halo: #ffe39a73; --ax-halo2: #ffe39a38; --ax-cloud: #fff;
   --ax-m1: #cdbfe6; --ax-m2: #ac9bd3; --ax-snow: #f6f1ff; --ax-h1: #b4d9a0; --ax-h2: #94c98c; --ax-g1: #74b77c; --ax-g2: #539b69; --ax-path: #f3d8a8;
   --ax-w1: #62bdd9; --ax-w2: #a4deec; --ax-tree: #4f9a66; --ax-tree2: #3c8156; --ax-trunk: #8d5a44;
   --ax-wa: #fff0d8; --ax-wb: #ffd3a4; --ax-wc: #f6b9b2; --ax-wd: #cfe3ee; --ax-roof: #dd5a49; --ax-roof2: #b9404a; --ax-win: #7fb7cf; --ax-lit: #fff3c9;
@@ -17,7 +17,7 @@
   :root {
     --ax-ink: #fff1e2; --ax-mute: #cdb6d2; --ax-card: #2c1d45; --ax-lift: #3a2959; --ax-field: #432f63; --ax-soft: #432f63; --ax-line: #ffffff1f; --ax-edge: #a58fb4;
     --ax-red: #d63450; --ax-red2: #b0213d; --ax-link: #ff9aa8; --ax-in: #7fe0c4; --ax-on-in: #1c1a47;
-    --ax-s1: #1c1a47; --ax-s2: #4a3473; --ax-s3: #c9707d; --ax-sun: #fff0cf; --ax-halo: #8b74b5; --ax-cloud: #6b5594;
+    --ax-s1: #1c1a47; --ax-s2: #4a3473; --ax-s3: #c9707d; --ax-sun: #fff0cf; --ax-halo: #8b74b573; --ax-halo2: #8b74b538; --ax-cloud: #6b5594;
     --ax-m1: #5c4a8c; --ax-m2: #473a78; --ax-snow: #8c7cba; --ax-h1: #3b4f7a; --ax-h2: #33466c; --ax-g1: #2f5a68; --ax-g2: #234653; --ax-path: #7d6a86;
     --ax-w1: #33589a; --ax-w2: #5f83c4; --ax-tree: #27505a; --ax-tree2: #1e404b; --ax-trunk: #4b3350;
     --ax-wa: #8d77a6; --ax-wb: #80618f; --ax-wc: #7a5488; --ax-wd: #6f73a5; --ax-roof: #8f3b5c; --ax-roof2: #6f2c50; --ax-win: #ffd36b; --ax-lit: #fff0cf;
@@ -39,7 +39,7 @@
 .ax-layer { position: absolute; left: 0; top: 0; width: 1px; height: 1px; max-width: none; transform-origin: 0 0; will-change: transform; overflow: visible; pointer-events: none; }
 .ax-person { pointer-events: auto; cursor: pointer; transition: translate .35s cubic-bezier(.3, 1.8, .5, 1); }
 .ax-person:hover { translate: 0 -9px; }
-.ax-sun { position: absolute; width: 120px; height: 120px; border-radius: 50%; background: var(--ax-sun); box-shadow: 0 0 0 26px var(--ax-halo); box-shadow: 0 0 0 26px color-mix(in srgb, var(--ax-halo) 45%, transparent), 0 0 0 60px color-mix(in srgb, var(--ax-halo) 22%, transparent); }
+.ax-sun { position: absolute; width: 120px; height: 120px; border-radius: 50%; background: var(--ax-sun); box-shadow: 0 0 0 26px var(--ax-halo), 0 0 0 60px var(--ax-halo2); }
 .ax-clouds { position: absolute; left: 0; right: 0; overflow: hidden; }
 .ax-cloud { position: absolute; left: 0; overflow: visible; fill: var(--ax-cloud); opacity: .85; animation: ax-cloud 90s linear infinite; }
 .ax-ground { position: absolute; left: 0; right: 0; bottom: 0; background: var(--ax-g2); }

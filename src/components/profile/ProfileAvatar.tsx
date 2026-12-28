@@ -10,6 +10,7 @@ import { motion } from "framer-motion";
 import { useOptimizedAnimations } from "@/hooks/use-optimized-animations";
 import { useNetworkAwareLoading } from "@/hooks/use-network-aware-loading";
 import { useDataSaverMode } from "@/hooks/use-data-saver";
+import { t } from "@/lib/language";
 
 interface ProfileAvatarProps {
   profile: Profile | null;
@@ -68,7 +69,7 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
     if (!file) return;
     const maxSizeMB = isDataSaverEnabled ? 1 : 2;
     if (file.size > maxSizeMB * 1024 * 1024) {
-      toast.error(`Avatar image must be less than ${maxSizeMB}MB`);
+      toast.error(t('Avatar image must be less than {size}MB', { size: maxSizeMB }));
       return;
     }
     const extensions: Record<string, string> = {
@@ -76,7 +77,7 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
     };
     const extension = Object.prototype.hasOwnProperty.call(extensions, file.type) ? extensions[file.type] : undefined;
     if (!extension) {
-      toast.error("Only JPEG, PNG and GIF formats are supported");
+      toast.error(t('Only JPEG, PNG and GIF formats are supported'));
       return;
     }
     const operation = {};
@@ -100,11 +101,11 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
       if (!current()) return;
       if (error || data?.id !== ownerId) throw new Error('Avatar profile update unavailable');
       setUploaded({ scope, url: urlData.publicUrl });
-      toast.success("Avatar updated successfully!");
+      toast.success(t('Avatar updated successfully!'));
     } catch {
       if (current()) {
         console.error('Avatar update failed');
-        toast.error("Failed to upload avatar");
+        toast.error(t('Failed to upload avatar'));
       }
     } finally {
       if (current() && pending.current === operation) {
@@ -123,10 +124,10 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
   // Optimized display avatar or fallback
   const avatarUrl = uploaded?.scope === scope ? uploaded.url : profile?.avatar_url ?? null;
   const optimizedAvatarUrl = getOptimizedAvatarUrl(ownsProfile ? avatarUrl : null);
-  if (!ownsProfile) return <p role="status">{authLoading ? "Loading avatar..." : "Avatar unavailable for this account."}</p>;
+  if (!ownsProfile) return <p role="status">{authLoading ? t('Loading avatar...') : t('Avatar unavailable for this account.')}</p>;
 
   return (
-    <div className="flex justify-center mb-6">
+    <div className="mb-5 flex justify-center">
       <motion.div 
         className="relative"
         initial={shouldAnimate ? { scale: 0.9, opacity: 0 } : undefined}
@@ -134,24 +135,24 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
         transition={getTransition({ type: 'spring', stiffness: 300, damping: 25 })}
       >
         <div 
-          className={`${isLowEndDevice ? 'w-20 h-20' : 'w-24 h-24'} rounded-full bg-white/10 flex items-center justify-center overflow-hidden`}
+          className={`${isLowEndDevice ? 'w-20 h-20' : 'w-24 h-24'} rounded-full bg-app-soft flex items-center justify-center overflow-hidden`}
         >
           {optimizedAvatarUrl ? (
             <img 
               src={optimizedAvatarUrl} 
-              alt="Profile" 
+              alt={t('Profile')} 
               className="w-full h-full object-cover"
               loading="lazy"
               onError={() => { if (current()) setUploaded({ scope, url: null }); }}
             />
           ) : (
-            <User className={`${isLowEndDevice ? 'h-10 w-10' : 'h-12 w-12'} text-white/60`} />
+            <User className={`${isLowEndDevice ? 'h-10 w-10' : 'h-12 w-12'} text-app-muted`} />
           )}
         </div>
         
         <input
           type="file"
-          aria-label="Upload avatar"
+          aria-label={t('Upload avatar')}
           ref={fileInputRef}
           className="hidden"
           accept="image/jpeg,image/png,image/gif"
@@ -160,8 +161,8 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
         
         <Button 
           size="icon"
-          aria-label="Choose avatar"
-          className="absolute bottom-0 right-0 rounded-full bg-primary hover:bg-primary/90"
+          aria-label={t('Choose avatar')}
+          className="absolute -bottom-1 -right-3 h-11 w-11 rounded-full bg-app-accent text-white hover:bg-app-accent"
           onClick={triggerFileInput}
           disabled={uploading}
         >

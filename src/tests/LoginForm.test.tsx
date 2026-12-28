@@ -33,13 +33,13 @@ describe('LoginForm', () => {
     );
 
     // Check for important elements
-    expect(screen.getByPlaceholderText('Email')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Password')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
     expect(screen.getByText('Sign in')).toBeInTheDocument();
-    expect(screen.getByText('Forgot password?')).toBeInTheDocument();
+    expect(screen.getByText('Forgot your password?')).toBeInTheDocument();
     expect(screen.queryByText('Fingerprint')).not.toBeInTheDocument();
     expect(screen.queryByText('Number')).not.toBeInTheDocument();
-    expect(screen.getByText('Sign up')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create account' })).toBeInTheDocument();
   });
 
   it('calls onSubmit when form is submitted', async () => {
@@ -69,7 +69,7 @@ describe('LoginForm', () => {
     );
 
     // Click forgot password link
-    fireEvent.click(screen.getByText('Forgot password?'));
+    fireEvent.click(screen.getByText('Forgot your password?'));
 
     await waitFor(() => {
       expect(mockForgotPassword).toHaveBeenCalledTimes(1);
@@ -83,7 +83,7 @@ describe('LoginForm', () => {
       </BrowserRouter>
     );
 
-    expect(screen.getByText('Signing in...')).toBeInTheDocument();
+    expect(screen.getByText('Signing in…')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /signing in/i })).toBeDisabled();
   });
 
@@ -95,7 +95,7 @@ describe('LoginForm', () => {
     );
 
     // Initially password field should be of type "password"
-    const passwordField = screen.getByPlaceholderText('Password');
+    const passwordField = screen.getByLabelText('Password');
     expect(passwordField).toHaveAttribute('type', 'password');
 
     // Click the eye icon to show password

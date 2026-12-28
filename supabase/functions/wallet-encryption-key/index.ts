@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { secondStepMissing } from '../_shared/second-step.ts';
 
 /**
  * Returns a per-user wallet encryption key derived via HKDF from a
@@ -35,10 +36,17 @@ Deno.serve(async (req) => {
     const client = createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: authHeader } },
     });
-    const { data: userData, error } = await client.auth.getUser();
+    // The token must be passed: this client holds no session of its own.
+    const { data: userData, error } = await client.auth.getUser(authHeader.replace(/^Bearer /i, ''));
     if (error || !userData?.user) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), {
         status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    if (secondStepMissing(authHeader.replace(/^Bearer /i, ''), userData.user)) {
+      return new Response(JSON.stringify({ error: 'Finish signing in with your code first' }), {
+        status: 403,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }

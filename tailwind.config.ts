@@ -74,6 +74,18 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        // Approved app design. Day and night values live in src/components/app/swallow.css.
+        app: {
+          ink: "var(--ax-ink)",
+          muted: "var(--ax-mute)",
+          card: "var(--ax-card)",
+          soft: "var(--ax-soft)",
+          line: "var(--ax-line)",
+          accent: "var(--ax-red)",
+          link: "var(--ax-link)",
+          success: "var(--ax-in)",
+          "on-success": "var(--ax-on-in)",
+        },
         // Glass effect colors
         glass: {
           DEFAULT: "rgba(255, 255, 255, 0.1)",

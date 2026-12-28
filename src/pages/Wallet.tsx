@@ -3,6 +3,7 @@ import { StrKey } from '@stellar/stellar-sdk';
 import { useStellarAccount } from '@/hooks/useStellarAccount';
 import { StellarRecoveryStatus } from '@/components/transaction/StellarRecoveryStatus';
 import { StellarPaymentReview } from '@/components/transaction/StellarPaymentReview';
+import { testPaymentsEnabled } from '@/services/stellar/test-payments';
 
 export default function Wallet() {
   const { publicKey, accountData, isLoading, balanceUnavailable, refreshBalance } = useStellarAccount();
@@ -31,10 +32,10 @@ export default function Wallet() {
               <p className="break-all rounded-lg bg-slate-900 p-4 font-mono text-sm">{publicKey}</p>
               <Link to="/receive-money" className="inline-flex min-h-11 items-center rounded-lg bg-blue-600 px-5 font-medium">Receive test XLM</Link>
             </section>
-            <section aria-label="Sending status">
+            {!testPaymentsEnabled && <section aria-label="Sending status">
               <button type="button" disabled className="min-h-11 rounded-lg bg-slate-800 px-5 text-slate-400">Send unavailable</button>
               <p className="mt-2 text-sm text-slate-300">Sending is being validated. No transfer can be submitted here yet.</p>
-            </section>
+            </section>}
             <StellarRecoveryStatus source={publicKey} />
             <StellarPaymentReview source={publicKey} />
           </>

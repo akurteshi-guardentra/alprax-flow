@@ -2,7 +2,7 @@ import { createReviewedPayment } from './reviewed-payment';
 import { createDurablePaymentCheckpoint } from './durable-checkpoint';
 import { sendDurableAuthenticatedTestnetPayment } from './authenticated-wallet';
 import { requestAuthenticatedPayment } from './authenticated-payment-transport';
-import { recoverAuthenticatedPayment } from './authenticated-payment-recovery';
+import { settleSavedPayment } from './saved-payment';
 import type { createPaymentTransport } from './payment-transport';
 
 type Input = Parameters<typeof sendDurableAuthenticatedTestnetPayment>[0];
@@ -10,16 +10,18 @@ type Wallet = Omit<Parameters<typeof sendDurableAuthenticatedTestnetPayment>[1],
 
 /** Explicit testnet controller candidate. UI must display request unchanged and
  * invalidate its review guard on edits/unmount. Trusted transport is configured
- * by the application. No default endpoint, hold removal or automatic retry.
- * A submission receipt alone is never displayed as persisted confirmation.
+ * by the application. Never resends. The saved attempt is released only once the
+ * server has recorded a final outcome.
  */
 export function createDurableReviewedPayment(input: Input, options: {
   wallet: Wallet;
   transport: ReturnType<typeof createPaymentTransport>;
   signal: AbortSignal;
   assertCurrentReview: () => void;
+  wait?: (ms: number) => Promise<void>;
 }) {
   const { signal, transport, assertCurrentReview } = options;
+  const wait = options.wait ?? (ms => new Promise<void>(resolve => { setTimeout(resolve, ms); }));
   const { client, decrypt, storage, locks, assertSelectedAccount } = options.wallet;
   const guard = () => {
     if (signal.aborted) throw new Error('Payment operation cancelled; check payment status');
@@ -41,13 +43,23 @@ export function createDurableReviewedPayment(input: Input, options: {
       durableReceipt: () => reserved,
     });
     guard();
-    const hash = result.kind === 'submission' ? result.result.hash : result.attempt?.hash;
-    if (!hash) return { status: 'unresolved' as const };
-    // Works after uncertain reservation/submit and when an earlier hold is found.
-    // Recover by source when the durable attempt ID did not reach this client.
-    const attemptId = result.receipt?.hash === hash ? result.receipt.attemptId : undefined;
-    const confirmation = await recoverAuthenticatedPayment(request.ownerId, request.source, { hash, attemptId }, signal, config);
-    guard();
-    return confirmation;
+    // Ask the server for the outcome, by the saved hash. This also covers a lost
+    // reservation or submit reply. A new payment takes a moment to reach Horizon.
+    const checks = result.kind === 'submission' && result.result.success ? 8 : 1;
+    let outcome: Awaited<ReturnType<typeof settleSavedPayment>> = null;
+    for (let check = 1; ; check++) {
+      outcome = await settleSavedPayment(request.ownerId, request.source, { client, storage, locks, transport, assertSelectedAccount: guard }, signal);
+      guard();
+      if (!outcome || outcome.confirmation.status !== 'unresolved' || check === checks) break;
+      await wait(1500);
+      guard();
+    }
+    if (!outcome) {
+      // Preparation failed before anything was saved, so nothing was signed.
+      const notSent = result.kind === 'submission' && !result.result.hash && !result.result.reconciliationRequired;
+      return { status: notSent ? 'not-sent' as const : 'unresolved' as const, previous: false };
+    }
+    // previous: an older payment was still open, so this one was not sent.
+    return { ...outcome.confirmation, previous: result.kind !== 'submission' };
   });
 }

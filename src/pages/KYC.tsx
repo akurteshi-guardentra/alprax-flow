@@ -1,216 +1,110 @@
+import { useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Actions, AppButton, CostList, Line, Note, Screen, StepNumber } from '@/components/app/ui';
+import { startIdentityCheck, testIdCheckOpen, useIdentityCheck, type IdentityCheckPart } from '@/hooks/useIdentityCheck';
+import { t, type Text } from '@/lib/language';
+import { openOver } from '@/lib/native/links';
+import { isNativeApp } from '@/lib/native/platform';
 
-import { motion } from "framer-motion";
-import { Button } from "@/components/ui/button";
-import { useNavigate } from "react-router-dom";
-import { ArrowLeft, FileText, Check, Clock, AlertTriangle, Shield, Info } from "lucide-react";
+const steps: [Text, Text][] = [
+  ['Photo of your ID', 'Passport, ID card or residence permit'],
+  ['Photo of your face', 'To check that the ID is yours'],
+  ['Your phone number', 'We send you a code'],
+  ['Your home address', 'A bill or bank statement with your name on it'],
+  ['We check them', "Also against the official lists that every money service must use"],
+];
+const advice: Record<IdentityCheckPart, [Text, Text]> = {
+  id: ['Your ID', 'Put it on a dark table, near a window, and keep your fingers off the edges.'],
+  face: ['Your face', 'Find good light, and take off a hat or sunglasses.'],
+  phone: ['Your phone number', 'Use your own number, and type in the newest code.'],
+  address: ['Your home address', 'Use a recent bill or bank statement that shows your full name and address.'],
+};
+const testNote = () => <Note title={t('This is a test')} className="mt-3">{t("Don't use your real ID, bills or phone number. The test page has sample documents, and nothing is really checked. It may still ask for a photo of your face, and our ID-check partner Didit keeps it.")}</Note>;
 
-import KYCStatus from "@/components/kyc/KYCStatus";
-import AdminKYCVerification from "@/components/kyc/AdminKYCVerification";
-import { useEffect, useState } from "react";
-import { useKYC } from "@/hooks/useKYC";
-import OnfidoKYC from "@/components/kyc/OnfidoKYC";
-
+/** Photos are taken on the ID-check provider's page. Alprax itself never receives them. */
 const KYC = () => {
   const navigate = useNavigate();
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [useProFlow, setUseProFlow] = useState(false);
-  const { 
-    status, 
-    documents, 
-    isLoading, 
-    error,
-    refreshKYCStatus,
-    cancelVerification
-  } = useKYC();
+  const [params] = useSearchParams();
+  // The provider adds this when it sends someone back. Its status there proves nothing, so it isn't read.
+  const isBack = params.has('verificationSessionId');
+  const [open, setOpen] = useState(testIdCheckOpen);
+  const { state, problems, waiting, failed } = useIdentityCheck(open, isBack);
+  const [starting, setStarting] = useState(false);
+  const [problem, setProblem] = useState(false);
+  const back = () => navigate('/profile/safety');
+  const home = (tone: 'primary' | 'secondary' = 'primary') => <AppButton tone={tone} onClick={() => navigate('/dashboard')}>{t('Go to Home')}</AppButton>;
 
-  useEffect(() => {
-    const checkAdminStatus = async () => {
-      setIsAdmin(false);
-    };
-    
-    checkAdminStatus();
-  }, []);
-
-  const getStatusDisplay = () => {
-    switch (status) {
-      case 'verified':
-        return (
-          <div className="max-w-lg mx-auto">
-            <KYCStatus showActionButton={false} />
-            
-            <motion.div 
-              className="text-center text-white bg-green-500/20 p-6 mt-6 rounded-xl backdrop-blur-sm border border-green-500/30"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-            >
-              <div className="w-16 h-16 mx-auto rounded-full bg-green-500/30 flex items-center justify-center mb-4">
-                <Check className="h-8 w-8 text-green-300" />
-              </div>
-              <h2 className="text-2xl font-bold mb-2">KYC Verification Complete</h2>
-              <p className="text-white/80">Your identity has been verified. You now have full access to all features.</p>
-              <div className="mt-6 flex justify-center">
-                <Button 
-                  variant="outline" 
-                  className="bg-white/10 hover:bg-white/20 border-white/20 text-white"
-                  onClick={() => navigate('/dashboard')}
-                >
-                  Return to Dashboard
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        );
-      case 'pending':
-        return (
-          <div className="max-w-lg mx-auto">
-            <KYCStatus showActionButton={false} />
-            
-            <motion.div 
-              className="text-center text-white bg-yellow-500/20 p-6 mt-6 rounded-xl backdrop-blur-sm border border-yellow-500/30"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-            >
-              <div className="w-16 h-16 mx-auto rounded-full bg-yellow-500/30 flex items-center justify-center mb-4">
-                <Clock className="h-8 w-8 text-yellow-300" />
-              </div>
-              <h2 className="text-2xl font-bold mb-2">Verification In Progress</h2>
-              <p className="text-white/80">Your verification is being processed. This usually takes 1-2 business days.</p>
-              {documents.length > 0 && (
-                <div className="mt-6">
-                  <p className="text-sm text-white/60 mb-2">Submitted {new Date(documents[0].submitted_at).toLocaleDateString()}</p>
-                  <Button 
-                    variant="outline" 
-                    className="border-white/20 text-white hover:bg-white/10"
-                    onClick={() => cancelVerification(documents[0].id)}
-                  >
-                    Cancel Verification
-                  </Button>
-                </div>
-              )}
-            </motion.div>
-          </div>
-        );
-      case 'rejected':
-        return (
-          <div className="max-w-lg mx-auto">
-            <KYCStatus showActionButton={false} />
-          
-            <motion.div 
-              className="text-white bg-red-500/20 p-6 mt-6 rounded-xl backdrop-blur-sm border border-red-500/30"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-            >
-              <div className="text-center">
-                <div className="w-16 h-16 mx-auto rounded-full bg-red-500/30 flex items-center justify-center mb-4">
-                  <AlertTriangle className="h-8 w-8 text-red-300" />
-                </div>
-                <h2 className="text-2xl font-bold mb-2">Verification Rejected</h2>
-              </div>
-              
-              <div className="mt-4 bg-red-500/10 p-4 rounded-lg border border-red-500/20">
-                <h3 className="text-white font-medium mb-1">Reason for Rejection:</h3>
-                <p className="text-white/80">
-                  {documents.length > 0 && documents[0].rejection_reason ? 
-                    documents[0].rejection_reason : 
-                    "Your verification was rejected. Please try again with valid documents."
-                  }
-                </p>
-              </div>
-              
-              <div className="mt-6 text-center">
-                <Button onClick={() => refreshKYCStatus()} className="bg-primary hover:bg-primary/90 text-white">
-                  Try Again
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        );
-      default:
-        return (
-          <div className="max-w-lg mx-auto">
-            <div className="mb-6">
-              <KYCStatus showActionButton={false} />
-            </div>
-
-            <div className="mb-4 flex items-center gap-2">
-              <Button
-                variant={useProFlow ? "outline" : "default"}
-                onClick={() => setUseProFlow(false)}
-                className="flex-1"
-              >
-                Basic Upload
-              </Button>
-              <Button
-                variant={useProFlow ? "default" : "outline"}
-                onClick={() => setUseProFlow(true)}
-                className="flex-1"
-              >
-                Pro Verification
-              </Button>
-            </div>
-
-            {useProFlow ? (
-              <OnfidoKYC onCompleted={refreshKYCStatus} />
-            ) : (
-              <div role="status" className="p-6 rounded-lg border border-white/10 bg-white/5 text-white/80">
-                <h2 className="font-medium">Document upload unavailable</h2>
-                <p className="mt-2 text-sm">Identity verification is not available in this version. No files are collected here.</p>
-              </div>
-            )}
-
-            <p className="mt-3 text-xs text-white/70">
-              Both verification options are currently unavailable.
-            </p>
-          </div>
-        );
+  const start = async () => {
+    setStarting(true);
+    setProblem(false);
+    try {
+      const page = await startIdentityCheck();
+      if (page && isNativeApp()) {
+        // Over the app, where the camera works. Coming back looks the same as on the web.
+        await openOver(page, () => window.location.assign('/kyc?verificationSessionId=app'));
+        return;
+      }
+      if (page) { window.location.assign(page); return; }
+      setOpen(false);
+    } catch {
+      setProblem(true);
     }
+    setStarting(false);
   };
+  const startButton = (label: string, tone: 'primary' | 'secondary' = 'primary') =>
+    <AppButton tone={tone} disabled={starting} onClick={start}>{starting ? t('Opening…') : label}</AppButton>;
+  const sorry = problem && <Note role="alert" title={t("That didn't work")} className="mt-3">{t("The ID check couldn't be opened. Please try again later.")}</Note>;
 
+  if (open && state === undefined) {
+    return (
+      <Screen title={t('ID check')} onBack={back}>
+        <p role="status">{failed ? t("We can't show your ID check right now. Please try again later.") : t('Loading…')}</p>
+        <Actions>{home()}</Actions>
+      </Screen>
+    );
+  }
+  if (open && state === 'approved') {
+    return (
+      <Screen title={t('Test check passed')} onBack={back}>
+        <p role="status">{t("The test worked. Your real ID hasn't been checked.")}</p>
+        {sorry}
+        <Actions>{home()}{startButton(t('Test again'), 'secondary')}</Actions>
+      </Screen>
+    );
+  }
+  if (open && (state === 'checking' || waiting)) {
+    return (
+      <Screen title={t("We're checking your details")} sub={t('You can close Alprax.')} onBack={back}>
+        <p role="status" className="mb-3">{t("You don't need to do anything now.")}</p>
+        <CostList lines={[{ label: t('Your details'), value: waiting ? t('Waiting for the result') : t('Received') }]} />
+        {testNote()}
+        <Actions>{home()}</Actions>
+      </Screen>
+    );
+  }
+  if (open && state === 'declined') {
+    return (
+      <Screen title={t("We couldn't confirm your details")} onBack={back}>
+        <p role="status" className="mb-4">{problems.length ? problems.length > 1 ? t("These parts didn't work. You can try again.") : t("This part didn't work. You can try again.") : t("You can try again. If it still doesn't work, contact us.")}</p>
+        {problems.map(part => <Note key={part} title={t(advice[part][0])} className="mt-3">{t(advice[part][1])}</Note>)}
+        {testNote()}
+        {sorry}
+        <Actions>{startButton(t('Try again'))}{home('secondary')}</Actions>
+      </Screen>
+    );
+  }
   return (
-    <div className="min-h-screen modern-gradient p-4 sm:p-6 lg:p-8 relative overflow-hidden">
-      {/* Enhanced background elements */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -right-40 w-96 h-96 bg-blue-500/20 rounded-full blur-3xl animate-modern-float"></div>
-        <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-modern-float" style={{ animationDelay: '2s' }}></div>
-        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-cyan-500/10 rounded-full blur-2xl animate-modern-pulse"></div>
-      </div>
-
-      <div className="max-w-7xl mx-auto relative z-10">
-        <Button
-          variant="ghost"
-          onClick={() => navigate(-1)}
-          className="absolute top-4 left-4 text-white hover:bg-white/10"
-        >
-          <ArrowLeft className="h-4 w-4 mr-2" />
-          Back
-        </Button>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="pt-20"
-        >
-          {isLoading ? (
-            <div className="max-w-lg mx-auto text-center p-10">
-              <div className="animate-pulse space-y-4">
-                <div className="h-24 w-24 bg-white/10 rounded-full mx-auto"></div>
-                <div className="h-8 bg-white/10 rounded-lg w-3/4 mx-auto"></div>
-                <div className="h-4 bg-white/10 rounded-lg w-2/4 mx-auto"></div>
-                <div className="h-4 bg-white/10 rounded-lg w-3/4 mx-auto"></div>
-                <div className="h-10 bg-white/10 rounded-lg w-1/3 mx-auto mt-6"></div>
-              </div>
-            </div>
-          ) : isAdmin ? (
-            <AdminKYCVerification />
-          ) : (
-            getStatusDisplay()
-          )}
-        </motion.div>
-      </div>
-    </div>
+    <Screen title={t('Have your ID ready')} sub={t('We need to know who is sending money.')} onBack={back}>
+      <ol>
+        {steps.map(([title, detail], index) => <li key={title} className="flex items-center gap-3.5 py-2"><Line lead={<StepNumber>{index + 1}</StepNumber>} title={t(title)} detail={t(detail)} /></li>)}
+      </ol>
+      {open ? testNote() : <Note role="status" title={t("ID checks aren't open yet")} className="mt-3">{t("Nothing is collected here. We'll ask you before your first real transfer.")}</Note>}
+      {sorry}
+      <Actions>
+        {open && startButton(state === 'started' ? t('Continue') : t('Start'))}
+        {home(open ? 'secondary' : 'primary')}
+      </Actions>
+    </Screen>
   );
 };
 

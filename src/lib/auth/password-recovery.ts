@@ -16,12 +16,16 @@ export interface RecoveryAuthSource {
 export interface RecoveryClient {
   initialize(session: RecoverySession): Promise<string>;
   getOwner(): Promise<string>;
+  /** True when the account has an authenticator app and its code is still missing. */
+  needsCode(): Promise<boolean>;
+  /** Takes a code from the app or the recovery code. False for a wrong one. */
+  verifyCode(code: string): Promise<boolean>;
   updatePassword(password: string): Promise<string>;
   dispose(): void;
 }
-export type RecoveryStatus = 'unavailable' | 'captured' | 'checking' | 'ready' | 'updating' | 'success' | 'invalid';
+export type RecoveryStatus = 'unavailable' | 'captured' | 'checking' | 'code' | 'verifying' | 'ready' | 'updating' | 'success' | 'invalid';
 export interface RecoverySnapshot { status: RecoveryStatus; generation: number }
-export interface RecoveryLease { submit(password: string): Promise<boolean>; release(): void }
+export interface RecoveryLease { verifyCode(code: string): Promise<boolean>; submit(password: string): Promise<boolean>; release(): void }
 
 export function createPasswordRecovery(source: RecoveryAuthSource, createClient: () => RecoveryClient, now = Date.now) {
   let generation = 0;
@@ -58,7 +62,9 @@ export function createPasswordRecovery(source: RecoveryAuthSource, createClient:
       if (!valid(candidate)) return;
       if (owner !== candidate.session.user.id || await client.getOwner() !== owner) throw new Error('Recovery owner mismatch');
       if (!valid(candidate)) return;
-      publish('ready');
+      const codeMissing = await client.needsCode();
+      if (!valid(candidate)) return;
+      publish(codeMissing ? 'code' : 'ready');
     } catch {
       if (capture === candidate && !disposed) clear('invalid');
     } finally {
@@ -96,6 +102,19 @@ export function createPasswordRecovery(source: RecoveryAuthSource, createClient:
       leases.add(lease);
       queueMicrotask(() => { void prepare(); });
       return {
+        async verifyCode(code) {
+          const candidate = capture;
+          if (!lease.active || !candidate || lease.generation !== candidate.generation
+            || !valid(candidate) || snapshot.status !== 'code' || !candidate.client || !code) return false;
+          publish('verifying');
+          let accepted = false;
+          try {
+            accepted = await candidate.client.verifyCode(code) && !await candidate.client.needsCode();
+          } catch { /* The person can try again while the link is still valid. */ }
+          if (!valid(candidate)) return false;
+          publish(accepted ? 'ready' : 'code');
+          return accepted;
+        },
         async submit(password) {
           const candidate = capture;
           if (!lease.active || !candidate || lease.generation !== candidate.generation

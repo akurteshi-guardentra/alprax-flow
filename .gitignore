@@ -27,3 +27,9 @@ dist-ssr
 .wrangler
 test-results
 playwright-report
+
+# Built by npm run build:functions
+supabase/functions/stellar-payments/index.js
+
+# Pictures taken by mobile/run-tests.sh
+mobile-pictures

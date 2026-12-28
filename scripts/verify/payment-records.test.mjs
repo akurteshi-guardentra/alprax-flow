@@ -88,6 +88,7 @@ before(async () => {
     [/^import Stripe from "https:.*$/m, ''],
     [/^import \{ createClient \} from "https:.*$/m, ''],
     ['"../_shared/order-payment-evidence.ts"', JSON.stringify(new URL('functions/_shared/order-payment-evidence.ts', root).href)],
+    ['"../_shared/second-step.ts"', JSON.stringify(new URL('functions/_shared/second-step.ts', root).href)],
   ]) {
     const next = source.replace(pattern, replacement);
     assert.notEqual(next, source, 'confirm-payment imports changed');

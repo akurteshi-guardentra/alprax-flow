@@ -1,10 +1,9 @@
 
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { Button } from "@/components/ui/button";
-import { AlertTriangle, RefreshCw, Home, Bug } from "lucide-react";
-import { toast } from "sonner";
+import { absoluteAppUrl } from '@/lib/app-base';
+import { AppButton } from '@/components/app/ui';
 import { errorTracker } from '@/utils/error-tracking';
-import { ENV } from '@/config/environment';
+import { t } from '@/lib/language';
 
 interface Props {
   children: ReactNode;
@@ -77,12 +76,6 @@ class GlobalErrorBoundary extends Component<Props, State> {
       this.props.onError(error, errorInfo);
     }
     
-    // Show user-friendly toast
-    const userMessage = ENV.isDevelopment 
-      ? `Error: ${error.message}` 
-      : 'Something went wrong. The error has been logged.';
-    toast.error(userMessage);
-    
     this.setState({ errorInfo });
   }
 
@@ -104,16 +97,7 @@ class GlobalErrorBoundary extends Component<Props, State> {
   };
 
   private handleGoHome = () => {
-    window.location.href = '/dashboard';
-  };
-
-  private handleReportError = () => {
-    const errorDetails = localStorage.getItem(`error_${this.state.errorId}`);
-    if (errorDetails) {
-      // In a real app, this would send to error reporting service
-      console.log('Error details for reporting:', errorDetails);
-      toast.success('Error details have been logged for review');
-    }
+    window.location.href = absoluteAppUrl('/dashboard');
   };
 
   public render() {
@@ -123,50 +107,19 @@ class GlobalErrorBoundary extends Component<Props, State> {
         return this.props.fallback;
       }
 
+      // Without the drawn scenery, which could be the part that broke.
       return (
-        <div className="min-h-screen modern-gradient flex items-center justify-center p-4">
-          <div className="text-center space-y-6 max-w-md">
-            <div className="w-16 h-16 mx-auto rounded-full bg-red-500/20 flex items-center justify-center">
-              <AlertTriangle className="w-8 h-8 text-red-400" />
-            </div>
-            
-            <div className="space-y-2">
-              <h1 className="text-2xl font-bold text-white">Something went wrong</h1>
-              <p className="text-white/70">
-                We encountered an unexpected error. Your data is safe, and we're working to fix this.
-              </p>
-              <p className="text-white/50 text-sm">
-                Error ID: {this.state.errorId}
-              </p>
-            </div>
-            
-            <div className="flex flex-col sm:flex-row gap-3 justify-center">
-              <Button
-                onClick={this.handleReload}
-                className="premium-button"
-              >
-                <RefreshCw className="w-4 h-4 mr-2" />
-                Reload Page
-              </Button>
-              <Button
-                onClick={this.handleGoHome}
-                variant="outline"
-                className="border-white/20 text-white hover:bg-white/10"
-              >
-                <Home className="w-4 h-4 mr-2" />
-                Go Home
-              </Button>
-              <Button
-                onClick={this.handleReportError}
-                variant="ghost"
-                className="text-white/60 hover:text-white hover:bg-white/10"
-              >
-                <Bug className="w-4 h-4 mr-2" />
-                Report Issue
-              </Button>
+        <main className="flex min-h-dvh items-center justify-center bg-app-card p-6 text-app-ink">
+          <div role="alert" className="w-full max-w-md">
+            <h1 className="text-2xl font-extrabold">{t('Something went wrong')}</h1>
+            <p className="mt-2">{t('This page stopped working. If you were sending money, look at your history before you send it again.')}</p>
+            <p className="mt-2 text-sm text-app-muted">{t('Error ID: {id}', { id: this.state.errorId })}</p>
+            <div className="mt-6 grid gap-3">
+              <AppButton onClick={this.handleReload}>{t('Reload Page')}</AppButton>
+              <AppButton tone="secondary" onClick={this.handleGoHome}>{t('Go to Home')}</AppButton>
             </div>
           </div>
-        </div>
+        </main>
       );
     }
 

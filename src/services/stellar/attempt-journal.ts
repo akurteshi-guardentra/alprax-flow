@@ -8,15 +8,15 @@ export interface StellarAttempt {
 }
 
 type JournalDependencies = {
-  storage: Pick<Storage, 'getItem' | 'setItem'>;
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   locks: Pick<LockManager, 'request'>;
   /** Must reject a changed/logout session; authenticated ownership is caller-bound. */
   assertOwner: () => Promise<void>;
   assertCurrentOwner: () => void;
 };
 
-/** One unresolved attempt per owner/source. No expiry or automatic clearing:
- * missing ledger evidence must never authorize a replacement payment.
+/** One unresolved attempt per owner/source. It is released only with the server's
+ * final outcome for the same hash: missing evidence never allows a replacement.
  */
 export function createStellarAttemptJournal(ownerId: string, source: string, deps: JournalDependencies) {
   if (!ownerId || !/^G[A-Z2-7]{55}$/.test(source)) throw new Error('Invalid attempt scope');
@@ -42,6 +42,21 @@ export function createStellarAttemptJournal(ownerId: string, source: string, dep
     return { hash: record.hash, source, destination: record.destination, amount: record.amount, network: record.network };
   };
   return {
+    /** Call only with a final server outcome for this exact hash. Another tab that
+     * still holds the attempt fails its guard, so it can't sign or submit it. */
+    async release(hash: string): Promise<void> {
+      await deps.assertOwner();
+      if (!deps.locks?.request) throw new Error('Safe payment coordination unavailable');
+      await deps.locks.request(key, { mode: 'exclusive' }, async () => {
+        await deps.assertOwner();
+        deps.assertCurrentOwner();
+        const raw = deps.storage.getItem(key);
+        if (raw === null) return;
+        if (parse(raw).hash !== hash) throw new Error('Attempt release mismatch');
+        deps.storage.removeItem(receiptKey);
+        deps.storage.removeItem(key);
+      });
+    },
     /** Recovery hint only: server must verify ownership and exact ledger intent.
      * A separate record preserves the immutable pre-signing journal guard.
      */

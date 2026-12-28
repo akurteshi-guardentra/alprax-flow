@@ -1,5 +1,6 @@
 
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
+import { useFiatQuote } from '@/hooks/useFiatQuote';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,8 @@ import { motion } from 'framer-motion';
 import { formatDistanceToNow } from 'date-fns';
 
 export function EnhancedTransactionList() {
-  const { transactions, isLoading, error, refetch, fiatRate, defaultFiat } = useTransactionHistory();
+  const { transactions, isLoading, error, refetch } = useTransactionHistory();
+  const { fiatRate, defaultFiat } = useFiatQuote();
 
   const getTransactionIcon = (type: string) => {
     return type === 'payment' || type === 'send' ? 

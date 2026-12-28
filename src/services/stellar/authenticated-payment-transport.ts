@@ -26,7 +26,7 @@ export async function requestAuthenticatedPayment(
     const request: Request = input.kind === 'reserve'
       ? { kind: 'reserve', envelope: input.envelope, review: { source: input.review.source,
         destination: input.review.destination, amount: input.review.amount, maxFeeStroops: input.review.maxFeeStroops } }
-      : { kind: 'recover', source: input.source, attemptId: input.attemptId };
+      : { kind: 'recover', source: input.source, attemptId: input.attemptId, hash: input.hash };
     if (input.kind !== 'reserve' && input.kind !== 'recover') throw new Error('Unavailable');
     const check = () => {
       if (signal.aborted || controller.signal.aborted) throw new Error('Unavailable');

@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
+import { authenticatorFactorId, needsSecondStep } from '@/lib/auth/second-step';
+import { isRecoveryCode, signInWithRecoveryCode } from '@/lib/auth/recovery-code';
 import { createPasswordRecovery, type RecoveryAuthSource, type RecoveryClient } from '@/lib/auth/password-recovery';
 
 /** The isolated SDK client never shares session storage or broadcasts with the app.
@@ -17,6 +19,12 @@ export function attachPasswordRecovery(source: RecoveryAuthSource, url: string, 
       if (result.error || !result.data.user?.id) throw new Error('Recovery verification failed');
       return result.data.user.id;
     };
+    const sessionOf = async () => {
+      if (!client) throw new Error('Recovery closed');
+      const { data, error } = await client.auth.getSession();
+      if (error || !data.session) throw new Error('Recovery verification failed');
+      return data.session;
+    };
     return {
       async initialize(session) {
         await ready;
@@ -26,6 +34,16 @@ export function attachPasswordRecovery(source: RecoveryAuthSource, url: string, 
       async getOwner() {
         if (!client) throw new Error('Recovery closed');
         return ownerOf(await client.auth.getUser());
+      },
+      async needsCode() {
+        return needsSecondStep(await sessionOf());
+      },
+      async verifyCode(code) {
+        if (client && isRecoveryCode(code)) return await signInWithRecoveryCode(client, code) === 'right';
+        const factorId = authenticatorFactorId(await sessionOf());
+        if (!client || !factorId) throw new Error('Recovery verification failed');
+        const { error } = await client.auth.mfa.challengeAndVerify({ factorId, code });
+        return !error;
       },
       async updatePassword(password) {
         if (!client) throw new Error('Recovery closed');

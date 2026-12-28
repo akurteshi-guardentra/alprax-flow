@@ -1,0 +1,181 @@
+name: Dev backend
+
+# Sets up the payment servers and the person search in the dev Supabase project.
+# Does nothing until the secret SUPABASE_ACCESS_TOKEN exists. That token should
+# reach only the dev project: Database, Edge Functions and Edge function secrets.
+on:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/dev-backend.yml'
+      - 'package-lock.json'
+      - 'src/services/stellar/**'
+      - 'supabase/functions/_shared/**'
+      - 'supabase/functions/confirm-payment/**'
+      - 'supabase/functions/create-payment-intent/**'
+      - 'supabase/functions/find-user-by-email/**'
+      - 'supabase/functions/identity-check/**'
+      - 'supabase/functions/sign-in-recovery/**'
+      - 'supabase/functions/wallet-encryption-key/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-backend
+
+env:
+  SUPABASE_PROJECT: vixpxmvsndusngxdmjuv
+  DEV_SITE: https://alprax-dev.atdhee-kurteshi-cloudflare.workers.dev
+
+jobs:
+  deploy:
+    name: Set up the dev backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dev
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - name: Check for the access token
+        id: token
+        run: |
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::SUPABASE_ACCESS_TOKEN is not set, so nothing was changed"; fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.token.outputs.ready
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.token.outputs.ready
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Build
+        if: steps.token.outputs.ready
+        env:
+          SUPABASE_ACCESS_TOKEN: ''
+        run: |
+          npm ci
+          npm run build:functions
+          npm install --prefix "$RUNNER_TEMP/cli" --no-save supabase@3.8.0
+          echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+          # A workdir of its own: only these functions can be deployed.
+          mkdir -p "$RUNNER_TEMP/dev/supabase/functions"
+          cp -r supabase/functions/{_shared,confirm-payment,create-payment-intent,find-user-by-email,identity-check,sign-in-recovery,stellar-payments,wallet-encryption-key} "$RUNNER_TEMP/dev/supabase/functions/"
+          printf 'project_id = "%s"\n[functions.stellar-payments]\nentrypoint = "./functions/stellar-payments/index.js"\n' \
+            "$SUPABASE_PROJECT" > "$RUNNER_TEMP/dev/supabase/config.toml"
+
+      - name: Add the database parts
+        if: steps.token.outputs.ready
+        run: |
+          query() { supabase db query --workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT" --yes --output-format json "$@"; }
+          add() { # Adds a migration once, all or nothing.
+            found=$(query --read-only "select case when to_regclass('$1') is null then 'part-missing' else 'part-present' end as part")
+            case "$found" in
+              *part-present*) echo "$2 is already there" ;;
+              *part-missing*)
+                { echo 'begin;'; cat "supabase/migrations/$2"; echo 'commit;'; } > "$RUNNER_TEMP/migration.sql"
+                query --file "$RUNNER_TEMP/migration.sql"
+                echo "Added $2" ;;
+              *) echo "::error::Could not check for $2"; exit 1 ;;
+            esac
+          }
+          add stellar_payments.attempts 20261225090000_stellar_payments.sql
+          add person_search.searches 20261225120000_find_person.sql
+          add person_search.usernames 20261226150000_usernames.sql
+          add identity_checks.sessions 20261226170000_identity_checks.sql
+          add identity_checks.problems 20261226210000_identity_check_problems.sql
+          add identity_checks.test_accounts 20261227170000_id_check_before_sending.sql
+          add stellar_payments.alerts 20261227171000_payment_monitoring.sql
+          add stellar_payments.settings 20261227200000_euro_payments.sql
+          add sign_in_recovery.codes 20261227223000_sign_in_recovery.sql
+          add account_service.notices 20261227150000_messages_notices_and_account.sql
+          # Both only set rules and are safe to repeat. The second needs the first.
+          for name in 20261227110000_close_unused_browser_writes 20261227180000_business_badge_and_family_reads; do
+            { echo 'begin;'; cat "supabase/migrations/$name.sql"; echo 'commit;'; } > "$RUNNER_TEMP/migration.sql"
+            query --file "$RUNNER_TEMP/migration.sql"
+            echo "Applied $name"
+          done
+          # Every time and last, so that tables added since then get the rule too.
+          query --file "$PWD/supabase/migrations/20261225110000_require_second_sign_in_step.sql"
+          open=$(query --read-only "select case when exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            where c.relkind in ('r','p') and (n.nspname = 'public' or (n.nspname = 'storage' and c.relname = 'objects'))
+            and not exists (select 1 from pg_policies p where p.schemaname = n.nspname and p.tablename = c.relname
+              and p.policyname = 'Second sign-in step required')) then 'some-open' else 'all-closed' end as rule")
+          case "$open" in *all-closed*) echo "Every table asks for the second sign-in step" ;;
+            *) echo "::error::A table does not ask for the second sign-in step"; exit 1 ;; esac
+
+      - name: Set the payment server's settings
+        if: steps.token.outputs.ready
+        run: |
+          remote=(--workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT")
+          names=$(supabase secrets list "${remote[@]}" --output-format json)
+          # The dev site first: the ID check returns there. The others are the phone apps.
+          supabase secrets set "${remote[@]}" --yes "ALPRAX_ALLOWED_ORIGINS=$DEV_SITE,https://localhost,capacitor://localhost"
+          # Each key is made once and never shown. STELLAR_AUTH_SECRET signs wallet
+          # checks and holds no funds. STELLAR_TREASURY_SECRET is Alprax's account
+          # on the test network: it issues the test euros and pays the fees.
+          for name in STELLAR_AUTH_SECRET STELLAR_TREASURY_SECRET; do
+            if grep -q "$name" <<< "$names"; then continue; fi
+            (
+              umask 077
+              NAME="$name" node --input-type=module -e "
+                import { Keypair } from '@stellar/stellar-sdk';
+                import { writeFileSync } from 'node:fs';
+                const key = Keypair.random();
+                writeFileSync(process.env.RUNNER_TEMP + '/server.env', process.env.NAME + '=' + key.secret() + '\n');
+                console.log('::notice::' + process.env.NAME.replace('SECRET', 'KEY') + '=' + key.publicKey());"
+              supabase secrets set "${remote[@]}" --yes --env-file "$RUNNER_TEMP/server.env"
+              rm "$RUNNER_TEMP/server.env"
+            )
+          done
+
+      # Existing wallets can be opened only if a user's key stays the same.
+      - name: Check that the live wallet key is made the same way
+        if: steps.token.outputs.ready
+        run: |
+          mkdir -p "$RUNNER_TEMP/live/supabase"
+          printf 'project_id = "%s"\n' "$SUPABASE_PROJECT" > "$RUNNER_TEMP/live/supabase/config.toml"
+          supabase functions download wallet-encryption-key --workdir "$RUNNER_TEMP/live" --remote="$SUPABASE_PROJECT" --use-api --yes
+          live=$(find "$RUNNER_TEMP/live" -path '*wallet-encryption-key*' -name index.ts | head -1)
+          echo "Live version: $(git hash-object "$live")"
+          key() { sed -n '/new TextEncoder()/,/JSON.stringify({ key/p' "$1"; }
+          [ -n "$(key "$live")" ] && diff <(key "$live") <(key supabase/functions/wallet-encryption-key/index.ts)
+
+      - name: Deploy the functions
+        if: steps.token.outputs.ready
+        run: |
+          remote=(--workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT" --use-api --yes --no-verify-jwt)
+          # Each checks the sign-in itself, before anything else.
+          supabase functions deploy stellar-payments "${remote[@]}"
+          supabase functions deploy find-user-by-email "${remote[@]}"
+          supabase functions deploy wallet-encryption-key "${remote[@]}"
+          supabase functions deploy identity-check "${remote[@]}"
+          supabase functions deploy sign-in-recovery "${remote[@]}"
+
+      - name: Check that they refuse strangers
+        if: steps.token.outputs.ready
+        run: |
+          sleep 10
+          for path in stellar-payments/reserve stellar-payments/pay stellar-payments/account/open stellar-payments/check find-user-by-email wallet-encryption-key identity-check/start identity-check/result sign-in-recovery/new sign-in-recovery/use; do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $DEV_SITE" -H 'Content-Type: application/json' \
+              -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$path")
+            echo "$path: $status"
+            [ "$status" = 401 ] || exit 1
+          done
+
+      # Stripe must already be set up in the project: this never sets or reads
+      # its key. Without the key the functions answer 500 and this step fails.
+      # New card payments change only once confirming them works.
+      - name: Deploy the card payment functions
+        if: steps.token.outputs.ready
+        run: |
+          for name in confirm-payment create-payment-intent; do
+            supabase functions deploy "$name" --workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT" --use-api --yes --no-verify-jwt
+            sleep 10
+            status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+              -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$name")
+            echo "$name: $status"
+            [ "$status" = 401 ] || exit 1
+          done

@@ -4,12 +4,12 @@ import type { ButtonHTMLAttributes, PropsWithChildren } from 'react';
 import type { Profile } from '@/types/profile';
 const mocks = vi.hoisted(() => ({
   auth: { user: { id: 'A' } as { id: string } | null, loading: false },
-  getUser: vi.fn(), from: vi.fn(), update: vi.fn(), eq: vi.fn(), select: vi.fn(), maybeSingle: vi.fn(),
+  getUser: vi.fn(), updateUser: vi.fn(), from: vi.fn(), update: vi.fn(), eq: vi.fn(), select: vi.fn(), maybeSingle: vi.fn(),
   success: vi.fn(), error: vi.fn(), handle: undefined as (() => void) | undefined,
 }));
 vi.mock('@supabase/supabase-js', () => { throw new Error('Real SDK forbidden'); });
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => mocks.auth }));
-vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: mocks.getUser }, from: mocks.from } }));
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: mocks.getUser, updateUser: mocks.updateUser }, from: mocks.from } }));
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('framer-motion', () => ({ motion: { div: ({ children }: PropsWithChildren) => <div>{children}</div> } }));
@@ -35,10 +35,10 @@ function setup() {
   change(profile('A', 'Edited'));
   return { ...view, change };
 }
-async function save() { await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })); }); }
+async function save() { await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save changes' })); }); }
 beforeEach(() => {
   vi.useFakeTimers(); vi.clearAllMocks(); mocks.auth = { user: { id: 'A' }, loading: false };
-  mocks.getUser.mockResolvedValue(authResult()); mocks.from.mockReturnValue({ update: mocks.update });
+  mocks.getUser.mockResolvedValue(authResult()); mocks.updateUser.mockResolvedValue({ data: {}, error: null }); mocks.from.mockReturnValue({ update: mocks.update });
   mocks.update.mockReturnValue({ eq: mocks.eq }); mocks.eq.mockReturnValue({ select: mocks.select });
   mocks.select.mockReturnValue({ maybeSingle: mocks.maybeSingle }); mocks.maybeSingle.mockResolvedValue({ data: { id: 'A' }, error: null });
   vi.stubGlobal('fetch', vi.fn(() => { throw new Error('Network forbidden'); }));
@@ -60,6 +60,14 @@ describe('profile save ownership', () => {
     expect(mocks.update).toHaveBeenCalledWith({ full_name: 'Edited', phone_number: undefined, country: undefined, preferred_language: undefined });
     expect(mocks.select).toHaveBeenCalledWith('id'); expect(mocks.success).toHaveBeenCalledOnce();
     expect(screen.queryByText('You have unsaved changes')).toBeNull();
+  });
+  it('shows the new name on the other screens, only after the profile is saved', async () => {
+    setup(); await save(); expect(mocks.updateUser).toHaveBeenCalledExactlyOnceWith({ data: { first_name: 'Edited', last_name: '' } });
+    expect(mocks.maybeSingle.mock.invocationCallOrder[0]).toBeLessThan(mocks.updateUser.mock.invocationCallOrder[0]);
+  });
+  it('stays unsaved when the other screens could not be updated', async () => {
+    setup(); mocks.updateUser.mockResolvedValue({ data: {}, error: { message: 'secret' } }); await save();
+    expect(mocks.success).not.toHaveBeenCalled(); expect(mocks.error).toHaveBeenCalledOnce(); expect(screen.getByText('You have unsaved changes')).toBeTruthy();
   });
   it.each(['B', null])('rejects changed or missing verified user %s', async id => {
     setup(); mocks.getUser.mockResolvedValue({ data: { user: id ? { id } : null }, error: null }); await save();

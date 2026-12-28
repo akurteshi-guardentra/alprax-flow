@@ -13,14 +13,15 @@ async function load(file,imports,globals={}){
  vm.runInNewContext(code,{exports,AbortController,TextDecoder,setTimeout,clearTimeout,...globals,require(name){assert.ok(Object.hasOwn(imports,name));return imports[name];}},{timeout:1000});return exports;
 }
 const validator=await load('durable-ledger-evidence.ts',{'@stellar/stellar-sdk':sdk});
-const {recoverDurableTestnetPayment:recover,recoverPendingDurableTestnetPayment:recoverPending}=await load('durable-recovery.ts',{'./durable-ledger-evidence':validator,'@stellar/stellar-sdk':sdk});
+const {recoverDurableTestnetPayment:recover,recoverPendingDurableTestnetPayment:recoverPending,recoverDurableTestnetPaymentByHash:recoverByHash}=await load('durable-recovery.ts',{'./durable-ledger-evidence':validator,'@stellar/stellar-sdk':sdk});
 const {createTestnetLedgerLookup}=await load('testnet-ledger-lookup.ts',{});
+const {createTestnetExpiryLookup}=await load('testnet-expiry-lookup.ts',{'@stellar/stellar-sdk':sdk},{AbortSignal});
 const authModule=await load('@shared/payment-identity-adapter.ts',{});
 const identityModule=await load('@shared/stellar-identity-adapter.ts',{'./payment-identity-adapter.ts':authModule});
 const runtimeImports={
  '../../../supabase/functions/_shared/stellar-identity-adapter.ts':identityModule,
- './durable-recovery':{recoverDurableTestnetPayment:recover,recoverPendingDurableTestnetPayment:recoverPending},
- './testnet-ledger-lookup':{createTestnetLedgerLookup},
+ './durable-recovery':{recoverDurableTestnetPayment:recover,recoverPendingDurableTestnetPayment:recoverPending,recoverDurableTestnetPaymentByHash:recoverByHash},
+ './testnet-ledger-lookup':{createTestnetLedgerLookup},'./testnet-expiry-lookup':{createTestnetExpiryLookup},
 };
 const {createStellarRecoveryRuntime}=await load('recovery-runtime.ts',runtimeImports);
 const owner='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222',other='33333333-3333-4333-8333-333333333333';

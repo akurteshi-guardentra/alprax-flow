@@ -1,127 +1,166 @@
-import { useState } from "react";
-import { motion } from "framer-motion";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Send } from "lucide-react";
-import { toast } from "sonner";
-import { SimplifiedRecipientFinder } from "@/components/transaction/SimplifiedRecipientFinder";
-import { FavoriteRecipient } from "@/types/favoriteRecipient";
+import { useState, type CSSProperties } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ChevronRight, Delete, Search, UserPlus } from 'lucide-react';
+import { toast } from 'sonner';
+import { AppButton, Avatar, CostList, Line, Note, RoundIcon, Screen, TextLink } from '@/components/app/ui';
+import { CheckAndSend } from '@/components/app/CheckAndSend';
+import { SendingNotice } from '@/components/app/SendingBlock';
+import { SlideToSend } from '@/components/app/SlideToSend';
+import { SomeoneNew } from '@/components/app/SomeoneNew';
+import { lookFor } from '@/components/app/scenery/looks';
+import { useAuth } from '@/contexts/AuthContext';
+import { useFavoriteRecipients } from '@/hooks/useFavoriteRecipients';
+import { useUserAccount } from '@/hooks/useUserAccount';
+import { cleanAmount, toCents, typedAmount } from '@/lib/amount';
+import { townOf } from '@/lib/land';
+import { payLinkEuros, payLinkHandle } from '@/lib/pay-link';
+import { isAccountAddress } from '@/lib/stellar/address';
+import { decimalMark, formatMoney } from '@/lib/transfer-display';
+import { eurosEnabled } from '@/services/stellar/euro-config';
+import { countryText, toPerson } from '@/lib/people-text';
+import { t } from '@/lib/language';
 
-import { useUserAccount } from "@/hooks/useUserAccount";
+type Recipient = { name: string; detail?: string; handle?: string; address?: string | null };
+const quickAmounts = [20, 50, 100, 200];
+const firstName = (person: Recipient) => person.name.includes('@') ? person.name : person.name.trim().split(/\s+/)[0];
+
+function PersonStep({ onBack, onSelect, onNew }: { onBack: () => void; onSelect: (id: string) => void; onNew: () => void }) {
+  const { user } = useAuth();
+  const { recipients, isLoading, recipientsError, refetchRecipients } = useFavoriteRecipients();
+  const [search, setSearch] = useState('');
+  const people = recipientsError ? [] : (recipients ?? []).filter(person => person.user_id === user?.id);
+  const visible = people.filter(person => person.recipient_name.toLowerCase().includes(search.trim().toLowerCase()));
+  const standing = people.slice(0, 3).map(person => ({ key: person.id, look: lookFor(person.recipient_name), name: firstName({ name: person.recipient_name }), onSelect: () => onSelect(person.id) }));
+  return (
+    <Screen nav view="pick" title={t('Who is it for?')} top={<p>{t('Step 1 of 3')}</p>} onBack={onBack} scene={{ people: standing }}
+      hero={people.length > 0 && (
+        <label className="ax-search">
+          <Search aria-hidden className="h-[22px] w-[22px] shrink-0" />
+          <input type="search" aria-label={t('Search your saved people')} placeholder={t('Search your people')} value={search} onChange={event => setSearch(event.target.value)} />
+        </label>
+      )}>
+      {eurosEnabled && <SendingNotice />}
+      <h2 className="mb-2">{t('Your people')}</h2>
+      {isLoading ? <p role="status" className="py-3 text-app-muted">{t('Loading your people…')}</p>
+        : recipientsError ? <div role="alert" className="py-3"><p>{t("We can't show your saved people right now.")}</p><TextLink onClick={() => void refetchRecipients()}>{t('Try again')}</TextLink></div>
+        : people.length === 0 ? <p className="pb-3 pt-1 text-app-muted">{t('You have no saved people yet.')}</p>
+        : visible.length === 0 ? <p role="status" className="py-3 text-app-muted">{t('Nobody saved matches “{search}”.', { search: search.trim() })}</p>
+        : <ul>{visible.map(person => (
+          <li key={person.id}>
+            <button type="button" onClick={() => onSelect(person.id)} className="ax-row">
+              <Line lead={<Avatar name={person.recipient_name} />} title={person.recipient_name} detail={countryText(person.country)} end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
+            </button>
+          </li>
+        ))}</ul>}
+      <button type="button" onClick={onNew} className="ax-row">
+        <Line lead={<RoundIcon icon={UserPlus} />} title={t('Send to someone new')} detail={t('By their email or @username')} end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
+      </button>
+    </Screen>
+  );
+}
+
+function AmountStep({ person, amount, onAmount, onBack, onContinue }: {
+  person: Recipient; amount: string; onAmount: (value: string) => void; onBack: () => void; onContinue: () => void;
+}) {
+  const { account } = useUserAccount();
+  // The screen has its own keypad on phones, so theirs stays closed.
+  const [ownKeypad] = useState(() => window.matchMedia?.('(max-width: 719px)')?.matches ?? false);
+  const cents = toCents(amount), mark = decimalMark();
+  const balance = account?.balance ?? null;
+  const tooMuch = balance !== null && cents > Math.round(balance * 100);
+  const change = (value: string) => {
+    const next = cleanAmount(value);
+    if (next === '' || typedAmount.test(next)) onAmount(next);
+  };
+  const press = (key: string) => change(key === '.' ? (amount.includes('.') ? amount : `${amount || '0'}.`) : amount + key);
+  const shown = amount.replace('.', mark);
+  // A comma or a point is much narrower than a digit.
+  const width = Math.max(1, shown.length - (amount.includes('.') ? 0.55 : 0)) + 0.12;
+  return (
+    <Screen sheet view="amount" top={<p>{t('Step 2 of 3')}</p>} onBack={onBack} scene={{ flight: { from: 0, to: 0 }, other: { look: lookFor(person.name), town: townOf(person.detail) } }}
+      hero={<>
+        <h1 className="!text-[18px] !font-semibold !leading-snug !tracking-normal">{toPerson(firstName(person), person.detail)}</h1>
+        <label className="ax-amount mt-1" style={{ '--n': shown.length + 1.4 } as CSSProperties}>
+          <span aria-hidden>€</span>
+          <input aria-label={t('Amount in euros')} aria-describedby="amount-note" inputMode={ownKeypad ? 'none' : 'decimal'} autoComplete="off" placeholder="0"
+            value={shown} onChange={event => change(event.target.value)} style={{ width: `${width}ch` }} />
+        </label>
+        <p id="amount-note" role={tooMuch ? 'alert' : undefined} className="mt-1 min-h-6 font-semibold">
+          {balance === null ? '' : tooMuch ? t("That's more than the {amount} you have", { amount: formatMoney(balance, 'EUR') }) : t('You have {amount}', { amount: formatMoney(balance, 'EUR') })}
+        </p>
+      </>}>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="ax-desk">{t('How much?')}</h2>
+        <div role="group" aria-label={t('Quick amounts')} className="ax-pills ax-phone !flex-nowrap">
+          {quickAmounts.slice(0, 3).map(value => <button key={value} type="button" className="!min-h-11 !px-3.5" aria-pressed={cents === value * 100} onClick={() => onAmount(String(value))}>€{value}</button>)}
+        </div>
+      </div>
+      <div role="group" aria-label={t('Quick amounts')} className="ax-pills ax-desk">
+        {quickAmounts.map(value => <button key={value} type="button" aria-pressed={cents === value * 100} onClick={() => onAmount(String(value))}>€{value}</button>)}
+      </div>
+      <div className="ax-desk py-3"><CostList lines={[{ label: t('To {name}', { name: firstName(person) }), value: cents ? formatMoney(cents / 100, 'EUR') : '–' }, { label: t('Fee'), value: t('Shown before you send') }]} /></div>
+      <div role="group" aria-label={t('Keypad')} className="ax-pad">
+        {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0'].map(key => <button key={key} type="button" onClick={() => press(key)}>{key === '.' ? mark : key}</button>)}
+        <button type="button" aria-label={t('Delete')} onClick={() => onAmount(amount.slice(0, -1))}><Delete aria-hidden className="h-6 w-6" /></button>
+      </div>
+      <AppButton disabled={cents === 0 || tooMuch} onClick={onContinue}>{t('Continue')}</AppButton>
+    </Screen>
+  );
+}
 
 const SendMoney = () => {
   const navigate = useNavigate();
-  const { currency } = useUserAccount();
-  const [selectedRecipient, setSelectedRecipient] = useState<FavoriteRecipient | null>(null);
-  const [amount, setAmount] = useState("");
-  const [memo, setMemo] = useState("");
+  const location = useLocation();
+  const { user } = useAuth();
+  const { recipients, recipientsError } = useFavoriteRecipients();
+  // Only the id is taken from navigation; the person always comes from this owner's saved list.
+  const [personId, setPersonId] = useState<string | null>(() => {
+    const id: unknown = (location.state as { selectedContact?: { id?: unknown } } | null)?.selectedContact?.id;
+    return typeof id === 'string' ? id : null;
+  });
+  const [linkHandle] = useState(() => payLinkHandle(location.hash));
+  const [addingNew, setAddingNew] = useState(!!linkHandle);
+  const [newPerson, setNewPerson] = useState<Recipient | null>(null);
+  const [amount, setAmount] = useState(() => payLinkEuros(location.hash));
+  const [checking, setChecking] = useState(false);
+  const [slid, setSlid] = useState(0);
+  const saved = recipientsError ? undefined : recipients?.find(candidate => candidate.id === personId && candidate.user_id === user?.id);
 
+  const person: Recipient | null = newPerson ?? (saved ? { name: saved.recipient_name, detail: saved.country, address: isAccountAddress(saved.stellar_address) ? saved.stellar_address : null } : null);
+
+  if (addingNew) {
+    return <SomeoneNew initialHandle={linkHandle} onBack={() => setAddingNew(false)} onConfirm={found => {
+      setNewPerson({ name: found.name ?? found.handle, detail: found.country ?? undefined, handle: found.handle, address: found.address });
+      setChecking(false);
+      setAddingNew(false);
+    }} />;
+  }
+  if (!person) return <PersonStep onBack={() => navigate('/dashboard')} onNew={() => setAddingNew(true)} onSelect={id => { setChecking(false); setPersonId(id); }} />;
+
+  const cents = toCents(amount);
+  if (!checking || cents === 0) {
+    return <AmountStep person={person} amount={amount} onAmount={setAmount}
+      onBack={() => { setPersonId(null); setNewPerson(null); }} onContinue={() => setChecking(true)} />;
+  }
+
+  if (eurosEnabled) return <CheckAndSend person={person} cents={cents} onBack={() => setChecking(false)} />;
 
   // Independent of the disabled control: this handler cannot start a transfer.
-  const handleSend = () => { toast.error('Sending is temporarily unavailable. Your details remain in this form.'); };
+  const handleSend = () => { toast.error(t('Sending is not available yet. Nothing was sent.')); };
 
+  const sum = formatMoney(cents / 100, 'EUR');
   return (
-    <div className="min-h-screen modern-gradient p-4 sm:p-6 lg:p-8">
-      <div className="max-w-2xl mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex items-center gap-4 mb-8"
-        >
-          <Button 
-            variant="ghost" 
-            onClick={() => navigate(-1)}
-            className="glass-card-hover text-white"
-          >
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back
-          </Button>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
-          <Card className="glass-card modern-shadow">
-            <CardHeader>
-              <CardTitle className="text-2xl font-bold text-white flex items-center gap-2">
-                <Send className="h-6 w-6" />
-                Send Money
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <p role="status" className="text-white/80">Sending is temporarily unavailable. You can keep your details here, but no transfer can be submitted.</p>
-              {/* Recipient Selection */}
-              <div className="space-y-2">
-                <Label className="text-white">Select Recipient</Label>
-                {selectedRecipient ? (
-                  <div className="p-4 rounded-lg bg-blue-500/10 border border-blue-500/20">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h3 className="font-medium text-white">{selectedRecipient.recipient_name}</h3>
-                        <p className="text-sm text-white/70">{selectedRecipient.country}</p>
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setSelectedRecipient(null)}
-                        className="text-white/70"
-                      >
-                        Change
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <SimplifiedRecipientFinder onSelectRecipient={setSelectedRecipient} />
-                )}
-              </div>
-
-              {/* Amount Input */}
-              <div className="space-y-2">
-                <Label htmlFor="amount" className="text-white">Amount ({currency})</Label>
-                <Input
-                  id="amount"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  className="bg-white/10 border-white/20 text-white placeholder:text-white/40"
-                />
-                <p className="text-xs text-white/60">
-                  Enter the amount in your preferred currency
-                </p>
-              </div>
-
-              {/* Memo Input */}
-              <div className="space-y-2">
-                <Label htmlFor="memo" className="text-white">Memo (Optional)</Label>
-                <Input
-                  id="memo"
-                  placeholder="Add a note..."
-                  value={memo}
-                  onChange={(e) => setMemo(e.target.value)}
-                  className="bg-white/10 border-white/20 text-white"
-                />
-              </div>
-
-              {/* Send Button */}
-              <Button
-                onClick={handleSend}
-                disabled
-                className="w-full bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600"
-              >
-                <Send className="h-4 w-4 mr-2" /> Sending unavailable
-              </Button>
-            </CardContent>
-          </Card>
-        </motion.div>
-      </div>
-    </div>
+    <Screen sheet view="amount" top={<p>{t('Step 3 of 3')}</p>} onBack={() => setChecking(false)}
+      scene={{ flight: { from: 0, to: slid * 0.72 }, other: { look: lookFor(person.name), town: townOf(person.detail) } }}
+      hero={<><h1>{sum}</h1><p className="ax-sub">{toPerson(person.name, person.detail)}</p></>}>
+      <h2>{t('Check and send')}</h2>
+      <CostList lines={[
+        ...(person.handle ? [{ label: person.handle.startsWith('@') ? t('Their username') : t('Their email'), value: person.handle }] : []),
+        { label: person.name.includes('@') ? t('They get it') : t('{name} gets it', { name: firstName(person) }), value: t('In their Alprax balance') }, { label: t('Fee'), value: t('Not set yet') },
+      ]} />
+      <Note role="status" title={t('Sending is not available yet.')} className="mb-4 mt-2">{t("We're still testing, so nothing will be sent. You'll see the fee and the total here once it opens.")}</Note>
+      <SlideToSend disabled label={t('Send {amount}', { amount: sum })} hint={t('Not open yet')} onProgress={setSlid} onSend={handleSend} />
+    </Screen>
   );
 };
 

@@ -29,14 +29,14 @@ describe.each(['/', '/alprax-flow/'])('auth callback hosting %s', base => {
     await waitFor(() => expect(mocks.reset).toHaveBeenCalledWith('fixture@example.invalid', { redirectTo: `https://fixture.invalid${base}reset-password` }));
   });
   it('Forgot form reset callback uses the same hosting boundary', async () => {
-    render(<ForgotPasswordForm onBackToLogin={vi.fn()} />); fireEvent.change(screen.getByPlaceholderText('Enter your email'), { target: { value: 'fixture@example.invalid' } }); fireEvent.click(screen.getByRole('button', { name: 'Reset password' }));
+    render(<ForgotPasswordForm onBackToLogin={vi.fn()} />); fireEvent.change(screen.getByPlaceholderText('Enter your email'), { target: { value: 'fixture@example.invalid' } }); fireEvent.click(screen.getByRole('button', { name: 'Send the link' }));
     await waitFor(() => expect(mocks.reset).toHaveBeenCalledWith('fixture@example.invalid', { redirectTo: `https://fixture.invalid${base}reset-password` }));
   });
   it('Signup preserves app-local canonical consent next in its email callback', async () => {
     const next = '/oauth/consent?authorization_id=fixture'; mocks.location.search = '?next=' + encodeURIComponent(next);
     render(<Signup />);
-    for (const [placeholder, value] of [['First Name', 'Test'], ['Last Name', 'User'], ['Email', 'fixture@example.invalid'], ['Password', 'synthetic-password']]) fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
+    for (const [label, value] of [['Where do you live?', 'DE'], ['First name', 'Test'], ['Last name', 'User'], ['Email', 'fixture@example.invalid'], ['Password', 'synthetic-password']]) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
     await waitFor(() => expect(mocks.signup).toHaveBeenCalled());
     expect(mocks.signup.mock.calls[0][0].options.emailRedirectTo).toBe(`https://fixture.invalid${base}oauth/consent?authorization_id=fixture`);
     expect(mocks.navigate).toHaveBeenCalledWith('/login?next=' + encodeURIComponent(next));

@@ -2,13 +2,15 @@
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { t } from '@/lib/language';
 import { toast } from 'sonner';
 
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
-  signOut: () => Promise<void>;
+  /** Ends the session on this device, or on every device the person is signed in on. */
+  signOut: (everywhere?: boolean) => Promise<void>;
   refreshSession: () => Promise<void>;
 }
 
@@ -36,10 +38,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(session?.user ?? null);
         setLoading(false);
 
-        if (event === 'SIGNED_IN') {
-          toast.success('Welcome back!');
-        } else if (event === 'SIGNED_OUT') {
-          toast.info('You have been signed out');
+        // No toast on SIGNED_IN: it also fires on every reload and tab focus.
+        if (event === 'SIGNED_OUT') {
+          toast.info(t('You have been signed out'));
         } else if (event === 'TOKEN_REFRESHED') {
           console.log('Token refreshed successfully');
         }
@@ -74,11 +75,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const signOut = async () => {
+  const signOut = async (everywhere = false) => {
     if (!lifecycle.current.mounted) return;
     const version = ++lifecycle.current.version;
     try {
-      const { error } = await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut({ scope: everywhere ? 'global' : 'local' });
       if (error) throw error;
       if (lifecycle.current.mounted && lifecycle.current.version === version) {
         setSession(null); setUser(null); setLoading(false);
@@ -87,7 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!lifecycle.current.mounted || lifecycle.current.version !== version) return;
       setLoading(false);
       console.error('Signout failed');
-      toast.error('Failed to sign out');
+      toast.error(t('Failed to sign out'));
     }
   };
 

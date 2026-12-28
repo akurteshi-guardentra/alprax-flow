@@ -1,0 +1,26 @@
+# The app was closed, so it asks for the owner.
+appId: com.alprax.app
+---
+- stopApp
+- launchApp
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # The first time, iPhones ask whether the app may use Face ID.
+      - tapOn:
+          text: "OK|Allow"
+          optional: true
+      # The test script lets Face ID recognise the owner only after this picture.
+      - extendedWaitUntil:
+          visible: "Alprax is locked"
+          timeout: 60000
+      - takeScreenshot: 5-locked
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: "Unlock Alprax"
+          timeout: 60000
+      - takeScreenshot: 5-unlock

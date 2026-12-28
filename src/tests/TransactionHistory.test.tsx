@@ -13,13 +13,12 @@ interface HistoryView {
   transactions: HistoryRow[];
   isLoading: boolean;
   error: boolean;
-  fiatRate: number | null;
-  defaultFiat: string;
   refetch: () => Promise<void>;
 }
-const mocks = vi.hoisted(() => ({ history: vi.fn<() => HistoryView>(), refresh: vi.fn<() => Promise<void>>(), haptic: vi.fn() }));
+const mocks = vi.hoisted(() => ({ history: vi.fn<() => HistoryView>(), refresh: vi.fn<() => Promise<void>>(), haptic: vi.fn(), quote: { fiatRate: 1.2 as number | null, defaultFiat: 'USD' } }));
 // Explicit factories prevent automock discovery from evaluating real service hooks.
 vi.mock('@/hooks/useTransactionHistory', () => ({ useTransactionHistory: mocks.history }));
+vi.mock('@/hooks/useFiatQuote', () => ({ useFiatQuote: () => mocks.quote }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
 vi.mock('@/hooks/use-data-saver', () => ({ useDataSaverMode: () => ({ isLowEndDevice: false, isDataSaverEnabled: false }) }));
 vi.mock('@/hooks/use-network-conditions', () => ({ useNetworkConditions: () => ({ isOnline: true, effectiveType: '4g' }) }));
@@ -50,7 +49,8 @@ function page() { return render(<MemoryRouter><TransactionHistory /></MemoryRout
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.refresh.mockResolvedValue(undefined);
-  state = { transactions: rows, isLoading: false, error: false, fiatRate: 1.2, defaultFiat: 'USD', refetch: mocks.refresh };
+  state = { transactions: rows, isLoading: false, error: false, refetch: mocks.refresh };
+  mocks.quote.fiatRate = 1.2;
   mocks.history.mockImplementation(() => state);
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -93,7 +93,7 @@ describe('isolated transaction history view', () => {
     expect(screen.getByText('Unknown')).toBeInTheDocument();
   });
   it.each([null, NaN])('does not display converted amounts with unavailable rate %s', rate => {
-    state.fiatRate = rate; page();
+    mocks.quote.fiatRate = rate; page();
     expect(screen.getAllByText('Loading... USD')).toHaveLength(2);
     expect(screen.queryByText('-300.00 USD')).not.toBeInTheDocument();
   });

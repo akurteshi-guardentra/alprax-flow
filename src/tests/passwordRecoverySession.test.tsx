@@ -25,7 +25,7 @@ function source() {
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
 function setup() {
   const events = source();
-  const client = { initialize: vi.fn().mockResolvedValue('A'), getOwner: vi.fn().mockResolvedValue('A'), updatePassword: vi.fn().mockResolvedValue('A'), dispose: vi.fn() };
+  const client = { initialize: vi.fn().mockResolvedValue('A'), getOwner: vi.fn().mockResolvedValue('A'), needsCode: vi.fn().mockResolvedValue(false), verifyCode: vi.fn(), updatePassword: vi.fn().mockResolvedValue('A'), dispose: vi.fn() };
   const factory = vi.fn(() => client);
   const recovery = createPasswordRecovery(events.auth, factory);
   sdk.current = recovery;
@@ -126,6 +126,7 @@ it('uses a separate nonpersistent client bound only to captured credentials', as
   const auth = { initialize: vi.fn().mockResolvedValue({ error: null }), stopAutoRefresh: vi.fn().mockResolvedValue(undefined),
     setSession: vi.fn().mockResolvedValue({ data: { user: { id: 'A' } }, error: null }),
     getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'A' } }, error: null }),
+    getSession: vi.fn().mockResolvedValue({ data: { session: { access_token: 'A-access', user: { id: 'A' } } }, error: null }),
     updateUser: vi.fn().mockResolvedValue({ data: { user: { id: 'A' } }, error: null }), signOut: vi.fn() };
   sdk.createClient.mockReturnValue({ auth });
   const recovery = attachPasswordRecovery(events.auth, 'https://example.invalid', 'publishable-test'); sdk.current = recovery;
@@ -183,4 +184,71 @@ it('keeps a standalone reset form disabled without a recovery capability', () =>
   render(<ResetPasswordForm />);
   expect(screen.getByRole('button', { name: 'Reset password' })).toBeDisabled();
   expect(sdk.createClient).not.toHaveBeenCalled();
+});
+
+it('asks for the authenticator code first, and lets a wrong code be tried again', async () => {
+  const h = setup(); h.client.needsCode.mockResolvedValueOnce(true); h.client.verifyCode.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  h.emit('PASSWORD_RECOVERY', session());
+  render(<MemoryRouter initialEntries={['/reset-password']}><ResetPassword /></MemoryRouter>);
+  const enter = async (code: string) => {
+    fireEvent.change(await screen.findByLabelText(/6-digit code/), { target: { value: code } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  };
+  await enter('000000');
+  await waitFor(() => expect(sdk.toast).toHaveBeenCalledOnce());
+  expect(screen.queryByLabelText('New Password')).not.toBeInTheDocument();
+  await enter('123456');
+  expect(await screen.findByLabelText('New Password')).toBeInTheDocument();
+  expect(h.client.verifyCode.mock.calls).toEqual([['000000'], ['123456']]);
+});
+
+it('never changes a password while the code is missing', async () => {
+  const h = setup(); h.client.needsCode.mockResolvedValue(true); h.client.verifyCode.mockResolvedValue(true);
+  h.emit('PASSWORD_RECOVERY', session()); const lease = h.recovery.acquire();
+  await waitFor(() => expect(h.recovery.getSnapshot().status).toBe('code'));
+  expect(await lease.submit('New-password1')).toBe(false);
+  expect(await lease.verifyCode('123456')).toBe(false); // Accepted, but the session still says otherwise.
+  expect(await lease.submit('New-password1')).toBe(false);
+  expect(h.client.updatePassword).not.toHaveBeenCalled();
+});
+
+it('drops a code check that finishes after the account changed', async () => {
+  const h = setup(); h.client.needsCode.mockResolvedValueOnce(true); const pending = deferred<boolean>(); h.client.verifyCode.mockReturnValueOnce(pending.promise);
+  h.emit('PASSWORD_RECOVERY', session()); const lease = h.recovery.acquire();
+  await waitFor(() => expect(h.recovery.getSnapshot().status).toBe('code'));
+  const check = lease.verifyCode('123456'); h.emit('SIGNED_IN', session('B')); pending.resolve(true);
+  expect(await check).toBe(false); expect(h.recovery.getSnapshot().status).toBe('invalid');
+});
+
+it('sends the code for the authenticator app of the captured account only', async () => {
+  const events = source(); const token = (aal: string) => `h.${btoa(JSON.stringify({ aal }))}.s`; let aal = 'aal1';
+  const user = { id: 'A', factors: [{ id: 'factor-1', status: 'verified', factor_type: 'totp' }] };
+  const answer = { data: { user }, error: null };
+  const verify = vi.fn(async () => { aal = 'aal2'; return { data: {}, error: null }; });
+  sdk.createClient.mockReturnValue({ auth: { initialize: vi.fn().mockResolvedValue({ error: null }), stopAutoRefresh: vi.fn().mockResolvedValue(undefined),
+    setSession: vi.fn().mockResolvedValue(answer), getUser: vi.fn().mockResolvedValue(answer), updateUser: vi.fn().mockResolvedValue(answer),
+    getSession: vi.fn(async () => ({ data: { session: { access_token: token(aal), user } }, error: null })), mfa: { challengeAndVerify: verify } } });
+  const recovery = attachPasswordRecovery(events.auth, 'https://example.invalid', 'publishable-test'); sdk.current = recovery;
+  events.emit('PASSWORD_RECOVERY', session()); const lease = recovery.acquire();
+  await waitFor(() => expect(recovery.getSnapshot().status).toBe('code'));
+  expect(await lease.verifyCode('123456')).toBe(true);
+  expect(verify).toHaveBeenCalledExactlyOnceWith({ factorId: 'factor-1', code: '123456' });
+  expect(await lease.submit('New-password1')).toBe(true);
+});
+
+it('accepts the recovery code from someone who lost the app, on the isolated client only', async () => {
+  const events = source(); const token = `h.${btoa(JSON.stringify({ aal: 'aal1' }))}.s`;
+  let user: object = { id: 'A', factors: [{ id: 'factor-1', status: 'verified', factor_type: 'totp' }] };
+  const answer = async () => ({ data: { user }, error: null });
+  const invoke = vi.fn().mockResolvedValueOnce({ data: { result: 'wrong' }, error: null }).mockResolvedValueOnce({ data: { result: 'right' }, error: null });
+  sdk.createClient.mockReturnValue({ functions: { invoke }, auth: { initialize: vi.fn().mockResolvedValue({ error: null }), stopAutoRefresh: vi.fn().mockResolvedValue(undefined),
+    setSession: vi.fn(answer), getUser: vi.fn(answer), updateUser: vi.fn(answer), refreshSession: vi.fn(async () => { user = { id: 'A', factors: [] }; return { error: null }; }),
+    getSession: vi.fn(async () => ({ data: { session: { access_token: token, user } }, error: null })) } });
+  const recovery = attachPasswordRecovery(events.auth, 'https://example.invalid', 'publishable-test'); sdk.current = recovery;
+  events.emit('PASSWORD_RECOVERY', session()); const lease = recovery.acquire();
+  await waitFor(() => expect(recovery.getSnapshot().status).toBe('code'));
+  expect(await lease.verifyCode('7K3M-9QXT-W2BD-5HNR-C8VB')).toBe(false);
+  expect(await lease.submit('New-password1')).toBe(false);
+  expect(await lease.verifyCode('7K3M-9QXT-W2BD-5HNR-C8VA')).toBe(true);
+  expect(await lease.submit('New-password1')).toBe(true);
 });

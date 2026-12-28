@@ -15,6 +15,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
 } }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }));
 vi.mock('@/lib/next-redirect', () => ({ consumeNextOr: mocks.consumeNext }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ session: null }) }));
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }));
 vi.mock('@supabase/supabase-js', () => { throw new Error('Real client forbidden'); });
 import { useLogin } from '@/hooks/useLogin';
@@ -58,7 +59,7 @@ describe('number authentication containment', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Number authentication unavailable');
     expect(container.querySelector('input, form, button[type="submit"]')).toBeNull();
     rerender(<NumberAuthForm onSubmit={submit} isLoading onBack={back} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Back to login options' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }));
     expect(back).toHaveBeenCalledTimes(1);
     expect(submit).not.toHaveBeenCalled();
     expectNoAuthentication();

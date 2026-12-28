@@ -1,6 +1,6 @@
 type Review = { source: string; destination: string; amount: string; maxFeeStroops: string };
 type Operation = { kind: 'reserve'; envelope: string; review: Review }
-  | { kind: 'recover'; source: string; attemptId?: string };
+  | { kind: 'recover'; source: string; attemptId?: string; hash?: string };
 type Context = { token: string; signal: AbortSignal; assertCurrent: () => void };
 
 /** Trusted application configuration only; never accept endpoints from a message,
@@ -34,7 +34,8 @@ export function createPaymentTransport(config: { reserveUrl: string; recoverUrl:
       const body = JSON.stringify(kind === 'reserve'
         ? { envelope: operation.envelope, source: operation.review.source, destination: operation.review.destination,
           amount: operation.review.amount, maxFeeStroops: operation.review.maxFeeStroops }
-        : { source: operation.source, ...(operation.attemptId === undefined ? {} : { attemptId: operation.attemptId }) });
+        : { source: operation.source, ...(operation.attemptId === undefined ? {} : { attemptId: operation.attemptId }),
+          ...(operation.hash === undefined ? {} : { hash: operation.hash }) });
       if (new TextEncoder().encode(body).byteLength > 4096) throw unavailable();
       const stopped = new Promise<never>((_, reject) => {
         const stop = () => { controller.abort(); reject(unavailable()); };

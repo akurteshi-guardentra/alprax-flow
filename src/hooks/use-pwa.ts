@@ -1,6 +1,7 @@
 import { registerAppWorker, requestAppWorkerUpdate } from '@/lib/pwa-registration'
 import { hostedAppPath } from '@/lib/app-base'
 import { useState, useEffect, useRef } from 'react'
+import { isNativeApp } from '@/lib/native/platform'
 import { logger } from '@/utils/logger'
 import type { CapabilityNavigator } from '@/types/browser-capabilities'
 
@@ -35,7 +36,8 @@ export function usePWA() {
     const detach = new Set<() => void>()
     const observedWorkers = new Set<ServiceWorker>()
     const registerServiceWorker = async () => {
-      if (!('serviceWorker' in navigator)) return
+      // The phone apps carry their own files, and the store updates them.
+      if (isNativeApp() || !('serviceWorker' in navigator)) return
       const container = navigator.serviceWorker
       try {
         const registration = await registerAppWorker(container, base)
@@ -77,7 +79,7 @@ export function usePWA() {
       }
     }
     // Check if app is already installed
-    const isInstalled = window.matchMedia('(display-mode: standalone)').matches ||
+    const isInstalled = isNativeApp() || window.matchMedia('(display-mode: standalone)').matches ||
                         (window.navigator as CapabilityNavigator).standalone === true
 
     setPWAState(prev => ({ ...prev, isInstalled }))

@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
-  getUser: vi.fn(), from: vi.fn(), balance: vi.fn(), convert: vi.fn(),
+  getUser: vi.fn(), from: vi.fn(), balance: vi.fn(),
   capture: vi.fn(() => { throw new Error('Creation forbidden in projection tests'); }),
   create: vi.fn(() => { throw new Error('Creation forbidden in projection tests'); }),
   fetch: vi.fn(() => { throw new Error('Network forbidden in projection tests'); }),
 }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: mocks.getUser }, from: mocks.from } }));
 vi.mock('@/lib/stellar/enhanced-account', () => ({ captureCreationOwner: mocks.capture, createStellarAccountForUser: mocks.create }));
-vi.mock('@/lib/stellar/utils', () => ({ getBalance: mocks.balance }));
-vi.mock('@/lib/currency/abstractionLayer', () => ({ convertXLMToFiat: mocks.convert, generateAccountId: () => { throw new Error('Identifier generation forbidden'); } }));
+vi.mock('@/lib/stellar/read-euros', () => ({ readEuros: mocks.balance }));
+vi.mock('@/services/stellar/euro-config', () => ({ eurosEnabled: true }));
+vi.mock('@/lib/currency/abstractionLayer', () => ({ generateAccountId: () => { throw new Error('Identifier generation forbidden'); } }));
 vi.mock('@stellar/stellar-sdk', () => { throw new Error('Real SDK forbidden'); });
 vi.mock('@/lib/stellar/config', () => { throw new Error('Real network configuration forbidden'); });
 vi.mock('@/lib/security/encryption', () => { throw new Error('Real encryption forbidden'); });
@@ -29,8 +30,7 @@ function accountRows(profile: unknown) {
 beforeEach(() => {
   vi.clearAllMocks(); mocks.from.mockReset();
   mocks.getUser.mockResolvedValue({ data: { user: { id: 'owner' } }, error: null });
-  mocks.balance.mockResolvedValue([{ asset: 'XLM', balance: '1000.2500000' }]);
-  mocks.convert.mockResolvedValue(502.5);
+  mocks.balance.mockResolvedValue(249.99);
   vi.stubGlobal('fetch', mocks.fetch);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -40,11 +40,9 @@ afterEach(() => {
 });
 
 describe('AbstractAccountService public projection', () => {
-  it.each(['USD', 'EUR', 'GBP'] as const)('projects a nonzero account in %s without wallet internals', async currency => {
-    const { profileQuery, accountQuery } = accountRows({ user_account_id: 'ALF-12345678', preferred_currency: currency });
-    const account = await AbstractAccountService.getAccount('owner');
-    expect(account).toEqual({ accountId: 'ALF-12345678', balance: 502.5, currency, createdAt, status: 'active' });
-    expect(mocks.convert).toHaveBeenCalledExactlyOnceWith(1000.25, currency);
+  it('shows exactly the euros in the account, without wallet internals', async () => {
+    const { profileQuery, accountQuery } = accountRows({ user_account_id: 'ALF-12345678' });
+    expect(await AbstractAccountService.getAccount('owner')).toEqual({ accountId: 'ALF-12345678', balance: 249.99, currency: 'EUR', createdAt, status: 'active' });
     expect(mocks.balance).toHaveBeenCalledExactlyOnceWith('public-only-fixture');
     expect(profileQuery.eq).toHaveBeenCalledWith('id', 'owner');
     expect(accountQuery.order).toHaveBeenCalledWith('is_primary', { ascending: false });
@@ -52,15 +50,27 @@ describe('AbstractAccountService public projection', () => {
     expect(accountQuery.maybeSingle).toHaveBeenCalledOnce();
   });
 
-  it('uses the existing USD default for an unsupported stored preference', async () => {
-    accountRows({ user_account_id: 'ALF-12345678', preferred_currency: 'unsupported' });
-    expect(await AbstractAccountService.getAccount()).toMatchObject({ currency: 'USD' });
-    expect(mocks.convert).toHaveBeenCalledWith(1000.25, 'USD');
+  it('has no account to show while the wallet can not hold euros yet', async () => {
+    accountRows({ user_account_id: 'ALF-12345678' });
+    mocks.balance.mockResolvedValue(null);
+    expect(await AbstractAccountService.getAccount()).toBeNull();
+  });
+
+  it('asks an account from before the euros to finish setting up, and no one twice', async () => {
+    const rows = (id: string | null) => { query({ user_account_id: id }); query({ user_id: 'owner', public_key: 'public-only-fixture' }); };
+    rows('ALF-12345678'); expect(await AbstractAccountService.isReady('owner')).toBe(true);
+    mocks.balance.mockResolvedValue(0);
+    rows('ALF-12345678'); expect(await AbstractAccountService.isReady('owner')).toBe(true);
+    rows(null); expect(await AbstractAccountService.isReady('owner')).toBe(false);
+    mocks.balance.mockResolvedValue(null);
+    rows('ALF-12345678'); expect(await AbstractAccountService.isReady('owner')).toBe(false);
+    mocks.balance.mockRejectedValue(new Error('offline'));
+    rows('ALF-12345678'); await expect(AbstractAccountService.isReady('owner')).rejects.toThrow('offline');
   });
 
   it('preserves the current missing-profile presentation without inventing an identifier', async () => {
     accountRows(null);
-    expect(await AbstractAccountService.getAccount()).toEqual({ accountId: 'N/A', balance: 502.5, currency: 'USD', createdAt, status: 'active' });
+    expect(await AbstractAccountService.getAccount()).toMatchObject({ accountId: 'N/A', balance: 249.99 });
   });
 
   it('writes the supported currency to the verified profile', async () => {

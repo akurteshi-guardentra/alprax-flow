@@ -108,3 +108,17 @@ it('does not return previous-owner data from a delayed manual refresh', async ()
   await act(async () => pending.resolve({ data: [row('A')], error: null }));
   expect(await refresh).toBeUndefined();
 });
+
+it('removes only the owner\'s own row and says so when nothing was removed', async () => {
+  const { result, rerender } = renderHook(useFavoriteRecipients, { wrapper });
+  await waitFor(() => expect(result.current.recipients).toHaveLength(1));
+  const filters: Record<string, string> = {}, answer = vi.fn().mockResolvedValue({ data: [], error: null });
+  const chain = { delete: () => chain, eq: (key: string, value: string) => { filters[key] = value; return chain; }, select: answer };
+  m.from.mockReturnValueOnce(chain);
+  act(() => result.current.removeRecipient('A-recipient'));
+  await waitFor(() => expect(m.error).toHaveBeenCalledOnce());
+  expect(filters).toEqual({ id: 'A-recipient', user_id: 'A' });
+  const old = result.current, calls = m.from.mock.calls.length;
+  m.auth.user = null; rerender(); old.removeRecipient('A-recipient');
+  expect(m.from).toHaveBeenCalledTimes(calls);
+});

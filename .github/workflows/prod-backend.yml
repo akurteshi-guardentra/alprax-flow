@@ -1,0 +1,110 @@
+name: Prod backend
+
+# Builds the prod Supabase project, or brings it up to date: database, sign-in
+# settings, functions. hosting.yml calls it before each prod site deployment.
+# It never touches the dev project. See docs/HOSTING.md.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prod-backend
+
+env:
+  DEV_PROJECT: vixpxmvsndusngxdmjuv
+
+jobs:
+  deploy:
+    name: Set up the prod backend
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: prod
+      deployment: false
+    env:
+      SUPABASE_PROJECT: pbkkquaaapqrtainsomy # Not a secret. Also in hosting.yml.
+    steps:
+      - name: Require prod's own project
+        env:
+          TOKEN: ${{ secrets.SUPABASE_PROD_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Save SUPABASE_PROD_ACCESS_TOKEN in the GitHub environment 'prod'"
+            exit 1
+          fi
+          if [ "$SUPABASE_PROJECT" = "$DEV_PROJECT" ]; then
+            echo "::error::Prod must not use the dev project"
+            exit 1
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Prepare
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cli" --no-save supabase@3.8.0
+          echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+          # A workdir of its own: only these functions can be deployed.
+          mkdir -p "$RUNNER_TEMP/prod/supabase/functions"
+          cp -r supabase/functions/{_shared,find-user-by-email,sign-in-recovery,wallet-encryption-key} "$RUNNER_TEMP/prod/supabase/functions/"
+          printf 'project_id = "%s"\n' "$SUPABASE_PROJECT" > "$RUNNER_TEMP/prod/supabase/config.toml"
+
+      - name: Bring the database up to date
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PROD_ACCESS_TOKEN }}
+        run: |
+          query() { supabase db query --workdir "$RUNNER_TEMP/prod" --remote="$SUPABASE_PROJECT" --yes --output-format json "$@"; }
+          found=$(query --read-only "select case when to_regclass('alprax_setup.applied') is null then 'project-new' else 'project-built' end as state")
+          case "$found" in
+            *project-new*) applied='' ;;
+            *project-built*)
+              names=$(query --read-only "select name from alprax_setup.applied order by name")
+              applied=$(grep -oE '[A-Za-z0-9_-]+\.sql' <<< "$names") ;;
+            *) echo "::error::Could not read the state of the prod database"; exit 1 ;;
+          esac
+          # shellcheck disable=SC2086 # One argument per file name.
+          node supabase/fresh-project/build.mjs $applied > "$RUNNER_TEMP/build.sql"
+          grep -E '^-- (baseline|[0-9]{14}_.*)\.sql$' "$RUNNER_TEMP/build.sql" || echo "No new database files"
+          query --file "$RUNNER_TEMP/build.sql"
+
+      - name: Apply the sign-in settings
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PROD_ACCESS_TOKEN }}
+        run: |
+          settings=supabase/fresh-project/sign-in-settings.json
+          curl -sS --fail-with-body -X PATCH "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT/config/auth" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' \
+            --data-binary "@$settings" -o "$RUNNER_TEMP/now.json" || { jq -r '.message?' "$RUNNER_TEMP/now.json"; exit 1; }
+          # Names only: the answer also holds private settings.
+          wrong=$(jq -r --slurpfile now "$RUNNER_TEMP/now.json" 'to_entries[] | select($now[0][.key] != .value) | .key' "$settings")
+          rm "$RUNNER_TEMP/now.json"
+          if [ -n "$wrong" ]; then echo "::error::Not applied:" $wrong; exit 1; fi
+
+      - name: Deploy the functions
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PROD_ACCESS_TOKEN }}
+        run: |
+          remote=(--workdir "$RUNNER_TEMP/prod" --remote="$SUPABASE_PROJECT")
+          # Made by a person and kept in a safe place too: without it no saved wallet
+          # can ever be opened again. So it is never made here.
+          names=$(supabase secrets list "${remote[@]}" --output-format json)
+          if ! grep -q WALLET_MASTER_KEY <<< "$names"; then
+            echo "::warning::WALLET_MASTER_KEY is not set, so nobody can set up a wallet on prod yet"
+          fi
+          # Each checks the sign-in itself, before anything else.
+          for name in find-user-by-email sign-in-recovery wallet-encryption-key; do
+            supabase functions deploy "$name" "${remote[@]}" --use-api --yes --no-verify-jwt
+          done
+          sleep 10
+          for name in find-user-by-email sign-in-recovery wallet-encryption-key; do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+              -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$name")
+            echo "$name: $status"
+            [ "$status" = 401 ] || exit 1
+          done

@@ -70,7 +70,7 @@ const Username = () => {
   const navigate = useNavigate();
   const { username, failed, refresh } = useUsername();
   return (
-    <Screen nav title={t('Your username')} sub={t("People can find you with it, so you don't have to give them your email.")} onBack={() => navigate('/profile')}>
+    <Screen nav={username !== null || failed} title={t('Your username')} sub={t("People can find you with it, so you don't have to give them your email.")} onBack={() => navigate('/profile')}>
       {failed ? <>
         <p role="alert">{t("We can't show your username right now.")}</p>
         <Actions><AppButton onClick={() => void refresh()}>{t('Try again')}</AppButton></Actions>

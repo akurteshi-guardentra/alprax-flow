@@ -33,7 +33,6 @@ export class AuthService {
         
         if (event === 'SIGNED_IN' && session) {
           this.startSessionTimeout();
-          toast.success('Successfully signed in');
         } else if (event === 'SIGNED_OUT') {
           this.clearSessionTimeout();
           localStorage.removeItem('session_activity');

@@ -107,8 +107,8 @@ export const ResetPasswordForm = ({ onSubmitPassword }: { onSubmitPassword?: (pa
   const same = password === confirmPassword;
   return (
     <form onSubmit={handleSubmit}>
-      <p className="mb-4 text-app-muted">{t('Enter your new password below')}</p>
-      <div className="space-y-4">
+      <p className="ax-rest mb-4 text-app-muted">{t('Enter your new password below')}</p>
+      <div className="ax-fields">
         <div>
           <PasswordField label={t('New Password')} value={password} onChange={handlePasswordChange} autoComplete="new-password" required />
           {password && (

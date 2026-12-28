@@ -20,12 +20,40 @@ test('home page leads to sign-in', async ({ page }) => {
 test('a direct link opens its page', async ({ page }) => {
   const response = await page.goto('/signup');
   expect(response?.status()).toBe(200);
-  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page.getByLabel('Country')).toBeVisible();
 });
 
-test('a signed-out visitor cannot open the wallet', async ({ page }) => {
-  await page.goto('/wallet');
-  await expect(page).toHaveURL(/\/login\?next=%2Fwallet$/);
+for (const [width, height] of [[320, 450], [360, 560], [390, 664], [1280, 600]]) {
+  test(`forms need no scrolling at ${width} x ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const fits = async () => {
+      // The card slides in first.
+      await expect.poll(() => page.locator(width < 720 ? '.ax' : '.ax-card').evaluate(area => area.scrollHeight - area.clientHeight)).toBeLessThanOrEqual(1);
+      await expect(page.locator('form button[type=submit]')).toBeInViewport({ ratio: 1 });
+    };
+    for (const path of ['/login', '/forgot-password', '/signup']) {
+      await page.goto(path);
+      await fits();
+    }
+    // Nothing is sent: this stops before the last step's button.
+    const next = page.getByRole('button', { name: 'Continue' });
+    await page.getByLabel('Country').selectOption('AT');
+    await next.click();
+    await page.getByLabel('First name').fill('Test');
+    await page.getByLabel('Last name').fill('User');
+    await fits();
+    await next.click();
+    await page.getByLabel('Email').fill('nobody@example.com');
+    await fits();
+    await next.click();
+    await expect(page.getByLabel('Password')).toBeVisible();
+    await fits();
+  });
+}
+
+test('a signed-out visitor cannot open the app', async ({ page }) => {
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/login\?next=%2Fdashboard$/);
   await expect(page.getByLabel('Password')).toBeVisible();
 });
 

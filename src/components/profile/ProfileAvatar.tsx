@@ -127,7 +127,7 @@ export const ProfileAvatar = ({ profile }: ProfileAvatarProps) => {
   if (!ownsProfile) return <p role="status">{authLoading ? t('Loading avatar...') : t('Avatar unavailable for this account.')}</p>;
 
   return (
-    <div className="mb-5 flex justify-center">
+    <div className="ax-rest ax-portrait mb-5 flex justify-center">
       <motion.div 
         className="relative"
         initial={shouldAnimate ? { scale: 0.9, opacity: 0 } : undefined}

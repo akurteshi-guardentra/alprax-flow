@@ -74,14 +74,16 @@ it('waits to know the username before it shows the email', () => {
 });
 it('asks for a set amount only while that is switched on', () => {
   render(view());
-  fireEvent.click(screen.getByRole('button', { name: 'Ask for a set amount' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Set an amount' }));
+  expect(screen.getByRole('button', { name: 'Show my code' })).toBeDisabled();
   const field = screen.getByLabelText('Amount in euros');
   fireEvent.change(field, { target: { value: '12,50' } });
+  fireEvent.change(field, { target: { value: '12.505' } });
+  expect(field).toHaveValue('12.50');
+  fireEvent.click(screen.getByRole('button', { name: 'Show my code' }));
   expect(payLinkEuros(new URL(link()).hash)).toBe('12.50');
   expect(payLinkHandle(new URL(link()).hash)).toBe('ana@example.invalid');
   expect(screen.getByRole('status')).toHaveTextContent('Asks for €12.50');
-  fireEvent.change(field, { target: { value: '12.505' } });
-  expect(payLinkEuros(new URL(link()).hash)).toBe('12.50');
   fireEvent.click(screen.getByRole('button', { name: 'No set amount' }));
   expect(link()).not.toContain('eur=');
 });

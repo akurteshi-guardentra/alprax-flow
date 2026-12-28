@@ -1,10 +1,6 @@
 # The form to find a person, with the phone's keyboard open.
 appId: com.alprax.app
 ---
-- runFlow:
-    file: awake.yaml
-    env:
-      EXPECTED: "Your money"
 - tapOn:
     text: "Send"
     retryTapIfNoChange: true

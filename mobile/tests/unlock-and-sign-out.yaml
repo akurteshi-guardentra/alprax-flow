@@ -1,0 +1,5 @@
+appId: com.alprax.app
+---
+- runFlow: 3-locked.yaml
+- runFlow: 4-unlocked.yaml
+- runFlow: 5-sign-out.yaml

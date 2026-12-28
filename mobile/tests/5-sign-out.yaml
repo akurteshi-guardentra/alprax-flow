@@ -1,12 +1,6 @@
 # The lock is on, and signing out leaves nothing behind.
 appId: com.alprax.app
 ---
-- runFlow:
-    when:
-      platform: Android
-    file: awake.yaml
-    env:
-      EXPECTED: "Your money"
 # With news behind it, an iPhone reads "Profile , 2 new".
 - tapOn:
     text: "Profile( ?, .*)?"
@@ -31,7 +25,7 @@ appId: com.alprax.app
       - extendedWaitUntil:
           visible: ".*alprax-my-data.*"
           timeout: 60000
-      - takeScreenshot: 8-share-data
+      - takeScreenshot: 10-share-data
       - back
       - tapOn: "Back"
 - scrollUntilVisible:

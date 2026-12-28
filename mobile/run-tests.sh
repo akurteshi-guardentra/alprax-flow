@@ -30,6 +30,22 @@ run() {
   return $result
 }
 
+# The code goes into Android's own window, so it is typed like on a keyboard, once the named picture is taken.
+# The test tool stays connected meanwhile, like a screen reader: one that comes later can find an empty page.
+run_with_code() {
+  local log="${RUNNER_TEMP:-/tmp}/$1-steps.txt" typing result=0
+  : > "$log"
+  {
+    until grep -q "Take screenshot $2.*COMPLETED" "$log"; do sleep 1; done
+    adb shell input text 1234
+    adb shell input keyevent KEYCODE_ENTER
+  } >/dev/null 2>&1 &
+  typing=$!
+  run "$1" | tee "$log" || result=$?
+  kill "$typing" 2>/dev/null || true
+  return $result
+}
+
 if [ "$platform" = ios ] && [ -n "${TEST_USER_1_PASSWORD:-}" ]; then
   # Face ID is set up, and recognises the owner once the locked app has been seen.
   xcrun simctl spawn booted notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
@@ -53,34 +69,15 @@ if [ -z "${TEST_USER_1_PASSWORD:-}" ]; then
 fi
 run 2-sign-in
 adb shell locksettings set-pin 1234
-run 3-locked
-# The code goes into Android's own window, so it is typed like on a keyboard.
-adb shell input text 1234
-adb shell input keyevent KEYCODE_ENTER
-node "$tests/../page-state.mjs" "Your money"
-run 4-unlocked
+adb shell settings put secure show_ime_with_hard_keyboard 1
+run_with_code unlock-and-find 5-unlock
 
 # Sending: the main button stays above the phone's own keyboard, and the phone asks for its owner first.
-adb shell settings put secure show_ime_with_hard_keyboard 1
-run send-1-person
 node "$tests/../page-state.mjs" "Find them" above-keyboard
 run send-2-amount
 node "$tests/../page-state.mjs" "Continue" above-keyboard
 run send-3-ask
-# Whoever leaves the question sends nothing.
-adb shell input keyevent KEYCODE_BACK
-node "$tests/../page-state.mjs" "This is test money"
-if [ "${SEND:-}" = yes ]; then
-  # Only when started by hand: payments of two runs at once would get in each other's way.
-  run send-4-again
-  adb shell input text 1234
-  adb shell input keyevent KEYCODE_ENTER
-  node "$tests/../page-state.mjs" "Arrived"
-  adb shell input keyevent KEYCODE_BACK
-fi
+# Only when started by hand: payments of two runs at once would get in each other's way.
+if [ "${SEND:-}" = yes ]; then run_with_code send-4-pay 8-confirm-again; fi
 # Closed and opened again, the app starts on Home, where signing out begins.
-run 3-locked
-adb shell input text 1234
-adb shell input keyevent KEYCODE_ENTER
-node "$tests/../page-state.mjs" "Your money"
-run 5-sign-out
+run_with_code unlock-and-sign-out 5-unlock

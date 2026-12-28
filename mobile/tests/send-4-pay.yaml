@@ -1,0 +1,13 @@
+# After the owner's code the payment leaves and arrives.
+appId: com.alprax.app
+---
+- tapOn: "Send €0.50"
+- tapOn: "Send €0.50"
+- extendedWaitUntil:
+    notVisible: "This is test money"
+    timeout: 30000
+- takeScreenshot: 8-confirm-again
+- extendedWaitUntil:
+    visible: "Arrived"
+    timeout: 120000
+- takeScreenshot: 9-sent

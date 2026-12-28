@@ -68,7 +68,8 @@ for (let tries = 0; wanted && !right(page) && tries < 60; tries++) {
   page = await look();
 }
 console.log(JSON.stringify(page, null, 1));
-const { nodes = [] } = await ask('Accessibility.getFullAXTree') ?? {};
-console.log('Readable names:', nodes.filter(node => !node.ignored && node.name?.value).length);
+// Only after a failure: asking for this can change what the phone's own readers get.
+const { nodes = [] } = (right(page) ? null : await ask('Accessibility.getFullAXTree')) ?? {};
+if (!right(page)) console.log('Readable names:', nodes.filter(node => !node.ignored && node.name?.value).length);
 socket?.close();
 if (wanted && !right(page)) { console.error(`The page doesn't show "${wanted}"${aboveKeyboard ? ' above the open keyboard' : ''}`); process.exit(1); }

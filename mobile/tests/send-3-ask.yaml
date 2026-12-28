@@ -1,4 +1,4 @@
-# The phone asks for its owner before anything is sent.
+# The phone asks for its owner before anything is sent. Whoever leaves the question sends nothing.
 appId: com.alprax.app
 ---
 - runFlow:
@@ -18,3 +18,8 @@ appId: com.alprax.app
     notVisible: "This is test money"
     timeout: 30000
 - takeScreenshot: 7-confirm-sending
+- back
+- extendedWaitUntil:
+    visible: "This is test money"
+    timeout: 60000
+- assertVisible: "Send €0.50"

@@ -7,6 +7,7 @@ import './index.css';
 import { MobileOptimizations } from '@/components/mobile/MobileOptimizations'
 import { appBasePath } from '@/lib/app-base'
 import { preferredLanguage, showLanguage } from '@/lib/language'
+import { watchKeyboard } from '@/lib/keyboard'
 import { startNativeApp } from '@/lib/native/start'
 import { logger } from '@/utils/logger'
 import { monitor } from '@/utils/monitoring'
@@ -14,6 +15,7 @@ import { NetworkResilience } from '@/utils/network-resilience'
 
 monitor.initialize()
 NetworkResilience.initialize()
+watchKeyboard()
 // The error tracker starts itself when App imports it.
 
 // Error boundary for uncaught errors

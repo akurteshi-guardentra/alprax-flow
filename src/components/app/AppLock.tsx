@@ -54,14 +54,25 @@ function Lock({ children }: { children: ReactNode }) {
 
   useEffect(() => { if (shown) void unlock(); }, [shown, unlock]);
 
-  // Screen readers can miss the new page behind the phone's own window, so it speaks up once that is gone.
+  // Screen readers can miss the new page behind the phone's own window, and read an empty one until something on it
+  // changes. So it speaks up once that window is gone, clears the words, and does so again after each return.
   const [said, setSaid] = useState(false);
   useEffect(() => {
     if (shown || !opened) { setSaid(false); return; }
-    let timer = 0;
-    const say = () => { timer = window.setTimeout(() => setSaid(true), 700); };
+    let timers: number[] = [];
+    const say = () => {
+      timers.forEach(timer => window.clearTimeout(timer));
+      setSaid(false);
+      timers = [window.setTimeout(() => setSaid(true), 700), window.setTimeout(() => setSaid(false), 4000)];
+    };
+    const back = () => { if (!document.hidden) say(); };
     if (document.hasFocus()) say(); else window.addEventListener('focus', say, { once: true });
-    return () => { window.clearTimeout(timer); window.removeEventListener('focus', say); };
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      timers.forEach(timer => window.clearTimeout(timer));
+      window.removeEventListener('focus', say);
+      document.removeEventListener('visibilitychange', back);
+    };
   }, [shown, opened]);
 
   // The screens stay as they are underneath, so a payment that is on its way isn't interrupted.

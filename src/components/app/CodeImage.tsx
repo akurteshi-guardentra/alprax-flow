@@ -10,7 +10,7 @@ export function CodeImage({ value, label }: { value: string; label: string }) {
     return { size: modules.size, path: cells };
   }, [value]);
   return (
-    <svg role="img" aria-label={label} data-link={value} viewBox={`-4 -4 ${size + 8} ${size + 8}`} shapeRendering="crispEdges" className="mx-auto w-[min(232px,64%)] rounded-[26px] border-2 border-app-line bg-white">
+    <svg role="img" aria-label={label} data-link={value} viewBox={`-4 -4 ${size + 8} ${size + 8}`} shapeRendering="crispEdges" className="ax-qr mx-auto rounded-[26px] border-2 border-app-line bg-white">
       <path fill="#3b1a3f" d={path} />
     </svg>
   );

@@ -18,18 +18,20 @@ export const LoginForm = ({ email, setEmail, password, setPassword, isLoading, o
   const navigate = useNavigate();
   return (
     <form onSubmit={onSubmit}>
-      <div className="space-y-4">
+      <div className="ax-fields">
         <TextField label={t('Email')} type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required />
         <PasswordField label={t('Password')} value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required />
       </div>
-      <TextLink className="mt-1 self-start" onClick={onForgotPassword}>{t('Forgot your password?')}</TextLink>
+      <div className="ax-rest mt-1 flex justify-between gap-4">
+        <TextLink onClick={onForgotPassword}>{t('Forgot your password?')}</TextLink>
+        <TextLink onClick={() => navigate('/help')}>{t('Get help')}</TextLink>
+      </div>
       <Actions>
         <AppButton type="submit" disabled={isLoading}>{isLoading ? t('Signing in…') : t('Sign in')}</AppButton>
         <AppButton tone="secondary" onClick={() => {
           const next = getNextParam();
           navigate(next ? withNext('/signup', next) : '/signup');
         }}>{t('Create account')}</AppButton>
-        <TextLink onClick={() => navigate('/help')}>{t('Get help')}</TextLink>
       </Actions>
     </form>
   );

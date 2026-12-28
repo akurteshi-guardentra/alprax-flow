@@ -95,7 +95,11 @@ it('offers a new link when the email is not confirmed yet', async () => {
 it('says where the link went after signing up', async () => {
   mocks.signUp.mockResolvedValue({ data: { user: { id: 'A' }, session: null }, error: null });
   render(<MemoryRouter><Signup /></MemoryRouter>);
-  type('Where do you live?', 'XK'); type('First name', 'Arta'); type('Last name', 'Krasniqi'); type('Email', 'arta@example.invalid'); type('Password', 'synthetic-password');
+  const next = () => fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  type('Country', 'XK'); next();
+  type('First name', 'Arta'); type('Last name', 'Krasniqi'); next();
+  type('Email', 'arta@example.invalid'); next();
+  type('Password', 'synthetic-password');
   fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Check your email' })).toBeInTheDocument());
   expect(screen.getByText('arta@example.invalid')).toBeInTheDocument();

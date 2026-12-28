@@ -4,14 +4,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   auth: { user: { id: 'A' } as { id: string } | null, loading: false },
-  getUser: vi.fn(), from: vi.fn(), balance: vi.fn(), convert: vi.fn(), fund: vi.fn(), create: vi.fn(),
+  getUser: vi.fn(), from: vi.fn(), balance: vi.fn(), fund: vi.fn(), create: vi.fn(),
   success: vi.fn(), error: vi.fn(),
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => mocks.auth }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: mocks.getUser }, from: mocks.from } }));
 vi.mock('@/lib/stellar/enhanced-account', () => ({ createStellarAccountForUser: mocks.create, ensureSufficientFunds: mocks.fund }));
-vi.mock('@/lib/stellar/utils', () => ({ getBalance: mocks.balance }));
-vi.mock('@/lib/currency/abstractionLayer', () => ({ convertXLMToFiat: mocks.convert, getUserPreferredCurrency: vi.fn(), generateAccountId: vi.fn() }));
+vi.mock('@/lib/stellar/read-euros', () => ({ readEuros: mocks.balance }));
+vi.mock('@/services/stellar/euro-config', () => ({ eurosEnabled: true }));
+vi.mock('@/lib/currency/abstractionLayer', () => ({ generateAccountId: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }));
 import { AbstractAccountService } from '@/services/account/AbstractAccountService';
 import { useUserAccount } from '@/hooks/useUserAccount';
@@ -39,8 +40,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.auth.user = { id: 'A' }; mocks.auth.loading = false;
   mocks.getUser.mockImplementation(async () => ({ data: { user: mocks.auth.user }, error: null }));
-  mocks.balance.mockResolvedValue([{ asset: 'XLM', balance: '10' }]);
-  mocks.convert.mockImplementation(async (amount: number) => amount * 2);
+  mocks.balance.mockResolvedValue(20);
   tables();
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
 });
@@ -50,25 +50,25 @@ it('isolates A and B account caches and hides foreign placeholder data', async (
   client.setDefaultOptions({ queries: { retry: false, placeholderData: previous => previous } });
   const { result, rerender } = renderHook(useUserAccount, { wrapper });
   await waitFor(() => expect(result.current.accountId).toBe('A'));
-  const pending = deferred<Array<{ asset: string; balance: string }>>();
+  const pending = deferred<number>();
   mocks.balance.mockReturnValueOnce(pending.promise);
   mocks.auth.user = { id: 'B' }; rerender();
   expect(result.current.account).toBeUndefined();
   expect(result.current.isLoading).toBe(true);
-  await act(async () => pending.resolve([{ asset: 'XLM', balance: '3' }]));
+  await act(async () => pending.resolve(6));
   await waitFor(() => expect(result.current.accountId).toBe('B'));
   expect(result.current.balance).toBe(6);
   expect(client.getQueryData(['user-account', 'A'])).toMatchObject({ ownerId: 'A' });
 });
 
 it('discards a delayed previous-owner result', async () => {
-  const pending = deferred<Array<{ asset: string; balance: string }>>();
+  const pending = deferred<number>();
   mocks.balance.mockReturnValueOnce(pending.promise);
   const { result, rerender } = renderHook(useUserAccount, { wrapper });
   await waitFor(() => expect(mocks.balance).toHaveBeenCalledWith('A'));
   mocks.auth.user = { id: 'B' }; rerender();
   await waitFor(() => expect(result.current.accountId).toBe('B'));
-  await act(async () => pending.resolve([{ asset: 'XLM', balance: '999' }]));
+  await act(async () => pending.resolve(999));
   expect(result.current.accountId).toBe('B'); expect(result.current.balance).toBe(20);
 });
 
@@ -104,17 +104,16 @@ it.each(['mismatch', 'error', 'missing'])('rejects %s authentication before data
   expect(mocks.from).not.toHaveBeenCalled();
 });
 
-it('keeps zero balance zero without any funding or conversion', async () => {
-  mocks.balance.mockResolvedValue([{ asset: 'XLM', balance: '0' }]);
+it('keeps zero balance zero without any funding', async () => {
+  mocks.balance.mockResolvedValue(0);
   expect(await AbstractAccountService.getAccount('A')).toMatchObject({ balance: 0 });
-  expect(mocks.fund).not.toHaveBeenCalled(); expect(mocks.create).not.toHaveBeenCalled(); expect(mocks.convert).not.toHaveBeenCalled();
+  expect(mocks.fund).not.toHaveBeenCalled(); expect(mocks.create).not.toHaveBeenCalled();
 });
 
-it.each(['profile', 'account', 'network', 'conversion'])('surfaces %s failure without a synthetic account', async mode => {
+it.each(['profile', 'account', 'network'])('surfaces %s failure without a synthetic account', async mode => {
   if (mode === 'profile') tables(new Error('profile'));
   if (mode === 'account') tables(null, new Error('account'));
   if (mode === 'network') mocks.balance.mockRejectedValue(new Error('network'));
-  if (mode === 'conversion') mocks.convert.mockRejectedValue(new Error('conversion'));
   const { result } = renderHook(useUserAccount, { wrapper });
   await waitFor(() => expect(result.current.error).toBeTruthy());
   expect(result.current.account).toBeUndefined(); expect(mocks.fund).not.toHaveBeenCalled();
@@ -125,12 +124,6 @@ it('rejects unsupported runtime currency before auth or writes', async () => {
   expect(mocks.getUser).not.toHaveBeenCalled(); expect(mocks.from).not.toHaveBeenCalled();
 });
 
-
-it('rejects missing native balance returned by the legacy network error fallback', async () => {
-  mocks.balance.mockResolvedValue([]);
-  await expect(AbstractAccountService.getAccount('A')).rejects.toThrow('Failed to load account');
-  expect(mocks.fund).not.toHaveBeenCalled();
-});
 
 it('stops an in-flight currency verification after its originating owner changes', async () => {
   const { result, rerender } = renderHook(useUserAccount, { wrapper });
@@ -167,15 +160,4 @@ it('updates only the originating owner and refreshes with a success notice', asy
   expect(mutation.eq).toHaveBeenCalledWith('id', 'A');
   expect(invalidation).toHaveBeenCalledWith({ queryKey: ['user-account', 'A'], exact: true });
   expect(mocks.success).toHaveBeenCalledWith('Currency updated to EUR');
-});
-
-it.each(['', ' ', ' 1', '1 ', '0x10', '1e2', '-1', 'NaN', 'Infinity', '1.12345678'])('rejects malformed native balance %s', async balance => {
-  mocks.balance.mockResolvedValue([{ asset: 'XLM', balance }]);
-  await expect(AbstractAccountService.getAccount('A')).rejects.toThrow('Failed to load account');
-  expect(mocks.convert).not.toHaveBeenCalled();
-});
-
-it.each([NaN, Infinity, -1])('rejects invalid converted balance %s', async balance => {
-  mocks.convert.mockResolvedValue(balance);
-  await expect(AbstractAccountService.getAccount('A')).rejects.toThrow('Failed to load account');
 });

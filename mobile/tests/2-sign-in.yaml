@@ -16,6 +16,19 @@ appId: com.alprax.app
 - inputText: ${PASSWORD}
 - pressKey: Enter
 - extendedWaitUntil:
+    visible: "Your money|Get my account ready"
+    timeout: 60000
+# An account from before the test euros gets a new one here, once.
+- runFlow:
+    when:
+      visible: "Get my account ready"
+    commands:
+      - tapOn: "Get my account ready"
+      - extendedWaitUntil:
+          visible: "Your account is ready."
+          timeout: 60000
+      - tapOn: "Go to Home"
+- extendedWaitUntil:
     visible: "Your money"
     timeout: 60000
 - waitForAnimationToEnd:

@@ -10,6 +10,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { StellarService } from '@/services/stellar';
 import { formatDistanceToNow } from 'date-fns';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
+import { useFiatQuote } from '@/hooks/useFiatQuote';
 
 // Define a simplified transaction interface for this component
 interface StellarTransactionRecord {
@@ -33,7 +34,7 @@ export function EnhancedTransactionHistory({ publicKey }: EnhancedTransactionHis
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
-  const { fiatRate, defaultFiat } = useTransactionHistory();
+  const { fiatRate, defaultFiat } = useFiatQuote();
   
   // Format amount in fiat currency
   const formatAmount = (networkAmount: string) => {

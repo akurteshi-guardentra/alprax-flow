@@ -4,13 +4,10 @@
  */
 
 import { supabase } from '@/integrations/supabase/client';
+import { readEuros } from '@/lib/stellar/read-euros';
+import { eurosEnabled } from '@/services/stellar/euro-config';
 import type { captureCreationOwner as CaptureCreationOwner } from '@/lib/stellar/enhanced-account';
-import { 
-  convertXLMToFiat, 
-
-  generateAccountId,
-  type SupportedCurrency 
-} from '@/lib/currency/abstractionLayer';
+import { generateAccountId, type SupportedCurrency } from '@/lib/currency/abstractionLayer';
 
 export interface UserAccount {
   accountId: string; // User-friendly ID (ALF-XXXXXXXX)
@@ -41,8 +38,13 @@ export class AbstractAccountService {
         .setHeader('Authorization', `Bearer ${scope.token}`).single();
       await scope.check(); scope.assertCurrent();
       if (profileError || !profile || profile.id !== userId) throw new Error('Account profile unavailable');
-      await createStellarAccountForUser(userId, scope.current);
+      const wallet = await createStellarAccountForUser(userId, scope.current);
       await scope.check(); scope.assertCurrent();
+      if (eurosEnabled) {
+        const { browserEuros } = await import('@/services/stellar/euro-client');
+        await browserEuros().open(userId, wallet.publicKey);
+        await scope.check(); scope.assertCurrent();
+      }
       // Preserve an existing identifier when resuming a partially completed attempt.
       if (!profile.user_account_id) {
         const accountId = generateAccountId();
@@ -61,14 +63,16 @@ export class AbstractAccountService {
       creatingOwners.delete(userId);
     }
   }
-  /** Whether setup has finished. Unlike getAccount, it needs no balance or exchange rate. */
+  /** Whether setup has finished. Accounts from before the test euros have to finish it again. */
   static async isReady(userId: string): Promise<boolean> {
     const [profile, wallet] = await Promise.all([
       supabase.from('profiles').select('user_account_id').eq('id', userId).maybeSingle(),
-      supabase.from('stellar_accounts').select('user_id').eq('user_id', userId).limit(1).maybeSingle(),
+      supabase.from('stellar_accounts').select('user_id, public_key').eq('user_id', userId)
+        .order('is_primary', { ascending: false }).limit(1).maybeSingle(),
     ]);
     if (profile.error || wallet.error) throw new Error('Account unavailable');
-    return !!profile.data?.user_account_id && wallet.data?.user_id === userId;
+    if (!profile.data?.user_account_id || wallet.data?.user_id !== userId) return false;
+    return !eurosEnabled || await readEuros(wallet.data.public_key) !== null;
   }
 
   /**
@@ -85,7 +89,7 @@ export class AbstractAccountService {
       // Get profile with account ID and preferred currency
       const { data: profile, error: profileError } = await supabase
         .from('profiles')
-        .select('user_account_id, preferred_currency')
+        .select('user_account_id')
         .eq('id', targetUserId)
         .maybeSingle();
       
@@ -103,24 +107,13 @@ export class AbstractAccountService {
       if (accountError) throw new Error('Account unavailable');
       if (!stellarAccount) return null;
       
-      // Get balance from network (hidden)
-      const { getBalance } = await import('@/lib/stellar/utils');
-      const balances = await getBalance(stellarAccount.public_key);
-      const xlmBalance = balances.find(b => b.asset === 'XLM');
-      
-      const currency = profile?.preferred_currency;
-      const userCurrency: SupportedCurrency = currency === 'EUR' || currency === 'GBP' ? currency : 'USD';
-      if (!xlmBalance || typeof xlmBalance.balance !== 'string'
-        || !/^\d+(?:\.\d{1,7})?$/.test(xlmBalance.balance)) throw new Error('Account balance unavailable');
-      const amount = Number(xlmBalance.balance);
-      if (!Number.isFinite(amount) || amount < 0) throw new Error('Invalid account balance');
-      const fiatBalance = amount === 0 ? 0 : await convertXLMToFiat(amount, userCurrency);
-      if (!Number.isFinite(fiatBalance) || fiatBalance < 0) throw new Error('Invalid converted balance');
-      
+      const balance = eurosEnabled ? await readEuros(stellarAccount.public_key) : 0;
+      if (balance === null) return null; // It can't hold money yet, so setup isn't finished.
+
       return {
         accountId: profile?.user_account_id || 'N/A',
-        balance: fiatBalance,
-        currency: userCurrency,
+        balance,
+        currency: 'EUR',
         createdAt: stellarAccount.created_at,
         status: 'active',
       };

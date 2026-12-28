@@ -1,0 +1,6 @@
+# Unlocks the app and opens the form to find a person.
+appId: com.alprax.app
+---
+- runFlow: 3-locked.yaml
+- runFlow: 4-unlocked.yaml
+- runFlow: send-1-person.yaml

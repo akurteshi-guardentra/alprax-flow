@@ -20,6 +20,7 @@ function Lock({ children }: { children: ReactNode }) {
   const on = useAppLockOn();
   const [locked, setLocked] = useState(() => sessionStorage.getItem(OPENED) === null);
   const [asking, setAsking] = useState(false);
+  const [opened, setOpened] = useState(false);
   const busy = useRef(false);
   const away = useRef<number | null>(null);
   const shown = locked && on && !loading && !!user;
@@ -30,7 +31,7 @@ function Lock({ children }: { children: ReactNode }) {
     busy.current = true;
     setAsking(true);
     try {
-      if (await confirmOnDevice(t('Unlock Alprax'))) open();
+      if (await confirmOnDevice(t('Unlock Alprax'))) { open(); setOpened(true); }
     } finally {
       busy.current = false;
       setAsking(false);
@@ -45,7 +46,7 @@ function Lock({ children }: { children: ReactNode }) {
       if (document.hidden) { away.current = Date.now(); return; }
       const left = away.current;
       away.current = null;
-      if (left !== null && Date.now() - left > AWAY) { sessionStorage.removeItem(OPENED); setLocked(true); }
+      if (left !== null && Date.now() - left > AWAY) { sessionStorage.removeItem(OPENED); setLocked(true); setOpened(false); }
     };
     document.addEventListener('visibilitychange', change);
     return () => document.removeEventListener('visibilitychange', change);
@@ -53,9 +54,20 @@ function Lock({ children }: { children: ReactNode }) {
 
   useEffect(() => { if (shown) void unlock(); }, [shown, unlock]);
 
+  // Screen readers can miss the new page behind the phone's own window, so it speaks up once that is gone.
+  const [said, setSaid] = useState(false);
+  useEffect(() => {
+    if (shown || !opened) { setSaid(false); return; }
+    let timer = 0;
+    const say = () => { timer = window.setTimeout(() => setSaid(true), 700); };
+    if (document.hasFocus()) say(); else window.addEventListener('focus', say, { once: true });
+    return () => { window.clearTimeout(timer); window.removeEventListener('focus', say); };
+  }, [shown, opened]);
+
   // The screens stay as they are underneath, so a payment that is on its way isn't interrupted.
   return <>
     <div className="contents" {...(shown ? { inert: '' } : {})}>{children}</div>
+    <p role="status" className="sr-only">{said && t('Alprax is unlocked')}</p>
     {shown && (
       <div className="ax-locked">
         <Screen title={t('Alprax is locked')} sub={t('Unlock it to see your money.')}>

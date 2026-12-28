@@ -1,4 +1,4 @@
-import { Networks, StrKey, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
+import { FeeBumpTransaction, Networks, StrKey, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
 import type { deriveTestnetReservation } from './reservation-intent';
 
 type Intent = ReturnType<typeof deriveTestnetReservation>;
@@ -7,7 +7,7 @@ type Intent = ReturnType<typeof deriveTestnetReservation>;
  * transport and intent from owned durable storage, never from browser claims.
  * This checks consistency, not ledger provenance, ownership or signing authority.
  */
-export function validateDurableLedgerEvidence(intent: Intent, observation: unknown) {
+export function validateDurableLedgerEvidence(intent: Intent & { asset?: string }, observation: unknown) {
   try {
     if (!observation || typeof observation !== 'object' || Array.isArray(observation)) return null;
     const record = observation as Record<string, unknown>;
@@ -23,15 +23,20 @@ export function validateDurableLedgerEvidence(intent: Intent, observation: unkno
       || hash !== intent.hash || typeof ledger !== 'number' || !Number.isSafeInteger(ledger)
       || ledger <= 0 || ledger > 2147483647 || typeof successful !== 'boolean'
       || typeof envelope !== 'string' || !envelope.length || envelope.length > 16384) return null;
-    const tx = TransactionBuilder.fromXDR(envelope, Networks.TESTNET);
+    // Alprax pays the fee of a euro payment, so the ledger shows it inside a second envelope.
+    const euroIssuer = /^EUR:(G[A-Z2-7]{55})$/.exec(intent.asset ?? '')?.[1];
+    if (!euroIssuer && (intent.asset ?? 'XLM') !== 'XLM') return null;
+    const outer = TransactionBuilder.fromXDR(envelope, Networks.TESTNET);
+    const tx = euroIssuer && outer instanceof FeeBumpTransaction ? outer.innerTransaction : outer;
     if (!(tx instanceof Transaction) || Array.from(tx.hash(), byte => byte.toString(16).padStart(2, '0')).join('') !== hash
       || tx.source !== intent.source || tx.sequence !== intent.sourceSequence
       || BigInt(tx.fee) <= 0n || BigInt(tx.fee) > BigInt(intent.maxFeeStroops)
       || tx.memo.type !== 'none' || !tx.timeBounds || tx.timeBounds.minTime !== '0'
       || tx.timeBounds.maxTime !== intent.maxTime || tx.operations.length !== 1) return null;
     const op = tx.operations[0];
-    if (op.type !== 'payment' || !op.asset.isNative() || op.source !== undefined
-      || op.destination !== intent.destination) return null;
+    if (op.type !== 'payment' || op.source !== undefined
+      || op.destination !== intent.destination
+      || (euroIssuer ? op.asset.code !== 'EUR' || op.asset.issuer !== euroIssuer : !op.asset.isNative())) return null;
     if (typeof op.amount !== 'string' || op.amount.length > 20
       || !/^(0|[1-9]\d*)(\.\d{1,7})?$/.test(op.amount)) return null;
     const [whole, fraction = ''] = op.amount.split('.');

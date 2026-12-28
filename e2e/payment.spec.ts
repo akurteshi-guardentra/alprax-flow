@@ -15,6 +15,8 @@ async function signIn(browser: Browser, user: 1 | 2) {
   await page.getByLabel('Password').fill(passwords[user - 1]!);
   await page.locator('form button[type=submit]').click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  // Just after an update the app may load itself once more, which would cut off the next page.
+  await expect(page.getByRole('heading', { name: 'Latest' })).toBeVisible();
   await page.goto('/wallet');
   await expect(page.getByText(/^\d+\.\d{7} XLM$/)).toBeVisible();
   return page;

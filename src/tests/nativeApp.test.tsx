@@ -7,6 +7,9 @@ const phone = vi.hoisted(() => ({
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => phone.native } }));
 const browser = vi.hoisted(() => ({ open: vi.fn(async () => {}) }));
 vi.mock('@capacitor/browser', () => ({ Browser: { ...browser, addListener: async () => ({ remove: async () => {} }) } }));
+const files = vi.hoisted(() => ({ write: vi.fn(async (_: { path: string; data: string }) => ({ uri: 'file:///cache/x.json' })), rmdir: vi.fn(async () => {}), share: vi.fn(async (_: unknown) => ({})) }));
+vi.mock('@capacitor/filesystem', () => ({ Directory: { Cache: 'CACHE' }, Encoding: { UTF8: 'utf8' }, Filesystem: { writeFile: files.write, rmdir: files.rmdir } }));
+vi.mock('@capacitor/share', () => ({ Share: { share: files.share } }));
 vi.mock('@capgo/capacitor-native-biometric', () => ({
   BiometryType: { MULTIPLE: 6, DEVICE_CREDENTIAL: 7 },
   NativeBiometric: {
@@ -27,6 +30,7 @@ import { confirmOnDevice, setAppLock } from '@/lib/native/app-lock';
 import { openLink, pathFromLink } from '@/lib/native/links';
 import { createSecureSessionStorage } from '@/lib/native/session-storage';
 import { goBack } from '@/lib/native/start';
+import { clearSavedFiles, saveFile } from '@/lib/save-file';
 
 const site = 'https://site.invalid';
 beforeEach(() => {
@@ -206,5 +210,25 @@ describe('back button of Android', () => {
     document.body.innerHTML = ''; goBack(true, leave);
     expect(back).toHaveBeenCalledOnce();
     back.mockRestore();
+  });
+});
+
+describe('saving a file in the phone apps', () => {
+  it('hands the file to the share sheet, and closing that is no failure', async () => {
+    files.share.mockRejectedValueOnce(new Error('Share canceled'));
+    await saveFile('my.json', '{"a":1}');
+    expect(files.write).toHaveBeenCalledWith(expect.objectContaining({ data: '{"a":1}', directory: 'CACHE' }));
+    expect(files.share).toHaveBeenCalledWith({ files: ['file:///cache/x.json'] });
+  });
+
+  it('says when it could not be shared', async () => {
+    files.share.mockRejectedValueOnce(new Error('No app can open this'));
+    await expect(saveFile('my.json', '{}')).rejects.toThrow('No app');
+  });
+
+  it('removes earlier copies, also when there are none', async () => {
+    files.rmdir.mockRejectedValueOnce(new Error('Folder does not exist'));
+    await expect(clearSavedFiles()).resolves.toBeUndefined();
+    expect(files.rmdir).toHaveBeenCalledWith({ path: 'to-share', directory: 'CACHE', recursive: true });
   });
 });

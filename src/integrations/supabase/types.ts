@@ -1987,6 +1987,8 @@ export type Database = {
       my_review_access: { Args: never; Returns: string }
       my_sending_block: { Args: never; Returns: string | null }
       payment_alerts: { Args: never; Returns: Json }
+      payment_controls: { Args: never; Returns: Json }
+      change_payment_controls: { Args: { p_open: boolean; p_payment_cents: number; p_day_cents: number; p_note: string }; Returns: undefined }
       decide_payment_alert: { Args: { p_alert: string; p_decision: string; p_note: string }; Returns: undefined }
       log_sensitive_operation: {
         Args: { operation_type: string; record_id?: string; table_name: string }

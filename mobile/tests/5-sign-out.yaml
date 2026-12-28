@@ -11,6 +11,23 @@ appId: com.alprax.app
     text: "App lock.*"
 - takeScreenshot: 7-safety
 - tapOn: "Back"
+# The apps can't download, so the person picks a place for the file in the phone's share sheet.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - scrollUntilVisible:
+          element: "Your data.*"
+      - tapOn: "Your data.*"
+      - scrollUntilVisible:
+          element: "Download"
+      - tapOn: "Download"
+      - extendedWaitUntil:
+          visible: ".*alprax-my-data.*"
+          timeout: 60000
+      - takeScreenshot: 8-share-data
+      - back
+      - tapOn: "Back"
 - scrollUntilVisible:
     element: "Sign out"
 - tapOn: "Sign out"

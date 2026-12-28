@@ -43,9 +43,9 @@ jobs:
           if [ -n "$SUPABASE_ACCESS_TOKEN" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
           else echo "::notice::SUPABASE_ACCESS_TOKEN is not set, so nothing was changed"; fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.token.outputs.ready
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.token.outputs.ready
         with:
           node-version-file: .nvmrc
@@ -88,7 +88,9 @@ jobs:
           add identity_checks.problems 20261226210000_identity_check_problems.sql
           add identity_checks.test_accounts 20261227170000_id_check_before_sending.sql
           add stellar_payments.alerts 20261227171000_payment_monitoring.sql
+          add stellar_payments.settings 20261227200000_euro_payments.sql
           add sign_in_recovery.codes 20261227223000_sign_in_recovery.sql
+          add account_service.notices 20261227150000_messages_notices_and_account.sql
           # Both only set rules and are safe to repeat. The second needs the first.
           for name in 20261227110000_close_unused_browser_writes 20261227180000_business_badge_and_family_reads; do
             { echo 'begin;'; cat "supabase/migrations/$name.sql"; echo 'commit;'; } > "$RUNNER_TEMP/migration.sql"
@@ -109,19 +111,25 @@ jobs:
         run: |
           remote=(--workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT")
           names=$(supabase secrets list "${remote[@]}" --output-format json)
-          supabase secrets set "${remote[@]}" --yes "ALPRAX_ALLOWED_ORIGINS=$DEV_SITE"
-          # Made once and never shown. It signs wallet checks and holds no funds.
-          if ! grep -q STELLAR_AUTH_SECRET <<< "$names"; then
-            umask 077
-            node --input-type=module -e "
-              import { Keypair } from '@stellar/stellar-sdk';
-              import { writeFileSync } from 'node:fs';
-              const key = Keypair.random();
-              writeFileSync(process.env.RUNNER_TEMP + '/server.env', 'STELLAR_AUTH_SECRET=' + key.secret() + '\n');
-              console.log('::notice::STELLAR_AUTH_KEY=' + key.publicKey());"
-            supabase secrets set "${remote[@]}" --yes --env-file "$RUNNER_TEMP/server.env"
-            rm "$RUNNER_TEMP/server.env"
-          fi
+          # The dev site first: the ID check returns there. The others are the phone apps.
+          supabase secrets set "${remote[@]}" --yes "ALPRAX_ALLOWED_ORIGINS=$DEV_SITE,https://localhost,capacitor://localhost"
+          # Each key is made once and never shown. STELLAR_AUTH_SECRET signs wallet
+          # checks and holds no funds. STELLAR_TREASURY_SECRET is Alprax's account
+          # on the test network: it issues the test euros and pays the fees.
+          for name in STELLAR_AUTH_SECRET STELLAR_TREASURY_SECRET; do
+            if grep -q "$name" <<< "$names"; then continue; fi
+            (
+              umask 077
+              NAME="$name" node --input-type=module -e "
+                import { Keypair } from '@stellar/stellar-sdk';
+                import { writeFileSync } from 'node:fs';
+                const key = Keypair.random();
+                writeFileSync(process.env.RUNNER_TEMP + '/server.env', process.env.NAME + '=' + key.secret() + '\n');
+                console.log('::notice::' + process.env.NAME.replace('SECRET', 'KEY') + '=' + key.publicKey());"
+              supabase secrets set "${remote[@]}" --yes --env-file "$RUNNER_TEMP/server.env"
+              rm "$RUNNER_TEMP/server.env"
+            )
+          done
 
       # Existing wallets can be opened only if a user's key stays the same.
       - name: Check that the live wallet key is made the same way
@@ -150,7 +158,7 @@ jobs:
         if: steps.token.outputs.ready
         run: |
           sleep 10
-          for path in stellar-payments/reserve find-user-by-email wallet-encryption-key identity-check/start identity-check/result sign-in-recovery/new sign-in-recovery/use; do
+          for path in stellar-payments/reserve stellar-payments/pay stellar-payments/account/open stellar-payments/check find-user-by-email wallet-encryption-key identity-check/start identity-check/result sign-in-recovery/new sign-in-recovery/use; do
             status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $DEV_SITE" -H 'Content-Type: application/json' \
               -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$path")
             echo "$path: $status"

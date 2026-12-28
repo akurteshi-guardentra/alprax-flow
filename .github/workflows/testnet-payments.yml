@@ -1,6 +1,6 @@
 name: Testnet payments
 
-# Sends free test XLM between two throwaway wallets. No secrets, no real money.
+# Sends free test money between throwaway wallets. No secrets, no real money.
 on:
   workflow_dispatch:
   pull_request:
@@ -8,9 +8,10 @@ on:
     paths:
       - 'src/services/stellar/**'
       - 'src/lib/stellar/**'
-      - 'src/tests/testnetPayments.live.ts'
+      - 'src/tests/testnet*.live.ts'
       - 'src/tests/support/**'
       - 'supabase/migrations/*stellar*'
+      - 'supabase/migrations/*euro*'
       - '.github/workflows/testnet-payments.yml'
 
 permissions:

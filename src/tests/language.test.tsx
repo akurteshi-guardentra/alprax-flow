@@ -98,21 +98,20 @@ describe('changing it', () => {
 
 describe('texts with something in them', () => {
   const row = { id: '1', transaction_type: 'sent', status: 'completed', created_at: '2026-12-03T10:05:00', fiat_amount: 20, fiat_currency: 'EUR', recipient_country: 'Kosovo' } as TransferRow;
-  const today = { currency: 'EUR', rate: 0 } as const;
 
   it('writes dates, countries and people in Albanian', async () => {
     await showLanguage('sq');
     expect(dateText(new Date('2026-12-03T10:05:00'), 'time')).toBe('3 dhjetor 2026, 10:05');
     expect(transferDetail(row)).toBe('Kosovë, 3 dhjetor');
-    expect(groupByMonth([row], today, new Date('2027-01-02'))[0].label).toBe('dhjetor 2026');
+    expect(groupByMonth([row], new Date('2027-01-02'))[0].label).toBe('dhjetor 2026');
     expect(toPerson('Arta', 'XK')).toBe('Për Arta, Kosovë');
   });
 
   it('writes them in German', async () => {
     await showLanguage('de');
     expect(transferDetail({ ...row, recipient_country: null })).toBe('Gesendet am 3. Dez.');
-    expect(groupByMonth([row], today, new Date('2026-12-30'))[0].label).toBe('Dezember');
-    expect(transferAmountText({ ...row, fiat_amount: null, amount: 10, from_asset: 'XLM' } as unknown as TransferRow, { currency: 'EUR', rate: 0.5 })).toMatch(/^etwa /);
+    expect(groupByMonth([row], new Date('2026-12-30'))[0].label).toBe('Dezember');
+    expect(transferAmountText({ ...row, fiat_amount: null, from_asset: 'XLM' } as unknown as TransferRow)).toBe('Betrag nicht verfügbar');
     expect(countryText('Japan')).toBe('Japan');
   });
 

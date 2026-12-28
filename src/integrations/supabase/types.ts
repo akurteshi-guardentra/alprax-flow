@@ -1981,12 +1981,25 @@ export type Database = {
         }
         Returns: boolean
       }
+      close_my_account: { Args: { p_close: boolean }; Returns: string | null }
+      my_account_closing: { Args: never; Returns: string | null }
+      my_data: { Args: never; Returns: Json }
+      my_help_messages: {
+        Args: never
+        Returns: { id: string; body: string; sent_at: string; answer: string | null; answered_at: string | null }[]
+      }
+      my_notices: { Args: never; Returns: Json }
+      read_my_notices: { Args: { p_until: string }; Returns: undefined }
+      send_help_message: { Args: { p_text: string }; Returns: string }
+      switch_notice: { Args: { p_kind: string; p_on: boolean }; Returns: undefined }
       my_identity_check: { Args: never; Returns: string | null }
       my_identity_check_details: { Args: never; Returns: Json }
       my_username: { Args: never; Returns: string | null }
       my_review_access: { Args: never; Returns: string }
       my_sending_block: { Args: never; Returns: string | null }
       payment_alerts: { Args: never; Returns: Json }
+      payment_controls: { Args: never; Returns: Json }
+      change_payment_controls: { Args: { p_open: boolean; p_payment_cents: number; p_day_cents: number; p_note: string }; Returns: undefined }
       decide_payment_alert: { Args: { p_alert: string; p_decision: string; p_note: string }; Returns: undefined }
       log_sensitive_operation: {
         Args: { operation_type: string; record_id?: string; table_name: string }

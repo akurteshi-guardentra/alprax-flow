@@ -63,7 +63,7 @@
     <!-- Security Headers -->
     <!-- Lists every server the app may contact. Add new ones here. The script above runs because
          the policy only covers what comes after it; no later inline script can run. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' %VITE_SUPABASE_URL% https://horizon-testnet.stellar.org https://friendbot.stellar.org https://api.coingecko.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' %VITE_SUPABASE_URL% https://horizon-testnet.stellar.org; object-src 'none'; base-uri 'self'; form-action 'self'">
     <meta http-equiv="X-Content-Type-Options" content="nosniff">
     <meta http-equiv="X-Frame-Options" content="DENY">
     <meta http-equiv="X-XSS-Protection" content="1; mode=block">

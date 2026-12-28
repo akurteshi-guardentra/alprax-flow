@@ -1,8 +1,9 @@
 # The lock is on, and signing out leaves nothing behind.
 appId: com.alprax.app
 ---
+# With news behind it, an iPhone reads "Profile , 2 new".
 - tapOn:
-    text: "Profile"
+    text: "Profile( ?, .*)?"
     retryTapIfNoChange: true
 - tapOn:
     text: "Sign-in and safety.*"

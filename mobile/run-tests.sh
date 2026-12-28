@@ -64,11 +64,7 @@ for _ in 1 2 3 4 5; do
   adb shell input keyevent KEYCODE_HOME
   sleep 2
   adb shell am start -n com.alprax.app/.MainActivity
-  sleep 4
-  # It reads the page again only once something on it moves.
-  adb shell input swipe 500 1500 500 1200 300
-  adb shell input swipe 500 1200 500 1500 300
-  sleep 2
+  sleep 5
   after=$(words)
   echo "Words the test tool reads: $before before, $after now"
   if [ "$after" -ge 20 ]; then break; fi

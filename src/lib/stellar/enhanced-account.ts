@@ -72,8 +72,6 @@ export async function createStellarAccountForUser(userId: string, isCurrent: () 
     await scope.check(); scope.assertCurrent();
     if (error || !data || data.user_id !== userId || data.public_key !== publicKey
       || data.encrypted_secret !== encryptedSecret || !data.id) throw new Error('Wallet persistence could not be verified');
-    await fundWithFriendbot(publicKey, scope);
-    await scope.check(); scope.assertCurrent();
     return { id: data.id, publicKey: data.public_key, encryptedSecret: data.encrypted_secret };
   } finally {
     scope?.close();

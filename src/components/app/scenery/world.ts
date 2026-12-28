@@ -59,12 +59,17 @@ export function startWorld(parts: WorldParts, initial: WorldState) {
       : small ? `left:${view === 'sent' ? width / 2 - 60 : width * 0.42}px;top:${view === 'sent' ? Math.max(top + 40, goal.floor - 430 * scale) : goal.floor - 330 * scale - 30}px;scale:${view === 'sent' ? 1.1 : 0.62}`
         : `left:${visible - 190}px;top:${width > 1060 ? 110 : top + 30}px`;
     const size = (small ? 12.5 : 14) / scale;
-    stage.querySelectorAll('.ax-tag').forEach(tag => {
-      const label = tag.querySelector('text'), box = tag.querySelector('rect');
-      if (!label || !box) return;
-      const wide = [...(label.textContent ?? '')].length * size * 0.64 + size * 1.3;
-      label.setAttribute('font-size', String(size)); label.setAttribute('y', String(size * 0.36));
-      Object.entries({ x: -wide / 2, width: wide, y: -size * 0.95, height: size * 1.9, rx: size }).forEach(([name, value]) => box.setAttribute(name, String(value)));
+    const tags = [...stage.querySelectorAll('.ax-tag')].map(tag => ({
+      label: tag.querySelector('text')!, box: tag.querySelector('rect')!, at: Number(tag.getAttribute('data-at')),
+      wide: [...(tag.textContent ?? '')].length * size * 0.64 + size * 1.3,
+    }));
+    tags.forEach(({ label, box, at, wide }, index) => {
+      // A tag at the edge moves to the left instead of leaving the picture, and one between long neighbours stands a row higher.
+      const x = Math.min(0, middle + (visible / 2 - 8) / scale - at - wide / 2);
+      const near = [tags[index - 1], tags[index + 1]].some(other => other && (other.wide + wide) / 2 > Math.abs(other.at - at));
+      const y = index === 1 && near ? -size * 2.1 : 0;
+      Object.entries({ x, y: y + size * 0.36, 'font-size': size }).forEach(([name, value]) => label.setAttribute(name, String(value)));
+      Object.entries({ x: x - wide / 2, width: wide, y: y - size * 0.95, height: size * 1.9, rx: size }).forEach(([name, value]) => box.setAttribute(name, String(value)));
     });
     ready = true;
   };

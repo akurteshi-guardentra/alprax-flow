@@ -1994,6 +1994,7 @@ export type Database = {
       switch_notice: { Args: { p_kind: string; p_on: boolean }; Returns: undefined }
       my_identity_check: { Args: never; Returns: string | null }
       my_identity_check_details: { Args: never; Returns: Json }
+      my_payment_senders: { Args: never; Returns: { hash: string; person: string }[] }
       my_username: { Args: never; Returns: string | null }
       my_review_access: { Args: never; Returns: string }
       my_sending_block: { Args: never; Returns: string | null }

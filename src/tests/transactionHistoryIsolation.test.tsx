@@ -3,12 +3,12 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@t
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({ payments: vi.fn(), auth: { user: { id: 'A' } as { id: string } | null, loading: false }, accountKey: 'key-A',
-  getUser: vi.fn(), from: vi.fn(), account: vi.fn(), history: vi.fn(), filters: [] as Array<{ table: string; key: string; value: string }> }));
+  getUser: vi.fn(), from: vi.fn(), account: vi.fn(), history: vi.fn(), senders: vi.fn(), filters: [] as Array<{ table: string; key: string; value: string }> }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => m.auth }));
 vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => ({ publicKey: m.accountKey }) }));
 vi.mock('@/hooks/useFiatQuote', () => ({ useFiatQuote: () => ({ fiatRate: 1.2, defaultFiat: 'USD' }) }));
 vi.mock('@/hooks/useTransactionSubmission', () => { throw new Error('History must not load submission'); });
-vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: m.getUser }, from: m.from } }));
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: m.getUser }, from: m.from, rpc: (name: string) => ({ abortSignal: () => m.senders(name) }) } }));
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@/lib/stellar/read-payments', () => ({ readPayments: m.payments }));
 import { getEnhancedTransactionHistory } from '@/services/stellar/history';
@@ -24,6 +24,7 @@ beforeEach(() => {
   m.auth.user = { id: 'A' }; m.auth.loading = false; m.accountKey = 'key-A'; m.filters = [];
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   m.payments.mockResolvedValue([]);
+  m.senders.mockResolvedValue({ data: [], error: null });
   m.getUser.mockImplementation(async () => ({ data: { user: m.auth.user }, error: null }));
   m.account.mockImplementation(async (owner: string, key: string) => ({ data: { user_id: owner, public_key: key }, error: null }));
   m.history.mockImplementation(async (owner: string) => ({ data: [row(owner)], error: null }));
@@ -70,6 +71,19 @@ it('shows ledger payments, and a saved row adds only the name and country', asyn
     { id: 'A-row', amount: 1.5, status: 'failed', recipient_name: 'Drita', recipient_country: 'Kosovo' }]);
   m.payments.mockRejectedValue(new Error('offline'));
   await expect(getEnhancedTransactionHistory('key-A', 'A')).rejects.toThrow('Unable to load transaction history');
+});
+it('names who sent received money, and shows the payment without a name when there is none', async () => {
+  const payment = (hash: string, type: string) => ({ id: hash, stellar_tx_hash: hash, transaction_type: type, amount: 1, created_at: '2026-01-02' });
+  m.history.mockResolvedValue({ data: [], error: null });
+  m.payments.mockResolvedValue([payment('h1', 'received'), payment('h2', 'received'), payment('h3', 'sent')]);
+  m.senders.mockResolvedValue({ data: [{ hash: 'h1', person: 'Lena H.' }, { hash: 'h3', person: 'Not a sender' }], error: null });
+  const names = async () => (await getEnhancedTransactionHistory('key-A', 'A')).map(row => row.recipient_name ?? null);
+  expect(await names()).toEqual(['Lena H.', null, null]);
+  expect(m.senders).toHaveBeenCalledWith('my_payment_senders');
+  m.senders.mockResolvedValue({ data: null, error: new Error('missing') });
+  expect(await names()).toEqual([null, null, null]);
+  m.senders.mockRejectedValue(new Error('too slow'));
+  expect(await names()).toEqual([null, null, null]);
 });
 it('rejects an empty account key before auth or database reads', async () => {
   await expect(getEnhancedTransactionHistory('')).rejects.toThrow('Unable to load transaction history');

@@ -53,6 +53,7 @@ before(async () => {
     '20261227150000_messages_notices_and_account.sql', '20261227150000_messages_notices_and_account.sql']) {
     await db.exec(await readFile(new URL(`../../supabase/migrations/${name}`, import.meta.url), 'utf8')); // The last one twice: harmless.
   }
+  await db.exec(await readFile(new URL('../../supabase/migrations/20261228010000_payment_senders.sql', import.meta.url), 'utf8'));
   await db.query('insert into stellar_payments.wallets values ($1,$2,$3)', [NETWORK, address('A'), lena]);
 });
 beforeEach(() => db.exec('delete from account_service.help_messages; delete from account_service.notices; delete from account_service.notices_off; delete from account_service.closures'));
@@ -79,6 +80,28 @@ test('a confirmed payment tells both people, with short names', async () => {
   const got = await notices(arben), sent = await notices(lena);
   assert.deepEqual([got.unread, got.notices[0].kind, got.notices[0].person], [1, 'arrived', 'Lena H.']);
   assert.deepEqual([sent.unread, sent.notices[0].kind, sent.notices[0].person], [1, 'delivered', 'Arben K.']);
+});
+test('only the receiver learns who sent a payment, once it is confirmed', async () => {
+  const senders = (user, options) => as(user, 'select * from public.my_payment_senders()', [], options);
+  await db.query('insert into stellar_payments.wallets values ($1,$2,$3)', [NETWORK, address('B'), arben]);
+  try {
+    const before = (await senders(arben)).length;
+    await pay(address('A'), address('B'), 'failed'); await pay(address('A'), address('B'), 'expired');
+    assert.equal((await senders(arben)).length, before);
+    await pay(address('A'), address('B'));
+    const got = await senders(arben);
+    assert.equal(got.length, before + 1);
+    assert.deepEqual(got[0], { hash: (sequence - 1).toString(16).padStart(64, '0'), person: 'Lena H.' });
+    assert.deepEqual(await senders(lena), []); assert.deepEqual(await senders(guarded, { aal: 'aal2' }), []);
+    await assert.rejects(senders(guarded), /Not signed in/);
+    await assert.rejects(senders(null), /Not signed in/);
+    await assert.rejects(senders(null, { role: 'anon' }), /permission denied/);
+    await db.query('update public.profiles set full_name = null where id = $1', [lena]);
+    assert.deepEqual(await senders(arben), []);
+  } finally {
+    await db.query("update public.profiles set full_name = 'Lena Maria Huber' where id = $1", [lena]);
+    await db.query('delete from stellar_payments.wallets where owner_id = $1', [arben]);
+  }
 });
 test('failed and expired payments tell nobody', async () => {
   await pay(address('A'), address('B'), 'failed'); await pay(address('A'), address('B'), 'expired');

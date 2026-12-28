@@ -33,13 +33,15 @@ if [ "$platform" = ios ] && [ -n "${TEST_USER_1_PASSWORD:-}" ]; then
   # Face ID is set up, and recognises the owner once the locked app has been seen.
   xcrun simctl spawn booted notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
   xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit.enrollmentChanged
+  log="${RUNNER_TEMP:-/tmp}/iphone-steps.txt"
+  : > "$log"
   {
-    until find "${RUNNER_TEMP:-/tmp}/maestro-iphone" -name '5-locked*' 2>/dev/null | grep -q .; do sleep 1; done
+    until grep -q 'Take screenshot 5-locked.*COMPLETED' "$log"; do sleep 1; done
     while sleep 4; do xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit_Sim.pearl.match; done
   } >/dev/null 2>&1 &
   answers=$!
   trap 'kill $answers' EXIT
-  run iphone
+  run iphone | tee "$log"
   exit 0
 fi
 
@@ -57,11 +59,15 @@ adb shell input keyevent KEYCODE_ENTER
 node "$tests/../page-state.mjs" "Your money"
 # After Android's own window the test tool finds an empty page, although it is there. Leaving and coming back helps it.
 words() { maestro hierarchy 2>/dev/null | grep -cE '"(text|accessibilityText)" *: *"[^"]+"' || true; }
-echo "Words the test tool reads before: $(words)"
-adb shell input keyevent KEYCODE_HOME
-sleep 2
-adb shell am start -n com.alprax.app/.MainActivity
-sleep 5
-echo "Words the test tool reads after: $(words)"
+before=$(words)
+for _ in 1 2 3 4 5; do
+  adb shell input keyevent KEYCODE_HOME
+  sleep 2
+  adb shell am start -n com.alprax.app/.MainActivity
+  sleep 5
+  after=$(words)
+  echo "Words the test tool reads: $before before, $after now"
+  if [ "$after" -ge 20 ]; then break; fi
+done
 run 4-unlocked
 run 5-sign-out

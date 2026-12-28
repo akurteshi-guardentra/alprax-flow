@@ -1,6 +1,12 @@
 # After the owner's code or face the person is still signed in.
 appId: com.alprax.app
 ---
+- runFlow:
+    when:
+      platform: Android
+    file: awake.yaml
+    env:
+      EXPECTED: "Your money"
 - extendedWaitUntil:
     visible: "Your money"
     timeout: 120000

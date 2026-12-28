@@ -1,0 +1,8 @@
+# Nothing was sent, and the person can try again.
+appId: com.alprax.app
+---
+- runFlow:
+    file: awake.yaml
+    env:
+      EXPECTED: "This is test money"
+- runFlow: send-3-ask.yaml

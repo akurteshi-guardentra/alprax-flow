@@ -1,0 +1,13 @@
+# After Android's own window the test tool can find an empty page, although it is there, until something on the page
+# changes. The app says "Alprax is unlocked" after each return, but the tool only notices while it is connected.
+appId: com.alprax.app
+---
+- retry:
+    maxRetries: 3
+    commands:
+      - pressKey: Home
+      - launchApp:
+          stopApp: false
+      - extendedWaitUntil:
+          visible: ${EXPECTED}
+          timeout: 20000

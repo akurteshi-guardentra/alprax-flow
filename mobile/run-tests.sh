@@ -58,23 +58,6 @@ run 3-locked
 adb shell input text 1234
 adb shell input keyevent KEYCODE_ENTER
 node "$tests/../page-state.mjs" "Your money"
-# After Android's own window the test tool finds an empty page, although it is there. Leaving and coming back helps it.
-words() { maestro hierarchy 2>/dev/null | grep -cE '"(text|accessibilityText)" *: *"[^"]+"' || true; }
-wake_reader() {
-  local before after
-  before=$(words)
-  echo "Words the test tool reads after unlocking: $before"
-  for _ in 1 2 3 4 5; do
-    adb shell input keyevent KEYCODE_HOME
-    sleep 2
-    adb shell am start -n com.alprax.app/.MainActivity
-    sleep 5
-    after=$(words)
-    echo "Words the test tool reads: $before before, $after now"
-    if [ "$after" -ge 20 ]; then break; fi
-  done
-}
-wake_reader
 run 4-unlocked
 
 # Sending: the main button stays above the phone's own keyboard, and the phone asks for its owner first.
@@ -89,8 +72,7 @@ adb shell input keyevent KEYCODE_BACK
 node "$tests/../page-state.mjs" "This is test money"
 if [ "${SEND:-}" = yes ]; then
   # Only when started by hand: payments of two runs at once would get in each other's way.
-  wake_reader
-  run send-3-ask
+  run send-4-again
   adb shell input text 1234
   adb shell input keyevent KEYCODE_ENTER
   node "$tests/../page-state.mjs" "Arrived"
@@ -101,5 +83,4 @@ run 3-locked
 adb shell input text 1234
 adb shell input keyevent KEYCODE_ENTER
 node "$tests/../page-state.mjs" "Your money"
-wake_reader
 run 5-sign-out

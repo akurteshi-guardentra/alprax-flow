@@ -148,7 +148,9 @@ export default defineConfig({
       'src/tests/accountLookup.test.tsx',
       'src/tests/LoginForm.test.tsx',
       'src/tests/stellarPaymentsFlow.test.ts',
-      'src/tests/sendingGate.test.ts', 'src/tests/paymentReview.test.tsx',
+      'src/tests/sendingGate.test.ts',
+      'src/tests/euroPayments.test.ts',
+      'src/tests/paymentReview.test.tsx',
     ],
     exclude: [
       '**/node_modules/**',

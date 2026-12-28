@@ -90,6 +90,7 @@ jobs:
           add stellar_payments.alerts 20261227171000_payment_monitoring.sql
           add stellar_payments.settings 20261227200000_euro_payments.sql
           add sign_in_recovery.codes 20261227223000_sign_in_recovery.sql
+          add account_service.notices 20261227150000_messages_notices_and_account.sql
           add stellar_payments.wallets_owner 20261228010000_faster_lookups.sql
           add stellar_payments.helpers 20261228020000_opening_helpers.sql
           # Every time and last, so that tables added since then get the rule too.

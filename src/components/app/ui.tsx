@@ -1,5 +1,5 @@
 import './swallow.css';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { ChevronDown, ChevronLeft, Eye, EyeOff, type LucideIcon } from 'lucide-react';
 import { moneyParts, type MoneyCurrency } from '@/lib/transfer-display';
 import { cn } from '@/lib/utils';
@@ -108,6 +108,17 @@ export function TextField({ label, hint, trailing, className, ...props }: InputH
         <input id={id} aria-describedby={hint ? `${id}-hint` : undefined} className={cn('ax-control', trailing && 'pr-14')} {...props} />
         {trailing && <div className="absolute inset-y-0 right-1.5 flex items-center">{trailing}</div>}
       </div>
+      {hint && <p id={`${id}-hint`} className="mt-1.5 text-sm text-app-muted">{hint}</p>}
+    </div>
+  );
+}
+
+export function TextArea({ label, hint, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string }) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-[15px] font-semibold">{label}</label>
+      <textarea id={id} aria-describedby={hint ? `${id}-hint` : undefined} className="ax-control block" {...props} />
       {hint && <p id={`${id}-hint`} className="mt-1.5 text-sm text-app-muted">{hint}</p>}
     </div>
   );

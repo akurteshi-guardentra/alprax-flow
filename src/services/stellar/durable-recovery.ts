@@ -99,11 +99,12 @@ export async function recoverDurableTestnetPayment(attemptId: string, deps: Depe
     const row = single(read.data);
     if (row.id !== attemptId || row.owner_id !== ownerId || row.source !== source || row.network !== network
       || typeof row.hash !== 'string' || !/^[a-f0-9]{64}$/.test(row.hash) || typeof row.destination !== 'string'
+      || !['string', 'undefined'].includes(typeof row.asset)
       || !['reserved', 'confirmed', 'failed', 'expired'].includes(String(row.state))) return unresolved();
     // Copy scalar fields before network awaits: retained mutable transport objects
     // must not substitute the intended payment or result while lookup is pending.
     const intent = Object.freeze({ network, source, destination: row.destination, hash: row.hash,
-      amountStroops: integer(row.amount_stroops), maxFeeStroops: integer(row.max_fee_stroops),
+      asset: (row.asset as string | undefined) ?? 'XLM', amountStroops: integer(row.amount_stroops), maxFeeStroops: integer(row.max_fee_stroops),
       sourceSequence: integer(row.source_sequence), maxTime: integer(row.max_time) });
     const state = row.state, ledger = row.ledger;
     if (state === 'reserved' ? ledger !== null : typeof ledger !== 'number' || !Number.isInteger(ledger) || ledger <= 0) return unresolved();
@@ -131,7 +132,7 @@ export async function recoverDurableTestnetPayment(attemptId: string, deps: Depe
     if (result.error !== null) return unresolved();
     const saved = single(result.data);
     if (saved.id !== attemptId || saved.owner_id !== ownerId || saved.network !== network || saved.source !== source
-      || saved.hash !== intent.hash || saved.destination !== intent.destination
+      || saved.hash !== intent.hash || saved.destination !== intent.destination || (saved.asset ?? 'XLM') !== intent.asset
       || integer(saved.amount_stroops) !== intent.amountStroops || integer(saved.max_fee_stroops) !== intent.maxFeeStroops
       || integer(saved.source_sequence) !== intent.sourceSequence || integer(saved.max_time) !== intent.maxTime
       || saved.state !== evidence.state || saved.ledger !== evidence.ledger) return unresolved();

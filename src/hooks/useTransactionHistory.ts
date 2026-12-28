@@ -3,7 +3,6 @@ import { useQuery, useQueryClient, type QueryObserverResult } from '@tanstack/re
 import { getEnhancedTransactionHistory } from '@/services/stellar/history';
 import { useAuth } from '@/contexts/AuthContext';
 import { useStellarAccount } from './useStellarAccount';
-import { useFiatQuote } from './useFiatQuote';
 
 type HistoryRows = Awaited<ReturnType<typeof getEnhancedTransactionHistory>>;
 
@@ -11,7 +10,6 @@ export function useTransactionHistory() {
   const queryClient = useQueryClient();
   const { user, loading } = useAuth();
   const { publicKey, isLoading: accountLoading, accountsUnavailable = false } = useStellarAccount();
-  const { fiatRate, fiatRates, defaultFiat } = useFiatQuote();
   const ownerId = !loading ? user?.id ?? null : null;
   const scope = useMemo(() => ({ ownerId, publicKey }), [ownerId, publicKey]);
   const committed = useRef<typeof scope | null>(null);
@@ -27,7 +25,8 @@ export function useTransactionHistory() {
     enabled: !!ownerId && !!publicKey,
     queryFn: async () => {
       assertCurrent();
-      const transactions = await getEnhancedTransactionHistory(publicKey, ownerId);
+      // Payments from before the test euros have no amount that means anything now.
+      const transactions = (await getEnhancedTransactionHistory(publicKey, ownerId)).filter(row => row.from_asset !== 'XLM');
       assertCurrent();
       return { ownerId, publicKey, transactions };
     },
@@ -67,8 +66,5 @@ export function useTransactionHistory() {
       if (accountsUnavailable) void queryClient.invalidateQueries({ queryKey: ['stellar', 'accounts', ownerId], exact: true });
       else void refetch();
     },
-    fiatRate,
-    fiatRates,
-    defaultFiat,
   };
 }

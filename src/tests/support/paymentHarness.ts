@@ -5,6 +5,7 @@ import { createPaymentTransport } from '@/services/stellar/payment-transport';
 import { createDurableReviewedPayment } from '@/services/stellar/durable-reviewed-payment';
 import { createStellarPaymentsServer } from '@/services/stellar/payments-server';
 import { proveWalletOwnership } from '@/services/stellar/ownership-client';
+import { createEuroClient } from '@/services/stellar/euro-client';
 import { settleSavedPayment } from '@/services/stellar/saved-payment';
 
 // The real browser code, Edge Function routes and database migration, joined in
@@ -22,7 +23,7 @@ function mutex() {
   };
 }
 
-export async function createPaymentHarness(ledgerFetch: typeof fetch) {
+export async function createPaymentHarness(ledgerFetch: typeof fetch, treasury = Keypair.random()) {
   const db = new PGlite();
   await db.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
     grant usage on schema public to anon, authenticated, service_role;
@@ -35,7 +36,7 @@ export async function createPaymentHarness(ledgerFetch: typeof fetch) {
     create table public.profiles(id uuid primary key, full_name text, country text);
     create table public.stellar_accounts(user_id uuid, public_key text);`);
   for (const name of ['20261225090000_stellar_payments', '20261225120000_find_person', '20261226150000_usernames', '20261226170000_identity_checks',
-    '20261226210000_identity_check_problems', '20261227170000_id_check_before_sending', '20261227171000_payment_monitoring'])
+    '20261226210000_identity_check_problems', '20261227170000_id_check_before_sending', '20261227171000_payment_monitoring', '20261227200000_euro_payments'])
     await db.exec(await readFile(`supabase/migrations/${name}.sql`, 'utf8'));
   await db.exec(`alter table identity_checks.test_accounts drop constraint test_accounts_owner_fkey`); // Its owners need no sign-in here.
   const exclusive = mutex();
@@ -56,7 +57,7 @@ export async function createPaymentHarness(ledgerFetch: typeof fetch) {
   });
   const authKey = Keypair.random();
   const factors: { status: string }[] = []; // Authenticator apps of every account.
-  const server = createStellarPaymentsServer({ rpc, authSecret: authKey.secret(), ...domains, allowedOrigins: [origin],
+  const server = createStellarPaymentsServer({ rpc, authSecret: authKey.secret(), treasurySecret: treasury.secret(), ...domains, allowedOrigins: [origin],
     fetcher: ledgerFetch,
     auth: { auth: { getUser: async (token: string) => ({ data: { user: { id: token.replace('token-', '').split('.')[0], factors } }, error: null }) } } });
 
@@ -69,11 +70,13 @@ export async function createPaymentHarness(ledgerFetch: typeof fetch) {
     const source = signer.publicKey();
     const query = { select: () => query, eq: () => query,
       single: async () => ({ data: { user_id: ownerId, public_key: source, encrypted_secret: 'encrypted' }, error: null }) };
-    const network = { loseReply: null as string | null };
+    const network = { loseReply: null as string | null, /** Requests to this route wait here instead of arriving. */ hold: null as string | null, held: [] as (() => Promise<Response>)[] };
     const fetcher = (async (url: string, init: RequestInit) => {
       const headers = new Headers(init.headers);
       headers.set('Origin', origin);
-      const response = await server(new Request(url, { method: init.method, body: init.body, headers }));
+      const send = () => server(new Request(url, { method: init.method, body: init.body, headers }));
+      if (network.hold && url.endsWith(network.hold)) { network.held.push(send); throw new TypeError('Failed to fetch'); }
+      const response = await send();
       if (network.loseReply && url.endsWith(network.loseReply)) throw new TypeError('Failed to fetch');
       return response;
     }) as typeof fetch;
@@ -92,7 +95,10 @@ export async function createPaymentHarness(ledgerFetch: typeof fetch) {
     } as unknown as Parameters<typeof createDurableReviewedPayment>[1]['wallet'];
     const transport = createPaymentTransport({ reserveUrl: `${base}/reserve`, recoverUrl: `${base}/recover` }, fetcher);
     const signal = new AbortController().signal;
+    const euroFetch = (async (url: string, init: RequestInit) => (url.startsWith(base) ? fetcher(url, init) : ledgerFetch(url, init))) as typeof fetch;
     return {
+      /** What the app itself calls for test euros. */
+      euros: (wait?: (ms: number) => Promise<void>) => createEuroClient({ ...wallet, base, issuer: treasury.publicKey(), fetcher: euroFetch, wait }),
       network, records, source,
       prove: () => proveWalletOwnership(ownerId, source, { challengeUrl: `${base}/ownership/challenge`,
         completeUrl: `${base}/ownership/complete`, serverKey: authKey.publicKey(), ...domains }, wallet, signal, fetcher),

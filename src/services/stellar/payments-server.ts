@@ -9,6 +9,8 @@ import { createStellarReservationRuntime } from './reservation-runtime';
 import { createStellarReservationHandler } from './reservation-handler';
 import { createStellarRecoveryRuntime } from './recovery-runtime';
 import { createStellarRecoveryHandler } from './recovery-handler';
+import { createEuroRoutes } from './euro-server';
+import { createTreasury } from './treasury';
 
 type Configuration = {
   auth: VerifiedAuthClient;
@@ -16,6 +18,8 @@ type Configuration = {
   rpc: AttemptRpc;
   /** Secret key that signs ownership challenges. It holds no funds. */
   authSecret: string;
+  /** Secret key of Alprax's testnet account: issues test euros and pays the fees. */
+  treasurySecret: string;
   homeDomain: string;
   webAuthDomain: string;
   allowedOrigins: string[];
@@ -36,14 +40,16 @@ export function createStellarPaymentsServer(config: Configuration) {
   const { rpc, homeDomain, webAuthDomain, fetcher } = config;
   const auth = requireSecondStep(config.auth);
   const signer = Keypair.fromSecret(config.authSecret);
+  const recover = createStellarRecoveryRuntime({ auth, readRpc: rpc, confirmRpc: rpc, fetcher });
+  const nowSeconds = () => Math.floor(Date.now() / 1000);
   const routes: Record<string, (request: Request) => Promise<Response>> = {
     '/ownership/challenge': createWalletOwnershipHandler({ mode: 'issue',
       run: createWalletChallengeIssuer({ auth, rpc, signer, homeDomain, webAuthDomain }) }),
     '/ownership/complete': createWalletOwnershipHandler({ mode: 'complete',
       run: createWalletOwnershipRuntime({ auth, rpc, serverKey: signer.publicKey(), homeDomain, webAuthDomain, nowMs: Date.now, fetcher }) }),
-    '/reserve': createStellarReservationHandler(createStellarReservationRuntime({ auth, rpc,
-      nowSeconds: () => Math.floor(Date.now() / 1000) })),
-    '/recover': createStellarRecoveryHandler(createStellarRecoveryRuntime({ auth, readRpc: rpc, confirmRpc: rpc, fetcher })),
+    '/reserve': createStellarReservationHandler(createStellarReservationRuntime({ auth, rpc, nowSeconds })),
+    '/recover': createStellarRecoveryHandler(recover),
+    ...createEuroRoutes({ auth, rpc, recover, nowSeconds, treasury: createTreasury(config.treasurySecret, fetcher) }),
   };
   return async (request: Request): Promise<Response> => {
     const origin = request.headers.get('Origin');

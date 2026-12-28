@@ -50,7 +50,7 @@ export function useUserAccount() {
   return {
     account,
     balance: account?.balance ?? 0,
-    currency: account?.currency ?? 'USD',
+    currency: account?.currency ?? 'EUR',
     accountId: account?.accountId,
     isLoading: loading || (!!ownerId && (query.isLoading || (!account && query.isFetching))),
     error: ownerId ? query.error : null,

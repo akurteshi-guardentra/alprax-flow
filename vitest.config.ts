@@ -43,7 +43,7 @@ export default defineConfig({
       'src/tests/language.test.tsx',
       'src/tests/phoneBehaviour.test.tsx',
       'src/tests/appPages.test.tsx',
-      'src/tests/username.test.tsx', 'src/tests/sendTestMoney.test.tsx',
+      'src/tests/username.test.tsx', 'src/tests/sendEuros.test.tsx',
       'src/tests/offlineNetwork.test.ts',
       'src/tests/transactionRendering.test.tsx',
       'src/tests/storageInfo.test.ts',

@@ -12,14 +12,28 @@ appId: com.alprax.app
 - takeScreenshot: 1-welcome
 - scrollUntilVisible:
     element: "Deutsch"
-- tapOn: "Deutsch"
-- extendedWaitUntil:
-    visible: "Anmelden"
-    timeout: 15000
+# A busy simulator can lose a tap.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Deutsch"
+      - extendedWaitUntil:
+          visible: "Anmelden"
+          timeout: 30000
 - takeScreenshot: 2-german
-- tapOn: "English"
-- tapOn: "Sign in"
-- assertVisible: "Welcome back"
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "English"
+      - extendedWaitUntil:
+          visible: "Sign in"
+          timeout: 30000
+- tapOn:
+    text: "Sign in"
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: "Welcome back"
+    timeout: 30000
 - takeScreenshot: 3-sign-in
 - runFlow:
     when:

@@ -135,7 +135,7 @@ jobs:
     name: iPhone app on a simulator
     needs: ios
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -153,13 +153,22 @@ jobs:
           echo "JAVA_HOME=${JAVA_HOME_21_arm64:-$JAVA_HOME}" >> "$GITHUB_ENV"
 
       - name: Start the simulator
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           phone=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone [0-9]+$"))] | last | .udid')
           xcrun simctl boot "$phone"
           xcrun simctl bootstatus "$phone"
           tar -xzf "$RUNNER_TEMP/App.tgz" -C "$RUNNER_TEMP"
           xcrun simctl install "$phone" "$RUNNER_TEMP/App.app"
+          # The moving scenery keeps this machine busy, and the app stands still for people who ask their phone for it.
+          xcrun simctl spawn "$phone" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+          # A new simulator works for itself first. Until that is over, taps get lost and the test tool loses contact.
+          for _ in $(seq 48); do
+            load=$(sysctl -n vm.loadavg | awk '{print int($2)}')
+            echo "$(date +%T) load $load"
+            [ "$load" -ge 8 ] || break
+            sleep 15
+          done
       - name: Try it
         timeout-minutes: 30
         env:

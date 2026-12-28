@@ -3,6 +3,6 @@ appId: com.alprax.app
 ---
 - extendedWaitUntil:
     visible: "Your money"
-    timeout: 60000
+    timeout: 120000
 - assertNotVisible: "Alprax is locked"
 - takeScreenshot: 6-unlocked

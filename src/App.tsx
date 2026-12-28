@@ -35,6 +35,8 @@ const Contacts = page(() => import("./pages/Contacts"));
 const SignInSafety = page(() => import("./pages/SignInSafety"));
 const Notifications = page(() => import("./pages/Notifications"));
 const Help = page(() => import("./pages/Help"));
+const WriteToUs = page(() => import("./pages/WriteToUs"));
+const YourData = page(() => import("./pages/YourData"));
 const Setup2FA = page(() => import("./pages/Setup2FA"));
 const KYC = page(() => import("./pages/KYC"));
 const PaymentReview = page(() => import("./pages/PaymentReview"));
@@ -161,6 +163,7 @@ const AppContent = () => {
                   <Route path="/profile/details" element={<AuthGuard requireAuth={true}><Profile /></AuthGuard>} />
                   <Route path="/profile/country" element={<AuthGuard requireAuth={true}><Profile section="country" /></AuthGuard>} />
                   <Route path="/profile/safety" element={<AuthGuard requireAuth={true}><SignInSafety /></AuthGuard>} />
+                  <Route path="/profile/data" element={<AuthGuard requireAuth={true}><YourData /></AuthGuard>} />
                   <Route path="/profile/notifications" element={<AuthGuard requireAuth={true}><Notifications /></AuthGuard>} />
                   <Route path="/review-payments" element={<AuthGuard requireAuth={true}><PaymentReview /></AuthGuard>} />
                   <Route path="/send-money" element={
@@ -195,6 +198,7 @@ const AppContent = () => {
                   } />
                   <Route path="/settings" element={<Navigate to="/profile" replace />} />
                   <Route path="/help" element={<Help />} />
+                  <Route path="/help/write" element={<AuthGuard requireAuth={true}><WriteToUs /></AuthGuard>} />
                   <Route path="/setup-2fa" element={
                     <AuthGuard requireAuth={true}>
                       <Setup2FA />

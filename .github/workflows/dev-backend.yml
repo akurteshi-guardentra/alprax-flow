@@ -92,6 +92,12 @@ jobs:
           add sign_in_recovery.codes 20261227223000_sign_in_recovery.sql
           add account_service.notices 20261227150000_messages_notices_and_account.sql
           add stellar_payments.attempts_received 20261228010000_payment_senders.sql
+          # Both only set rules and are safe to repeat. The second needs the first.
+          for name in 20261227110000_close_unused_browser_writes 20261227180000_business_badge_and_family_reads; do
+            { echo 'begin;'; cat "supabase/migrations/$name.sql"; echo 'commit;'; } > "$RUNNER_TEMP/migration.sql"
+            query --file "$RUNNER_TEMP/migration.sql"
+            echo "Applied $name"
+          done
           # Every time and last, so that tables added since then get the rule too.
           query --file "$PWD/supabase/migrations/20261225110000_require_second_sign_in_step.sql"
           open=$(query --read-only "select case when exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace

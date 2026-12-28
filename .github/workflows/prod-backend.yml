@@ -91,12 +91,6 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PROD_ACCESS_TOKEN }}
         run: |
           remote=(--workdir "$RUNNER_TEMP/prod" --remote="$SUPABASE_PROJECT")
-          # Made by a person and kept in a safe place too: without it no saved wallet
-          # can ever be opened again. So it is never made here.
-          names=$(supabase secrets list "${remote[@]}" --output-format json)
-          if ! grep -q WALLET_MASTER_KEY <<< "$names"; then
-            echo "::warning::WALLET_MASTER_KEY is not set, so nobody can set up a wallet on prod yet"
-          fi
           # Each checks the sign-in itself, before anything else.
           for name in find-user-by-email sign-in-recovery wallet-encryption-key; do
             supabase functions deploy "$name" "${remote[@]}" --use-api --yes --no-verify-jwt
@@ -108,3 +102,13 @@ jobs:
             echo "$name: $status"
             [ "$status" = 401 ] || exit 1
           done
+          # WALLET_MASTER_KEY is made by a person and kept in a safe place too: without it
+          # no saved wallet can ever be opened again. So it is never made here. The
+          # function looks for it before it looks at who is asking.
+          answer=$(curl -sS -X POST -H 'Authorization: Bearer nobody' \
+            "https://$SUPABASE_PROJECT.supabase.co/functions/v1/wallet-encryption-key")
+          case "$answer" in
+            *'Server not configured'*) echo "::warning::WALLET_MASTER_KEY is not set, so nobody can set up a wallet on prod yet" ;;
+            *Unauthorized*) echo "WALLET_MASTER_KEY is set" ;;
+            *) echo "::error::Unexpected answer from wallet-encryption-key"; exit 1 ;;
+          esac

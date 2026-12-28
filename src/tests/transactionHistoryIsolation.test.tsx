@@ -16,7 +16,7 @@ import { useTransactionHistory } from '@/hooks/useTransactionHistory';
 import { TransactionStatus } from '@/components/financial/TransactionStatus';
 let client: QueryClient;
 const wrapper = ({ children }: { children: ReactNode }) => <StrictMode><QueryClientProvider client={client}>{children}</QueryClientProvider></StrictMode>;
-const row = (owner: string) => ({ id: `${owner}-row`, user_id: owner, amount: 12, transaction_type: 'sent', from_asset: 'XLM', status: null, created_at: '2026-01-01' });
+const row = (owner: string) => ({ id: `${owner}-row`, user_id: owner, amount: 12, transaction_type: 'sent', from_asset: 'EUR', status: null, created_at: '2026-01-01' });
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
 beforeEach(() => {
   vi.resetAllMocks();
@@ -143,7 +143,7 @@ it('reports failed refreshes as rejection and error state instead of successful 
 it('renders schema-native amount and unknown status in the dormant status view', async () => {
   m.history.mockResolvedValue({ data: [{ ...row('A'), transaction_type: 'payment' }], error: null });
   render(<TransactionStatus />, { wrapper });
-  await waitFor(() => expect(screen.getByText('14.40 USD')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('12.00 EUR')).toBeInTheDocument());
   expect(screen.getByText('Unknown')).toBeInTheDocument();
   expect(screen.queryByText('Completed')).not.toBeInTheDocument();
   expect(screen.getByText('Payment')).toBeInTheDocument();
@@ -155,6 +155,6 @@ it('shows history errors and offers retry in the dormant status view', async () 
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Transaction history unavailable'), { timeout: 4000 });
   m.history.mockResolvedValue({ data: [row('A')], error: null });
   fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
-  await waitFor(() => expect(screen.getByText('14.40 USD')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('12.00 EUR')).toBeInTheDocument());
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

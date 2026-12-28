@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronRight, ShieldAlert } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Actions, AppButton, Line, Note, RoundIcon, Screen, TextField, TextLink } from '@/components/app/ui';
+import { ControlsIcon, PaymentControls, usePaymentControls } from '@/components/app/PaymentControls';
 import { usePaymentAlerts, useReviewAccess, type AlertRule, type PaymentAlert } from '@/hooks/usePaymentReview';
 import { dateText, t, type Text } from '@/lib/language';
 import { formatMoney } from '@/lib/transfer-display';
@@ -26,12 +27,21 @@ const PaymentReview = () => {
   const { access, failed: accessFailed } = useReviewAccess();
   const { alerts, failed, retry, decide } = usePaymentAlerts(access === 'ok');
   const [chosen, setChosen] = useState<string | null>(null);
+  const { controls } = usePaymentControls(access === 'ok');
+  const [controlling, setControlling] = useState(false);
   const alert = alerts?.find(({ id }) => id === chosen);
 
   if (access === 'none') return <NotFound />;
+  if (controlling && access === 'ok') return <PaymentControls onBack={() => setControlling(false)} />;
   if (alert) return <Details key={alert.id} alert={alert} onBack={() => setChosen(null)} decide={decide} />;
   return (
     <Screen nav wide title={t('Payments to check')} sub={t('Only reviewers can see this page.')} onBack={() => navigate('/profile')}>
+      {access === 'ok' && (
+        <button type="button" className="ax-row mb-3" onClick={() => setControlling(true)}>
+          <Line lead={<ControlsIcon />} title={t('Limits and emergency stop')}
+            detail={!controls ? undefined : controls.open ? t('Sending is on') : t('Sending is stopped for everyone')} end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
+        </button>
+      )}
       {access === 'code_needed' ? (
         <Note role="status" title={t('Sign in with a code')}>
           {t('Reviewers need a code from an authenticator app.')}{' '}<TextLink onClick={() => navigate('/setup-2fa')}>{t('Set it up')}</TextLink>

@@ -51,6 +51,7 @@ try {
   // the defaults of a new hosted project: public tables are granted to nobody.
   await sql(`
     create table if not exists auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid not null, status text not null);
+    create table if not exists auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null);
     create or replace function auth.jwt() returns jsonb language sql stable as
       $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
     create or replace function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid $$;
@@ -58,6 +59,7 @@ try {
       add column if not exists email_confirmed_at timestamptz, add column if not exists is_sso_user boolean not null default false;
     create unique index if not exists users_email_partial_key on auth.users (email) where (is_sso_user = false);
     grant select on auth.mfa_factors to postgres;
+    grant all on auth.sessions to postgres;
     grant usage on schema auth to anon, authenticated, service_role;
     create schema if not exists storage;
     grant usage on schema storage to postgres, anon, authenticated, service_role;

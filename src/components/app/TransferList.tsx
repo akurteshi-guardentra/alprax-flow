@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import { transferAmountText, transferDetail, transferState, transferTitle, type MoneyRate, type TransferRow } from '@/lib/transfer-display';
+import { transferAmountText, transferDetail, transferState, transferTitle, type TransferRow } from '@/lib/transfer-display';
 import { Avatar, Line } from './ui';
 
-export function TransferList({ rows, today }: { rows: TransferRow[]; today: MoneyRate }) {
+export function TransferList({ rows }: { rows: TransferRow[] }) {
   return (
     <ul>
       {rows.map(row => {
@@ -13,7 +13,7 @@ export function TransferList({ rows, today }: { rows: TransferRow[]; today: Mone
           <li key={row.id}>
             <Link to={`/history/${row.id}`} className="ax-row">
               <Line lead={<Avatar name={title} />} title={title} detail={transferDetail(row)}
-                end={<span className={cn('max-w-[45%] shrink-0 text-right font-bold tabular-nums', received && 'text-app-success')}>{transferAmountText(row, today)}</span>} />
+                end={<span className={cn('max-w-[45%] shrink-0 text-right font-bold tabular-nums', received && 'text-app-success')}>{transferAmountText(row)}</span>} />
             </Link>
           </li>
         );

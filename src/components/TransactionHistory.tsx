@@ -3,6 +3,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useTransactionHistory } from "@/hooks/useTransactionHistory";
+import { useFiatQuote } from '@/hooks/useFiatQuote';
 import { formatDistanceToNow, format, isToday, isYesterday, isSameWeek, isSameMonth, isSameYear } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -70,10 +71,9 @@ export function TransactionHistory() {
     transactions,
     isLoading,
     error,
-    refetch,
-    fiatRate,
-    defaultFiat
+    refetch
   } = useTransactionHistory();
+  const { fiatRate, defaultFiat } = useFiatQuote();
   
   const [refreshing, setRefreshing] = useState(false);
 

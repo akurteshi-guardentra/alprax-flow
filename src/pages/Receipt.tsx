@@ -2,7 +2,6 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { SavePerson } from '@/components/app/SavePerson';
 import { lookFor } from '@/components/app/scenery/looks';
 import { AppButton, CostList, Note, Screen, TextLink } from '@/components/app/ui';
-import { useMoneyRate } from '@/hooks/useMoneyRate';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
 import { townOf } from '@/lib/land';
 import { shareText } from '@/lib/share';
@@ -23,8 +22,7 @@ const Receipt = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const sentTo: unknown = (useLocation().state as { sentTo?: unknown } | null)?.sentTo;
-  const { transactions, isLoading, error, retry, fiatRates } = useTransactionHistory();
-  const today = useMoneyRate(fiatRates);
+  const { transactions, isLoading, error, retry } = useTransactionHistory();
   const row = transactions.find(candidate => candidate.id === id || candidate.stellar_tx_hash === id);
 
   if (!row) {
@@ -38,7 +36,7 @@ const Receipt = () => {
   }
 
   const state = transferState(row.status);
-  const money = transferMoney(row, today);
+  const money = transferMoney(row);
   const amount = money ? formatMoney(money.amount, money.currency) : null;
   const when = dateText(new Date(row.created_at), 'time');
   const number = (row.confirmation_id || row.id.slice(0, 8)).toUpperCase();
@@ -51,7 +49,7 @@ const Receipt = () => {
   const flight = !showPeople ? null : state === 'checking' ? { from: 0, to: 0.45 } : state === 'failed' ? { from: 0, to: 0 } : received ? { from: 1, to: 0 } : { from: 0, to: 1 };
 
   const share = async () => {
-    const text = [t('Alprax receipt {number}', { number }), headline(row), amount && (money?.approximate ? t('About {amount}', { amount }) : amount), when, t('Test money with no real value')].filter(Boolean).join('\n');
+    const text = [t('Alprax receipt {number}', { number }), headline(row), amount, when, t('Test money with no real value')].filter(Boolean).join('\n');
     await shareText(t('Alprax receipt'), text, t('Receipt copied'));
   };
 
@@ -60,7 +58,6 @@ const Receipt = () => {
       sub={<>
         <span className="font-bold tabular-nums">{amount ?? t('Amount unavailable')}</span>
         {showPeople && ` ${who}`}
-        {money?.approximate && <span className="block text-[15px]">{t("About this much at today's rate")}</span>}
       </>}
       scene={{ flight, other: showPeople ? { look: lookFor(name), town: townOf(row.recipient_country) } : undefined }}>
       {state === 'checking' && <Note role="status" title={t("Please don't send it again")} className="mb-2">{t("We don't know yet whether this transfer finished. Check back here before you try another one.")}</Note>}

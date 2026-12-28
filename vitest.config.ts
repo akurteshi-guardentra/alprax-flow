@@ -36,6 +36,7 @@ export default defineConfig({
     // Reviewed, mocked/pure suites only. Legacy tests can call live Supabase.
     // Expand this list only after checking imports and external side effects.
     include: [
+      'src/tests/accountService.test.tsx',
       'src/tests/mcpServer.test.ts',
       'src/tests/oauthReturnPath.test.ts',
       'src/tests/accountAddress.test.ts',
@@ -43,7 +44,7 @@ export default defineConfig({
       'src/tests/language.test.tsx',
       'src/tests/phoneBehaviour.test.tsx',
       'src/tests/appPages.test.tsx',
-      'src/tests/username.test.tsx', 'src/tests/sendTestMoney.test.tsx',
+      'src/tests/username.test.tsx', 'src/tests/sendEuros.test.tsx',
       'src/tests/offlineNetwork.test.ts',
       'src/tests/transactionRendering.test.tsx',
       'src/tests/storageInfo.test.ts',

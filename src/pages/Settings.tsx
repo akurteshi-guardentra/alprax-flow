@@ -9,7 +9,7 @@ import { t, type Text } from '@/lib/language';
 
 const rows: { icon: LucideIcon; to: string; title: Text; detail: Text }[] = [
   { icon: AtSign, to: '/profile/username', title: 'Your username', detail: 'So people can find you' },
-  { icon: User, to: '/profile/details', title: 'Your details', detail: 'Name, phone, picture' },
+  { icon: User, to: '/profile/details', title: 'Your details', detail: 'Name and phone number' },
   { icon: Users, to: '/contacts', title: 'Your people', detail: 'Everyone you saved' },
   { icon: Lock, to: '/profile/safety', title: 'Sign-in and safety', detail: 'Password, sign-in codes, ID check' },
   { icon: Bell, to: '/profile/notifications', title: 'Notifications', detail: 'When money arrives' },

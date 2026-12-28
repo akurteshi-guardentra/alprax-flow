@@ -1,3 +1,5 @@
+import { absoluteAppUrl } from './app-base';
+
 // Helpers for preserving and consuming a same-origin `?next=` redirect target.
 // Used so OAuth consent flows can bounce through /login and return to the
 // original consent URL (e.g. /oauth/consent?authorization_id=...).
@@ -37,3 +39,6 @@ export function withNext(base: string, next: string): string {
 export function consumeNextOr(fallback: string): string {
   return getNextParam() ?? fallback;
 }
+
+/** Where the link in a sign-up email leads once the email is confirmed. */
+export const afterConfirming = (): string => absoluteAppUrl(consumeNextOr('/dashboard'));

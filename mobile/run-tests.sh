@@ -60,6 +60,7 @@ node "$tests/../page-state.mjs" "Your money"
 # After Android's own window the test tool finds an empty page, although it is there. Leaving and coming back helps it.
 words() { maestro hierarchy 2>/dev/null | grep -cE '"(text|accessibilityText)" *: *"[^"]+"' || true; }
 before=$(words)
+echo "Words the test tool reads after unlocking: $before"
 for _ in 1 2 3 4 5; do
   adb shell input keyevent KEYCODE_HOME
   sleep 2

@@ -18,7 +18,7 @@ export interface RecoveryClient {
   getOwner(): Promise<string>;
   /** True when the account has an authenticator app and its code is still missing. */
   needsCode(): Promise<boolean>;
-  /** False for a wrong code. */
+  /** Takes a code from the app or the recovery code. False for a wrong one. */
   verifyCode(code: string): Promise<boolean>;
   updatePassword(password: string): Promise<string>;
   dispose(): void;

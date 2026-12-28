@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { authenticatorFactorId, needsSecondStep } from '@/lib/auth/second-step';
+import { isRecoveryCode, signInWithRecoveryCode } from '@/lib/auth/recovery-code';
 import { createPasswordRecovery, type RecoveryAuthSource, type RecoveryClient } from '@/lib/auth/password-recovery';
 
 /** The isolated SDK client never shares session storage or broadcasts with the app.
@@ -38,6 +39,7 @@ export function attachPasswordRecovery(source: RecoveryAuthSource, url: string, 
         return needsSecondStep(await sessionOf());
       },
       async verifyCode(code) {
+        if (client && isRecoveryCode(code)) return await signInWithRecoveryCode(client, code) === 'right';
         const factorId = authenticatorFactorId(await sessionOf());
         if (!client || !factorId) throw new Error('Recovery verification failed');
         const { error } = await client.auth.mfa.challengeAndVerify({ factorId, code });

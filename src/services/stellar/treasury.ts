@@ -1,4 +1,4 @@
-import { Account, FeeBumpTransaction, Keypair, Networks, Operation, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Account, FeeBumpTransaction, hash, Keypair, Networks, Operation, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
 import { welcomeOperations } from './euro-account';
 import { EURO, toUnits } from './euro';
 
@@ -8,6 +8,9 @@ const friendbot = 'https://friendbot.stellar.org';
 const FEE = '10000';
 /** Euros move only between accounts Alprax has opened, and can be frozen. */
 const ISSUER_FLAGS = 3; // AUTH_REQUIRED | AUTH_REVOCABLE
+
+/** Helper accounts are opened this many at a time, as many as fit in one transaction. */
+const HELPERS = 100;
 
 export type LedgerAccount = {
   sequence: string;
@@ -27,6 +30,9 @@ export type LedgerAccount = {
 export function createTreasury(secret: string, fetcher: typeof fetch = fetch) {
   const key = Keypair.fromSecret(secret);
   const publicKey = key.publicKey();
+
+  /** Helpers hold only the ledger's minimum and sign nothing but openings. */
+  const helper = (number: number) => Keypair.fromRawEd25519Seed(hash(new TextEncoder().encode(`alprax-helper:${number}:${secret}`)));
 
   async function request(url: string, init?: RequestInit, patience = 25_000) {
     const response = await fetcher(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(patience) });
@@ -92,7 +98,30 @@ export function createTreasury(secret: string, fetcher: typeof fetch = fetch) {
       return body.sequence;
     },
 
-    sign(tx: Transaction) { tx.sign(key); },
+    helperKey: (number: number) => helper(number).publicKey(),
+
+    /** A helper's last used number. Opens the helpers that are still missing. Null
+     * when someone else is doing that at this moment: try again soon. */
+    async helperSequence(number: number): Promise<string | null> {
+      const id = helper(number).publicKey();
+      const body = await readRaw(id);
+      if (body) return body.sequence;
+      const builder = new TransactionBuilder(new Account(publicKey, await this.sequence()), { fee: FEE, networkPassphrase: Networks.TESTNET });
+      const first = number - number % HELPERS;
+      for (let n = first; n < first + HELPERS; n++) {
+        builder.addOperation(Operation.createAccount({ destination: helper(n).publicKey(), startingBalance: '1' }));
+      }
+      const tx = builder.setTimeout(60).build();
+      tx.sign(key);
+      await submit(tx);
+      return (await readRaw(id))?.sequence ?? null;
+    },
+
+    /** Adds the helper's and Alprax's signatures to an opening, and pays the fee. */
+    sponsorOpening(opening: Transaction, number: number): FeeBumpTransaction {
+      opening.sign(helper(number));
+      return this.sponsor(opening);
+    },
 
     /** Sends the first euros to an account that needs Alprax's signature by now. */
     async welcome(id: string, patience?: number): Promise<void> {

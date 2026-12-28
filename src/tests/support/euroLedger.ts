@@ -23,6 +23,11 @@ export function createEuroLedger() {
     const weight = [...source.signers].reduce((sum, [key, value]) => sum + (signedBy(key, tx) ? value : 0), 0);
     if (weight < Math.max(1, source.medium)) return false;
     source.sequence++;
+    // An account can be created only once, and then nothing in the transaction happens.
+    if (tx.operations.some(op => op.type === 'createAccount' && accounts.has(op.destination))) {
+      applied.set(hash, { envelope, successful: false, ledger: ++control.ledger });
+      return false;
+    }
     let successful = true;
     for (const op of tx.operations) {
       const id = op.source ?? tx.source;

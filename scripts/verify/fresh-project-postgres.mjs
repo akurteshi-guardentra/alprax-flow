@@ -111,6 +111,13 @@ try {
   assert.match(await plan(`select id from auth.users u where u.email = lower('Lena@Example.com') and not u.is_sso_user`), /users_email_partial_key/);
   assert.match(await plan(`select from stellar_payments.wallets where owner_id = '${lena}'`), /wallets_owner/);
 
+  // Twenty people who open an account at the same moment get a helper each.
+  const helpers = await Promise.all(Array.from({ length: 20 }, () =>
+    sql(as('service_role', null, `select public.stellar_lend_helper(gen_random_uuid()) ->> 'number'`))));
+  assert.equal(new Set(helpers).size, 20);
+  assert.ok(helpers.every(Boolean));
+  await rejects(as('authenticated', lena, `select public.stellar_lend_helper('${lena}')`), /permission denied/);
+
   // Signed-out visitors reach nothing. Backend records are closed to everyone else.
   await rejects(as('anon', null, 'select * from public.profiles'), /permission denied/);
   await rejects(as('anon', null, 'select public.my_username()'), /permission denied/);

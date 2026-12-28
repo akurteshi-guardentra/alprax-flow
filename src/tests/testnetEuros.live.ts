@@ -32,7 +32,7 @@ beforeAll(async () => {
   }) as typeof fetch, treasury);
   phone = h.createBrowser(ana, anaKey); other = h.createBrowser(ben, benKey);
   await h.allow(ana); await h.allow(ben);
-  // Alprax's own account is opened on the way. Then two people come at the same moment.
+  // Alprax's own account and its helpers are opened on the way.
   await phone.euros().open(ana, phone.source);
   await other.euros().open(ben, other.source);
 }, 180_000);
@@ -43,6 +43,14 @@ it('opens accounts with euros and no XLM', async () => {
   expect(account.balances.map(b => [b.asset_type === 'native' ? 'XLM' : 'EUR', Number(b.balance)])).toEqual([['EUR', 250], ['XLM', 0]]);
   expect(account.signers.map(s => s.key).sort()).toEqual([phone.source, treasury.publicKey()].sort());
 }, 60_000);
+
+it('opens accounts for five people at the same moment', async () => {
+  const people = [3, 4, 5, 6, 7].map(n => ({ owner: `${String(n).repeat(8)}-1111-4111-8111-111111111111`, key: Keypair.random() }));
+  await Promise.all(people.map(({ owner, key }) => h.createBrowser(owner, key).euros().open(owner, key.publicKey())));
+  expect(await Promise.all(people.map(({ key }) => units(key.publicKey())))).toEqual(Array(5).fill(2_500_000_000n));
+  // Nobody had to try twice.
+  expect((await h.db.query('select count(*)::int tries from stellar_payments.openings')).rows).toEqual([{ tries: 7 }]);
+}, 120_000);
 
 it('opens an account that already existed, also when the first euros get lost', async () => {
   const old = h.createBrowser(ana, Keypair.random());

@@ -111,6 +111,7 @@ export function createEuroClient({ base, issuer, client, decrypt, storage, locks
         if (tries) await wait(1000 * tries);
         const prepared = await ask(scope, '/account/prepare', { source }, signal);
         if (prepared.status === 'ready') return;
+        if (prepared.status === 'retry') continue; // Very many people are opening one right now.
         if (prepared.status !== 'sign') throw new Error(`Account not opened: ${prepared.reason}`);
         const opening = readOpening(String(prepared.envelope), issuer, source);
         await sign(scope, ownerId, source, opening);

@@ -662,6 +662,7 @@ const albanian: Words = {
   'Unlock': 'Shkyç',
   'Unlock Alprax': 'Shkyç Alprax',
   'Alprax is locked': 'Alprax është i kyçur',
+  'Alprax is unlocked': 'Alprax është i shkyçur',
   'Unlock it to see your money.': 'Shkyçe për të parë paratë e tua.',
   'App lock': 'Kyçja e aplikacionit',
   'Ask for your fingerprint, face or phone code': 'Kërko gjurmën e gishtit, fytyrën ose kodin e telefonit',

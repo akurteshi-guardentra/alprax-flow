@@ -660,6 +660,7 @@ export default {
   'Unlock': 'Entsperren',
   'Unlock Alprax': 'Alprax entsperren',
   'Alprax is locked': 'Alprax ist gesperrt',
+  'Alprax is unlocked': 'Alprax ist entsperrt',
   'Unlock it to see your money.': 'Entsperre es, um dein Geld zu sehen.',
   'App lock': 'App-Sperre',
   'Ask for your fingerprint, face or phone code': 'Nach Fingerabdruck, Gesicht oder Handy-Code fragen',

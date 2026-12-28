@@ -63,10 +63,5 @@ sleep 2
 adb shell am start -n com.alprax.app/.MainActivity
 sleep 5
 echo "Words the test tool reads after: $(words)"
-# Coming back helps only once something on the page moves, so scroll a little and back, like a thumb does.
-adb shell input swipe 500 1500 500 1200 300
-adb shell input swipe 500 1200 500 1500 300
-sleep 3
-echo "Words the test tool reads after scrolling: $(words)"
 run 4-unlocked
 run 5-sign-out

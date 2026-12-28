@@ -68,9 +68,9 @@ To set prod up, once:
 
 1. The Supabase project "Alprax live" exists since 27 December 2026, in Frankfurt.
 2. Create a Supabase access token limited to that project: read and write on
-   Database, Auth config, Project settings and Edge Functions, read only on Edge
-   function secrets. Save it as `SUPABASE_PROD_ACCESS_TOKEN` in the GitHub
-   environment `prod`, and limit the environment to the branch `main`.
+   Database, Auth config, Project settings and Edge Functions. Save it as
+   `SUPABASE_PROD_ACCESS_TOKEN` in the GitHub environment `prod`, and limit the
+   environment to the branch `main`.
 3. Make a long random `WALLET_MASTER_KEY`, keep a copy in a password manager, and
    save it in Supabase under Edge Functions > Secrets. Use a different one from
    dev. If it is lost or changed, no saved wallet can be opened again.

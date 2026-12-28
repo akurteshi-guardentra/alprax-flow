@@ -42,13 +42,16 @@ describe('ResetPasswordForm capability boundary', () => {
   });
 
   it.each([
-    ['pass', 'Password is too weak'],
-    ['abcdefgh1', 'Password is good'],
+    ['pass', 'At least 10 characters'],
+    ['abcdefgh1', 'At least 10 characters'],
+    ['abcdefghijk', 'Password is weak'],
+    ['abcdefghi1', 'Password is good'],
     ['Password123', 'Password is strong'],
-  ])('shows the existing strength score for %s', (password, label) => {
+  ])('asks for the length first, then shows the strength score for %s', (password, label) => {
     mount(vi.fn());
     fill(password);
     expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryAllByText(/^Password is|^At least/)).toHaveLength(1);
   });
 
   it('shows mismatch and matching feedback and toggles both input types', () => {

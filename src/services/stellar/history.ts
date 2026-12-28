@@ -57,6 +57,16 @@ export const getTransactionHistory = async (userId: string) => {
   }
 };
 
+/** Who sent the received payments, by payment. Without an answer, History goes without names. */
+const readSenders = async (): Promise<Map<string, string>> => {
+  try {
+    const { data } = await supabase.rpc('my_payment_senders').abortSignal(AbortSignal.timeout(8_000));
+    return new Map((data ?? []).map(({ hash, person }) => [hash, person]));
+  } catch {
+    return new Map();
+  }
+};
+
 /** Payments on the ledger, plus the owner's saved rows. Users can write the saved
  * rows, so for a payment that is on the ledger they add only its name and country.
  * Saved rows have no account column, so they cover all of the owner's accounts. */
@@ -73,7 +83,9 @@ export const getEnhancedTransactionHistory = async (publicKey: string, expectedO
       .eq('user_id', ownerId).order('created_at', { ascending: false });
     if (error || !Array.isArray(transactions) || transactions.some(row => row.user_id !== ownerId)) throw new Error('History unavailable');
     const saved = new Map(transactions.map(row => [row.stellar_tx_hash, row]));
-    const payments = (await readPayments(publicKey, ownerId)).map(payment => {
+    const [ledger, senders] = await Promise.all([readPayments(publicKey, ownerId), readSenders()]);
+    const payments = ledger.map(payment => {
+      if (payment.transaction_type === 'received') return { ...payment, recipient_name: senders.get(payment.stellar_tx_hash) ?? null };
       const known = saved.get(payment.stellar_tx_hash);
       return known ? { ...payment, id: known.id, recipient_name: known.recipient_name, recipient_country: known.recipient_country } : payment;
     });

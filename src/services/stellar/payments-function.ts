@@ -22,6 +22,7 @@ Deno.serve(createStellarPaymentsServer({
     return { data, error };
   },
   authSecret: required('STELLAR_AUTH_SECRET'),
+  treasurySecret: required('STELLAR_TREASURY_SECRET'),
   homeDomain: OWNERSHIP_HOME_DOMAIN,
   webAuthDomain: new URL(url).host,
   allowedOrigins: required('ALPRAX_ALLOWED_ORIGINS').split(',').map(origin => origin.trim()),

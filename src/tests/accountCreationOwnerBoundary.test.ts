@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ session: { user: { id: 'owner-a' }, access_token: 'token-a', refresh_token: 'refresh-a' },
-  listeners: new Set<(event: string, session: unknown) => void>(), getUser: vi.fn(), from: vi.fn(), random: vi.fn(), encrypt: vi.fn(), fetch: vi.fn(), balance: vi.fn(), convert: vi.fn(), generate: vi.fn(), load: vi.fn(), unsubscribe: vi.fn() }));
+  listeners: new Set<(event: string, session: unknown) => void>(), getUser: vi.fn(), from: vi.fn(), random: vi.fn(), encrypt: vi.fn(), fetch: vi.fn(), balance: vi.fn(), generate: vi.fn(), load: vi.fn(), open: vi.fn(), unsubscribe: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: {
   getSession: vi.fn(async () => ({ data: { session: mocks.session }, error: null })), getUser: mocks.getUser,
   onAuthStateChange: (listener: (event: string, session: unknown) => void) => { mocks.listeners.add(listener); return { data: { subscription: { unsubscribe: () => { mocks.listeners.delete(listener); mocks.unsubscribe(); } } } }; },
@@ -8,8 +8,10 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: {
 vi.mock('@stellar/stellar-sdk', () => ({ Keypair: { random: mocks.random } }));
 vi.mock('@/lib/security/encryption', () => ({ encryptStellarSecret: mocks.encrypt }));
 vi.mock('@/lib/stellar/config', () => ({ server: { loadAccount: mocks.load } }));
-vi.mock('@/lib/stellar/utils', () => ({ getBalance: mocks.balance }));
-vi.mock('@/lib/currency/abstractionLayer', () => ({ generateAccountId: mocks.generate, convertXLMToFiat: mocks.convert }));
+vi.mock('@/lib/stellar/read-euros', () => ({ readEuros: mocks.balance }));
+vi.mock('@/services/stellar/euro-config', () => ({ eurosEnabled: true }));
+vi.mock('@/services/stellar/euro-client', () => ({ browserEuros: () => ({ open: mocks.open }) }));
+vi.mock('@/lib/currency/abstractionLayer', () => ({ generateAccountId: mocks.generate,  }));
 import { createStellarAccountForUser, ensureSufficientFunds } from '@/lib/stellar/enhanced-account';
 import { AbstractAccountService } from '@/services/account/AbstractAccountService';
 const row = { id: 'wallet-a', user_id: 'owner-a', public_key: 'public-a', encrypted_secret: 'cipher-a' };
@@ -32,6 +34,7 @@ beforeEach(() => {
   mocks.getUser.mockImplementation(async () => ({ data: { user: { id: mocks.session.user.id } }, error: null }));
   mocks.random.mockReturnValue({ publicKey: () => 'public-a', secret: () => 'mock-secret' });
   mocks.encrypt.mockResolvedValue('cipher-a'); mocks.fetch.mockResolvedValue({ ok: true });
+  mocks.open.mockReset().mockResolvedValue(undefined);
   mocks.generate.mockReturnValue('ALF-NEW'); vi.stubGlobal('fetch', mocks.fetch);
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -61,14 +64,14 @@ describe('creation owner boundaries', () => {
     await expect(createStellarAccountForUser('owner-a')).rejects.toThrow();
     expect(mocks.random).not.toHaveBeenCalled(); expect(mocks.from).not.toHaveBeenCalled(); expect(mocks.listeners.size).toBe(0);
   });
-  it('binds encryption, insert credentials and a single funding attempt; writes no financial history', async () => {
+  it('binds encryption and insert credentials, and asks no one for money', async () => {
     const read = query(null); const insert = query(row);
     await expect(createStellarAccountForUser('owner-a')).resolves.toEqual({ id: row.id, publicKey: row.public_key, encryptedSecret: row.encrypted_secret });
     expect(read.eq).toHaveBeenCalledWith('user_id', 'owner-a');
     expect(mocks.encrypt).toHaveBeenCalledWith('mock-secret', 'owner-a');
     expect(insert.setHeader).toHaveBeenCalledWith('Authorization', 'Bearer token-a');
     expect(insert.insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'owner-a' }));
-    expect(mocks.fetch).toHaveBeenCalledTimes(1); expect(mocks.from.mock.calls.map(call => call[0])).toEqual(['stellar_accounts', 'stellar_accounts']);
+    expect(mocks.fetch).not.toHaveBeenCalled(); expect(mocks.from.mock.calls.map(call => call[0])).toEqual(['stellar_accounts', 'stellar_accounts']);
     expect(mocks.listeners.size).toBe(0);
   });
   it('reuses existing wallet without generation, encryption or funding', async () => {
@@ -89,13 +92,10 @@ describe('creation owner boundaries', () => {
     const result = createStellarAccountForUser('owner-a'); await vi.waitFor(() => expect(insert.single).toHaveBeenCalled()); changeOwner(); pending.resolve({ data: row, error: null });
     await expect(result).rejects.toThrow(); expect(mocks.fetch).not.toHaveBeenCalled();
   });
-  it('does not retry ambiguous funding and does not publish stale success', async () => {
-    query(null); query(row); const pending = deferred<{ok: boolean}>(); mocks.fetch.mockReturnValue(pending.promise);
-    const result = createStellarAccountForUser('owner-a'); await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalled()); changeOwner(); pending.resolve({ ok: true });
-    await expect(result).rejects.toThrow(); expect(mocks.fetch).toHaveBeenCalledTimes(1);
-  });
-  it('does not retry failed funding', async () => {
-    query(null); query(row); mocks.fetch.mockRejectedValue(new Error('timeout')); await expect(createStellarAccountForUser('owner-a')).rejects.toThrow('timeout'); expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  it('does not finish setup when the account could not be opened', async () => {
+    query({ id: 'owner-a', user_account_id: null }); query(row); mocks.open.mockRejectedValue(new Error('not opened'));
+    await expect(AbstractAccountService.createAccount('owner-a')).rejects.toThrow('not opened');
+    expect(mocks.open).toHaveBeenCalledTimes(1); expect(mocks.from).toHaveBeenCalledTimes(2); expect(mocks.listeners.size).toBe(0);
   });
   it('blocks duplicate concurrent creation before another key is generated', async () => {
     query(null); query(row); const pending = deferred<string>(); mocks.encrypt.mockReturnValue(pending.promise);
@@ -127,14 +127,15 @@ describe('creation owner boundaries', () => {
     const update = query({ id: 'owner-a', user_account_id: 'ALF-NEW' });
     vi.spyOn(AbstractAccountService, 'getAccount').mockResolvedValue({ accountId: 'ALF-NEW', balance: 0, currency: 'USD', createdAt: '', status: 'active' });
     await expect(AbstractAccountService.createAccount('owner-a')).resolves.toMatchObject({ accountId: 'ALF-NEW', balance: 0 });
+    expect(mocks.open).toHaveBeenCalledExactlyOnceWith('owner-a', 'public-a');
     expect(update.update).toHaveBeenCalledWith({ user_account_id: 'ALF-NEW' });
     expect(update.eq).toHaveBeenCalledWith('id', 'owner-a');
   });
-  it('stops before profile mutation when the original view unmounts during funding', async () => {
+  it('stops before profile mutation when the original view unmounts while the account is opened', async () => {
     query({ id: 'owner-a', user_account_id: null }); query(null); query(row);
-    const pending = deferred<{ok: boolean}>(); mocks.fetch.mockReturnValue(pending.promise);
+    const pending = deferred<void>(); mocks.open.mockReturnValue(pending.promise);
     let active = true; const result = AbstractAccountService.createAccount('owner-a', () => active);
-    await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalled()); active = false; pending.resolve({ ok: true });
+    await vi.waitFor(() => expect(mocks.open).toHaveBeenCalled()); active = false; pending.resolve();
     await expect(result).rejects.toThrow(); expect(mocks.from).toHaveBeenCalledTimes(3); expect(mocks.generate).not.toHaveBeenCalled();
   });
   it('rejects a late profile write completion after account switch', async () => {

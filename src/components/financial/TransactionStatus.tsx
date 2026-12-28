@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Check, Clock, AlertTriangle, XCircle, RefreshCw, History } from "lucide-react";
 import { motion } from "framer-motion";
 import { useTransactionHistory } from "@/hooks/useTransactionHistory";
+import { useFiatQuote } from '@/hooks/useFiatQuote';
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDistanceToNow } from "date-fns";
 
@@ -37,7 +38,8 @@ const getStatusColor = (status: string) => {
 };
 
 export function TransactionStatus() {
-  const { transactions, isLoading, error, refetch, fiatRate, defaultFiat } = useTransactionHistory();
+  const { transactions, isLoading, error, refetch } = useTransactionHistory();
+  const { fiatRate, defaultFiat } = useFiatQuote();
     // Format amount in fiat currency
   const formatAmount = (amount: string, assetType: string) => {
     const amountNum = parseFloat(amount);

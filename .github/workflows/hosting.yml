@@ -57,6 +57,8 @@ jobs:
       VITE_SUPABASE_PROJECT_ID: ${{ github.event_name == 'push' && github.ref_name == 'main' && 'pbkkquaaapqrtainsomy' || vars.SUPABASE_PROJECT_ID }}
       # Public key of the dev payment server. The Dev backend workflow made it.
       VITE_STELLAR_AUTH_KEY: ${{ vars.STELLAR_AUTH_KEY || 'GB46TVA2DMGHPXCTJG24KDBWNGBXXQ5UUJTPMAU2ZVCV6JY6KPJWQ7S5' }}
+      # Public key of Alprax's account on the test network, from the same workflow.
+      VITE_STELLAR_TREASURY_KEY: ${{ vars.STELLAR_TREASURY_KEY || 'GAWUXR7RJMKCK4INF4PGRSSRH6DM46RZQGFDQ774D4JHBVLUJGDKKXOH' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -71,7 +73,7 @@ jobs:
           if [ -z "$VITE_SUPABASE_URL" ]; then
             unset VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY VITE_SUPABASE_PROJECT_ID
           fi
-          # Sending test XLM exists only on dev, once its payment server is set up.
+          # Sending test euros exists only on dev, once its payment server is set up.
           if [ "$TARGET" = dev ] && [ -n "$VITE_STELLAR_AUTH_KEY" ]; then
             export VITE_ENABLE_TEST_PAYMENTS=true
           fi

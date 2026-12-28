@@ -153,6 +153,16 @@ describe('app lock', () => {
     cleanup(); phone.passes = false; app(); // The page loads again while the app keeps running.
     expect(locked()).toBeNull();
   });
+  it('tells screen readers once the page is back in front', async () => {
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    app();
+    await waitFor(() => expect(locked()).toBeNull());
+    await new Promise(done => setTimeout(done, 900));
+    expect(screen.getByRole('status').textContent).toBe('');
+    window.dispatchEvent(new Event('focus'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Alprax is unlocked'), { timeout: 2000 });
+    focus.mockRestore();
+  });
   it('locks again after a minute away, not after a quick look elsewhere', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     app();

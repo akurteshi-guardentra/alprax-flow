@@ -11,10 +11,12 @@ appId: com.alprax.app
       - tapOn:
           text: "OK|Allow"
           optional: true
-      # The test script lets Face ID recognise the owner only after this picture.
+      # The locked app asks for Face ID at once, and the test tool can't read the page under the iPhone's own window.
       - extendedWaitUntil:
-          visible: "Alprax is locked"
-          timeout: 60000
+          visible: "Face ID|Alprax is locked"
+          timeout: 120000
+      - assertNotVisible: "Your money"
+      # The test script lets Face ID recognise the owner only after this picture.
       - takeScreenshot: 5-locked
 - runFlow:
     when:

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CodeImage } from '@/components/app/CodeImage';
-import { Actions, AppButton, Screen, TextField, TextLink } from '@/components/app/ui';
+import { Actions, AppButton, Screen, TextField } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUsername } from '@/hooks/useUsername';
 import { useStellarAccount } from '@/hooks/useStellarAccount';
@@ -24,16 +24,26 @@ const ReceiveMoney = () => {
   const name = [first, last].filter(part => typeof part === 'string' && part).join(' ');
   const [asking, setAsking] = useState(false);
   const [amount, setAmount] = useState('');
-  const cents = asking ? toCents(amount) : 0;
-  const link = handle ? payLink(handle, asking ? amount : '') : '';
+  const cents = toCents(amount);
+  const link = handle ? payLink(handle, cents ? amount : '') : '';
   const change = (typed: string) => {
     const next = cleanAmount(typed);
     if (next === '' || typedAmount.test(next)) setAmount(next);
   };
   const ready = !!publicKey && !!handle && known;
 
+  if (ready && asking) {
+    return (
+      <Screen key="ask" title={t('How much?')} onBack={() => { setAmount(''); setAsking(false); }}>
+        <form onSubmit={event => { event.preventDefault(); if (cents) setAsking(false); }}>
+          <TextField autoFocus label={t('Amount in euros')} hint={t('They see it filled in and can still change it.')} inputMode="decimal" autoComplete="off" placeholder="0" value={amount.replace('.', decimalMark())} onChange={event => change(event.target.value)} />
+          <Actions><AppButton type="submit" disabled={!cents}>{t('Show my code')}</AppButton></Actions>
+        </form>
+      </Screen>
+    );
+  }
   return (
-    <Screen title={t('Get money')} sub={t('From anyone on Alprax.')} onBack={() => navigate('/dashboard')}>
+    <Screen key="code" title={t('Get money')} sub={<span className="ax-spare">{t('From anyone on Alprax.')}</span>} onBack={() => navigate('/dashboard')}>
       {!ready ? (
         (isLoading && !publicKey) || (publicKey && email && !known) ? <p role="status">{t('Loading your code…')}</p>
           : accountsUnavailable || !email ? <p role="alert">{t("We can't show your code right now. Please try again in a moment.")}</p>
@@ -49,11 +59,12 @@ const ReceiveMoney = () => {
           {cents > 0 && <p role="status" className="font-bold">{t('Asks for {amount}', { amount: formatMoney(cents / 100, 'EUR') })}</p>}
           <p className="mt-2 text-[15px] text-app-muted">{username ? t('They scan this code, open your link or type your username. Your email stays private.') : t('They scan this code or open your link. Both show your email, so share them only with people you know.')} {t('Test money only for now.')}</p>
         </div>
-        {asking && <TextField className="mt-4" label={t('Amount in euros')} hint={t('They see it filled in and can still change it.')} inputMode="decimal" autoComplete="off" placeholder="0" value={amount.replace('.', decimalMark())} onChange={event => change(event.target.value)} />}
-        <div className="mt-2 text-center"><TextLink onClick={() => { setAsking(!asking); setAmount(''); }}>{asking ? t('No set amount') : t('Ask for a set amount')}</TextLink></div>
         <Actions>
           <AppButton onClick={() => void shareText(t('Send me money with Alprax'), link, t('Link copied'))}>{t('Share my link')}</AppButton>
-          <AppButton tone="secondary" onClick={() => void copyText(handle, username ? t('Username copied') : t('Email copied'))}>{username ? t('Copy my username') : t('Copy my email')}</AppButton>
+          <div className="grid grid-cols-2 gap-3">
+            <AppButton tone="secondary" className="!px-3 !text-[15px]" onClick={() => void copyText(handle, username ? t('Username copied') : t('Email copied'))}>{username ? t('Copy my username') : t('Copy my email')}</AppButton>
+            <AppButton tone="secondary" className="!px-3 !text-[15px]" onClick={() => cents ? setAmount('') : setAsking(true)}>{cents ? t('No set amount') : t('Set an amount')}</AppButton>
+          </div>
         </Actions>
       </>}
     </Screen>

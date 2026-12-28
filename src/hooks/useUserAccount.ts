@@ -26,6 +26,8 @@ export function useUserAccount() {
       return { ownerId, account };
     },
     refetchInterval: 30000,
+    // "Not set up yet" is out of date as soon as the setup screen closes.
+    refetchOnMount: ({ state }) => state.data?.account ? true : 'always',
   });
   const account = ownerId && query.data?.ownerId === ownerId ? query.data.account : undefined;
   const refreshAccount = async () => {

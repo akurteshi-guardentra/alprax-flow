@@ -75,6 +75,8 @@ export function useStellarAccount() {
       if (!isCurrent() || error || (data ?? []).some(row => row.user_id !== verifiedOwner)) throw new Error('Account lookup unavailable');
       return { ownerId: verifiedOwner, accounts: data ?? [] };
     },
+    // An account that wasn't there before may have been set up since.
+    refetchOnMount: ({ state }) => state.data?.accounts.length ? true : 'always',
   });
   // Result tags also reject inherited keepPreviousData during an owner switch.
   const stellarAccounts = ownerId && !accountsError && ownedAccounts?.ownerId === ownerId ? ownedAccounts.accounts : undefined;

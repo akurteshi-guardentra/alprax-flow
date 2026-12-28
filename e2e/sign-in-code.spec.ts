@@ -34,6 +34,7 @@ test('sign-in codes protect an account, and the recovery code gets back in @acco
   const recovery = await code.innerText();
   await first.getByRole('button', { name: "I've written it down" }).click();
   const key = await first.locator('[data-setup-key]').innerText();
+  await first.getByRole('button', { name: 'Continue' }).click();
 
   const second = await (await browser.newContext()).newPage();
   let on = false;
@@ -46,12 +47,12 @@ test('sign-in codes protect an account, and the recovery code gets back in @acco
     // The password alone opens nothing, and the app's code does.
     await signIn(second);
     await expect(second.getByLabel('6-digit code')).toBeVisible();
-    await second.goto('/wallet');
+    await second.goto('/dashboard');
     await expect(second.getByLabel('6-digit code')).toBeVisible();
     await second.waitForTimeout(30_000); // A code works only once, so wait for the next one.
     await second.getByLabel('6-digit code').fill(authenticator.generate(key));
     await second.getByRole('button', { name: 'Continue' }).click();
-    await expect(second).toHaveURL(/\/(wallet|dashboard)$/);
+    await expect(second).toHaveURL(/\/dashboard$/);
   } finally {
     // Always leave the test user without codes, also when something above failed.
     if (on) {

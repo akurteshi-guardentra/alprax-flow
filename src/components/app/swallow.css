@@ -110,6 +110,10 @@
 .ax-btn:disabled { cursor: not-allowed; color: var(--ax-mute); background: var(--ax-soft); box-shadow: none; }
 .ax-control { width: 100%; height: 56px; padding: 0 18px; border: 2px solid var(--ax-edge); border-radius: 18px; background: var(--ax-field); color: var(--ax-ink); font-size: 17px; font-weight: 500; outline-offset: 0 !important; }
 textarea.ax-control { height: auto; padding-block: 14px; resize: vertical; }
+.ax-fields { display: grid; gap: 16px; }
+/* the buttons of a form never leave the screen, whatever is above them */
+.ax-in > form > .ax-push, .ax[data-view='form'] .ax-in > .ax-push { position: sticky; bottom: 0; z-index: 1; background: var(--ax-card); padding-bottom: 6px; }
+.ax-qr { width: min(232px, 64%, 26vh); }
 .ax-control::placeholder { color: var(--ax-mute); }
 .ax-row { display: flex; align-items: center; gap: 14px; width: calc(100% + 20px); margin: 0 -10px; padding: 9px 10px; border-radius: 22px; text-align: left; }
 a.ax-row:hover, button.ax-row:hover { background: var(--ax-soft); }
@@ -278,4 +282,73 @@ a:hover > .ax-face, button:hover > .ax-face { transform: scale(1.08) rotate(-4de
 }
 @media (prefers-reduced-motion: reduce) {
   .ax-notice, .ax *, .ax *::before { animation: none !important; transition: none !important; }
+}
+
+/* ---------- filling in a form on a phone without scrolling ---------- */
+@media (max-width: 719px) {
+  /* the lower the screen, the less of the world and the smaller the words */
+  .ax[data-view='form'] .ax-sc { padding-bottom: clamp(64px, calc(64px + (100vh - 600px) * .4), 122px); padding-bottom: clamp(64px, calc(64px + (100dvh - 600px) * .4), 122px); }
+}
+@media (max-width: 719px) and (max-height: 700px) {
+  .ax[data-view='form'] h1 { font-size: min(8.2vw, 32px); }
+  .ax[data-view='form'] .ax-sub { margin-top: 4px; font-size: 15px; }
+  .ax[data-view='form'] .ax-txt { margin-top: 6px; }
+  .ax[data-view='form'] .ax-in { padding-top: 8px; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .ax[data-view='form'] .ax-control:not(textarea) { height: 50px; }
+  .ax[data-view='form'] .ax-btn { min-height: 52px; }
+  .ax[data-view='form'] .ax-push { gap: 8px; padding-top: 12px; }
+  .ax[data-view='form'] .ax-fields { gap: 10px; }
+  .ax-portrait { margin-bottom: 8px; }
+  .ax-spare { display: none; }
+  .ax-note { padding: 11px 16px; font-size: 14px; }
+  .ax[data-sheet] .ax-hero { flex-shrink: 1; }
+}
+/* too low for the houses and the words: only the sky and the sun stay */
+@media (max-width: 719px) and (max-height: 620px) {
+  .ax[data-view='form'] .ax-sc { padding: calc(10px + env(safe-area-inset-top)) 20px 42px; }
+  .ax[data-view='form'] .ax-layer, .ax[data-view='form'] .ax-bird, .ax[data-view='form'] .ax-ground { display: none; }
+  .ax[data-view='form'] h1 { font-size: min(7.4vw, 27px); }
+  .ax[data-view='form'] .ax-row, .ax[data-view='form'] li { padding-block: 4px; }
+  .ax[data-sheet] h2:not(.ax-desk) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ax[data-sheet] .ax-sum div { padding: 8px 0; }
+  .ax-qr { width: 22vh; }
+}
+/* the title moves up beside the back button */
+@media (max-width: 719px) and (max-height: 500px) {
+  .ax[data-view='form'] .ax-sc { flex-direction: row; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 16px 30px; }
+  .ax[data-view='form'] .ax-top { flex: none; font-size: 0; }
+  .ax[data-view='form'] .ax-txt { flex: 1; min-width: 0; margin: 0; }
+  .ax[data-view='form'] h1 { font-size: 21px; line-height: 1.15; }
+  .ax[data-view='form'] .ax-btn, .ax[data-sheet] .ax-btn { min-height: 48px; }
+  .ax[data-view='form'] .ax-fields { gap: 6px; }
+  .ax[data-sheet] .ax-sc { padding-bottom: 36px; }
+  .ax[data-sheet] .ax-layer, .ax[data-sheet] .ax-bird, .ax[data-sheet] .ax-ground { display: none; }
+  .ax[data-sheet] .ax-in { padding-block: 10px; }
+  .ax[data-sheet] .ax-sum div { padding: 5px 0; }
+  .ax-note { padding: 8px 14px; font-size: 13.5px; }
+  .ax-qr { width: 18vh; }
+  .ax-portrait, .ax[data-view='form'] .ax-sub, .ax[data-view='form'] .ax-sun { display: none; }
+}
+
+/* ---------- typing on a phone: only what fits above the keyboard, see lib/keyboard.ts ---------- */
+@media (max-width: 719px) {
+  [data-keys] .ax { top: var(--seen-top); bottom: auto; height: var(--seen-height); }
+  [data-keys] .ax-nav, [data-keys] .ax-notice, [data-keys] .ax .ax-rest, [data-keys] .ax .ax-stage, [data-keys] .ax .ax-edge, [data-keys] .ax .ax-sub,
+  [data-keys] .ax .ax-push > :not(:first-child), [data-keys] .ax .ax-note:not([role]), [data-keys] .ax[data-view='pick'] h1, [data-keys='low'] .ax .ax-hero, [data-keys='low'] .ax .ax-roomy { display: none; }
+  [data-keys] .ax[data-view] .ax-hero { min-height: 0; }
+  [data-keys] .ax[data-view] .ax-sc { flex-direction: row; align-items: center; gap: 10px; padding: calc(6px + env(safe-area-inset-top)) 16px 0; }
+  [data-keys] .ax .ax-top { flex: none; min-height: 44px; font-size: 0; }
+  [data-keys] .ax .ax-back { width: 44px; height: 44px; }
+  [data-keys] .ax .ax-txt { flex: 1; min-width: 0; width: auto; margin: 0; }
+  [data-keys] .ax[data-view] h1 { font-size: 19px; line-height: 1.15; letter-spacing: -.01em; }
+  [data-keys] .ax .ax-search { height: 48px; margin: 0; }
+  [data-keys] .ax[data-view] .ax-in { padding: 6px 16px 4px; }
+  [data-keys] .ax .ax-control:not(textarea) { height: 48px; }
+  [data-keys] .ax .ax-code input { height: 52px; }
+  [data-keys] .ax textarea.ax-control { height: 72px; padding-block: 8px; }
+  [data-keys] .ax .ax-fields { gap: 8px; }
+  [data-keys='low'] .ax .ax-fields { gap: 1px; }
+  [data-keys] .ax .ax-fields label { margin-bottom: 2px; }
+  [data-keys] .ax .ax-btn { min-height: 48px; }
+  [data-keys] .ax .ax-push { padding-top: 8px; padding-bottom: 8px; }
 }

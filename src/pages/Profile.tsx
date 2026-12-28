@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Actions, AppButton, Note, Screen } from "@/components/app/ui";
-import { ProfileAvatar } from "@/components/profile/ProfileAvatar";
 import { ProfileForm } from "@/components/profile/ProfileForm";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -16,7 +15,7 @@ const Profile = ({ section = 'details' }: { section?: Section }) => {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   return (
-    <Screen nav title={section === 'country' ? t('Country and language') : t('Your details')} onBack={() => navigate('/profile')}>
+    <Screen title={section === 'country' ? t('Country and language') : t('Your details')} onBack={() => navigate('/profile')}>
       {loading ? <p role="status">{t('Loading profile...')}</p>
         : !user?.id ? <p role="status">{t('Sign in to view your profile.')}</p>
         : <OwnedProfile key={user.id} ownerId={user.id} section={section} />}
@@ -76,9 +75,8 @@ const OwnedProfile = ({ ownerId, section }: { ownerId: string; section: Section 
     </>;
   }
   return <>
-    {section === 'details' && <ProfileAvatar profile={profile} />}
     <ProfileForm profile={profile} setProfile={updateProfile} section={section} />
-    {section === 'country' && <Note title={t('Why we ask')} className="mt-5">{t('Your country decides the money you see and how you can pay in.')}</Note>}
+    {section === 'country' && <Note title={t('Why we ask')} className="mt-5 [@media(max-height:500px)]:hidden">{t('Your country decides the money you see and how you can pay in.')}</Note>}
   </>;
 };
 

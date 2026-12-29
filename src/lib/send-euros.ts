@@ -4,7 +4,8 @@ import { browserEuros, type EuroOutcome } from '@/services/stellar/euro-client';
 /** What the person wants to send. */
 export interface EuroOrder { ownerId: string; source: string; destination: string; cents: number }
 export type EuroQuote =
-  | { kind: 'ready' }
+  /** `arrived` is an earlier payment, in cents, whose answer never reached this browser. */
+  | { kind: 'ready'; arrived?: number }
   | { kind: 'too-little' }
   | { kind: 'cannot-receive' }
   /** `cents` is the most they can send, where a limit is the reason. */
@@ -18,6 +19,9 @@ const amountOf = (cents: number) => `${Math.floor(cents / 100)}.${String(cents %
 export async function quoteEuros({ ownerId, source, destination, cents }: EuroOrder): Promise<EuroQuote> {
   if (source === destination) return { kind: 'cannot-receive' };
   const euros = browserEuros();
+  // Settled before they slide: otherwise a new payment like the saved one would only show the old receipt.
+  const saved = await euros.check(ownerId, source);
+  if (saved?.outcome.kind === 'checking') return { kind: 'refused', reason: 'waiting' };
   const [limits, sender, receiver] = await Promise.all([euros.limits(ownerId), euros.readAccount(source), euros.readAccount(destination)]);
   if (limits.block) return { kind: 'refused', reason: limits.block };
   if (!sender) return { kind: 'refused', reason: 'not-open' };
@@ -25,7 +29,7 @@ export async function quoteEuros({ ownerId, source, destination, cents }: EuroOr
   if (sender.euros < BigInt(cents) * 100_000n) return { kind: 'too-little' };
   if (cents > limits.paymentCents) return { kind: 'refused', reason: 'payment-limit', cents: limits.paymentCents };
   if (cents > limits.leftCents) return { kind: 'refused', reason: 'day-limit', cents: limits.leftCents };
-  return { kind: 'ready' };
+  return saved?.outcome.kind === 'arrived' ? { kind: 'ready', arrived: Math.round(Number(saved.attempt.amount) * 100) } : { kind: 'ready' };
 }
 
 /** Sends once. Every doubt ends in 'checking', never in a second payment. */

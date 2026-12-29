@@ -26,7 +26,8 @@ export const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valu
 
 /** An email or a @username in the form the server knows, or null when it is neither. The @ may be left out. */
 export function readHandle(typed: string): string | null {
-  const value = typed.trim().toLowerCase();
+  // Chat apps and websites add characters nobody can see to what people copy.
+  const value = typed.replace(/\p{Cf}/gu, '').trim().toLowerCase();
   if (isEmail(value)) return value;
   const name = cleanUsername(value);
   return isUsername(name) ? `@${name}` : null;

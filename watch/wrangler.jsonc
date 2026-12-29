@@ -1,0 +1,21 @@
+{
+  // Checks prod from outside every five minutes. See docs/HOSTING.md, "Outage check".
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "alprax-watch",
+  "account_id": "848f49d1fef98312ca8ec85ca84bc459", // Not a secret.
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-23",
+  // Without it a Worker can't open another workers.dev site of the same account.
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "durable_objects": { "bindings": [{ "name": "MEMORY", "class_name": "Memory" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Memory"] }],
+  "vars": {
+    "SITE": "https://alprax-prod.atdhee-kurteshi-cloudflare.workers.dev",
+    "SUPABASE": "https://pbkkquaaapqrtainsomy.supabase.co",
+    "SUPABASE_KEY": "sb_publishable_n4oZMzmI_OTI4_yZiMcwDw_mhdU5H_E" // Public, like in hosting.yml.
+  }
+}

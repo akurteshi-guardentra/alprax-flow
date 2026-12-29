@@ -1,0 +1,61 @@
+name: Outage check
+
+# Puts the outage check (watch/) on Cloudflare, where it runs every five minutes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/watch.yml'
+      - 'watch/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: watch
+
+jobs:
+  deploy:
+    name: Deploy the outage check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: prod
+      deployment: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ALERT_WEBHOOK: ${{ secrets.ALERT_WEBHOOK }}
+        run: |
+          extra=()
+          if [ -n "$ALERT_WEBHOOK" ]; then
+            jq -n '{ALERT_WEBHOOK: env.ALERT_WEBHOOK}' > "$RUNNER_TEMP/secrets.json"
+            extra=(--secrets-file "$RUNNER_TEMP/secrets.json")
+          else
+            echo "::warning::ALERT_WEBHOOK is not set, so an outage is noticed but nobody is told"
+          fi
+          deploy() { npx wrangler deploy --config watch/wrangler.jsonc "${extra[@]}"; }
+          # Right after it makes a new Worker, Cloudflare can say that it doesn't exist.
+          deploy || { sleep 30; deploy; }
+          rm -f "$RUNNER_TEMP/secrets.json"
+      - name: Wait for the first check
+        run: |
+          for _ in $(seq 40); do
+            last=$(curl -fsS https://alprax-watch.atdhee-kurteshi-cloudflare.workers.dev || true)
+            if jq -e '.checkedAt' <<< "$last" > /dev/null 2>&1; then
+              echo "$last"
+              jq -e '.down == []' <<< "$last" > /dev/null && exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The outage check does not run, or it finds a part of prod down"
+          exit 1

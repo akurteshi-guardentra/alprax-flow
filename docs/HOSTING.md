@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | pull request | preview `pr-<number>` of `alprax-dev` | dev | checks, preview, smoke test |
 | `develop` | `alprax-dev` | dev | checks, deploy, smoke test |
-| `main` | `alprax-prod` | prod | checks, deploy, smoke test, then a smoke test every hour |
+| `main` | `alprax-prod` | prod | checks, deploy, smoke test, sign-in code test, then a smoke test about every hour |
 
 The app is a static site on Cloudflare Workers (`wrangler.jsonc`). Cloudflare
 recommends this over Pages for new sites. `.github/workflows/hosting.yml` does
@@ -22,6 +22,8 @@ Repository, under Settings > Secrets and variables > Actions:
 Environment `prod`, under Settings > Environments:
 
 - Secret `SUPABASE_PROD_ACCESS_TOKEN`, see "Prod backend"
+- Secret `EMAIL_SERVICE_KEY`, see "Emails on prod"
+- Secret `ALERT_WEBHOOK`, see "Outage check"
 
 The address, id and publishable key of prod's Supabase project are public values
 and stand in `hosting.yml`, so a prod build can't use dev's data. Never store a
@@ -77,8 +79,19 @@ To set prod up, once:
 4. Set `PROD_ENABLED` to `true`, then merge `develop` into `main`.
 5. Once the site is up, set `PROD_URL` to start the hourly test.
 
-Before the first tester: an email service (Supabase's own only writes to the
-project's team) and daily backups, which the free plan doesn't have.
+Before the first tester: the email service (see "Emails on prod") and daily backups,
+which the free plan doesn't have.
+
+### Emails on prod
+
+The texts come from `scripts/emails`. Supabase's own service only writes to the project's
+team, so prod needs an outside one. Its settings are in
+`supabase/fresh-project/email-service.json`. To switch it on:
+
+1. In the email service, add the domain that Alprax writes from, and its DNS records.
+2. Put the sender address in `smtp_admin_email`.
+3. Save the service's key as the secret `EMAIL_SERVICE_KEY` in the environment `prod`.
+4. Run "Prod backend" from `main`. Without the key it changes nothing about sending.
 
 ### New migrations
 
@@ -138,6 +151,20 @@ insert into stellar_payments.reviewers (owner) select id from auth.users where e
 - A deployed site: `SMOKE_URL=https://... npm run test:e2e`
 
 Checks tagged `@hosted` need the real backend and run only against a deployed site.
+
+On prod, `hosting.yml` also runs `e2e/sign-in-code.spec.ts`. Prod has no test user, so
+`scripts/verify/live-account.mjs` adds one just before and removes it right after.
+
+## Outage check
+
+`watch/` is a small Cloudflare Worker that checks the prod site, sign-in, the database and
+the wallet server every five minutes. After two bad checks in a row it sends one message to
+`ALERT_WEBHOOK` (Slack's format), a reminder every six hours, and one when all is well again.
+Its address, `alprax-watch`, shows the last result. `.github/workflows/watch.yml` deploys it.
+
+GitHub skips many of the times of the hourly smoke test, so don't rely on that one alone. It
+does fail when the outage check itself has stopped. Both would miss an outage of all of
+Cloudflare until GitHub's next run.
 
 ## Payment test
 

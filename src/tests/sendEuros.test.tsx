@@ -60,7 +60,7 @@ it('checks both accounts and the limits before anything is sent', async () => {
 });
 
 it('settles an earlier payment first, so that a new one like it is really sent', async () => {
-  const saved = (kind: string) => ({ attempt: { destination: B, amount: '10.00' }, outcome: { kind, hash: HASH } });
+  const saved = (kind: string, destination = B) => ({ attempt: { destination, amount: '10.00' }, outcome: { kind, hash: HASH } });
   m.check.mockResolvedValueOnce(saved('checking'));
   expect(await quoteEuros(order)).toEqual({ kind: 'refused', reason: 'waiting' });
   m.check.mockResolvedValueOnce(saved('not-sent'));
@@ -68,10 +68,27 @@ it('settles an earlier payment first, so that a new one like it is really sent',
   m.check.mockResolvedValueOnce(saved('arrived'));
   show();
   expect(await screen.findByText('Your earlier payment arrived')).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('You already sent €10.00.');
+  expect(screen.getByRole('status')).toHaveTextContent('You already sent them €10.00.');
   m.send.mockResolvedValue({ kind: 'arrived', hash: 'cd'.repeat(32) });
   await slide();
   await waitFor(() => expect(m.send).toHaveBeenCalledOnce());
+  cleanup();
+  m.check.mockResolvedValueOnce(saved('arrived', A));
+  show();
+  expect(await screen.findByText('You sent €10.00 to someone else. This is a new payment.')).toBeInTheDocument();
+});
+
+it('keeps the earlier payment until the person can be told about it', async () => {
+  // Like the real one: it answers once and then forgets.
+  m.check.mockResolvedValueOnce({ attempt: { destination: B, amount: '10.00' }, outcome: { kind: 'arrived', hash: HASH } });
+  const told = { kind: 'ready', arrived: { cents: 1000, samePerson: true } };
+  m.limits.mockRejectedValueOnce(new Error('down'));
+  await expect(quoteEuros(order)).rejects.toThrow();
+  expect((await quoteEuros({ ...order, cents: 10001 })).kind).toBe('too-little');
+  m.limits.mockResolvedValueOnce({ ...limits, leftCents: 0 });
+  expect((await quoteEuros(order)).kind).toBe('refused');
+  expect(m.check).not.toHaveBeenCalled();
+  expect(await quoteEuros(order)).toEqual(told);
 });
 
 it('checks instead of guessing when sending breaks off, and never sends again by itself', async () => {

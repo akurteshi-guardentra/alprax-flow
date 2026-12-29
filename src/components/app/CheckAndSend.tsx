@@ -42,7 +42,7 @@ function Check({ person, cents, onBack, ownerId, source }: Props & { ownerId?: s
   const [refusal, setRefusal] = useState('');
   const sent = useRef<EuroOrder | null>(null);
   // Only the first check can find it, and the check repeats every minute.
-  const [arrived, setArrived] = useState<number>();
+  const [arrived, setArrived] = useState<{ cents: number; samePerson: boolean }>();
   useEffect(() => () => { work.current?.abort(); work.current = null; }, []);
 
   const block = useSendingBlock();
@@ -52,8 +52,8 @@ function Check({ person, cents, onBack, ownerId, source }: Props & { ownerId?: s
   const { data: quote, isError, isFetching, refetch } = useQuery({
     queryKey: ['euro-quote', order],
     enabled: !!order && !busy && !unsure,
-    queryFn: async () => {
-      const quote = await (await money()).quoteEuros(order!);
+    queryFn: async ({ signal }) => {
+      const quote = await (await money()).quoteEuros(order!, signal);
       if (quote.kind === 'ready' && quote.arrived) setArrived(quote.arrived);
       return quote;
     },
@@ -120,7 +120,7 @@ function Check({ person, cents, onBack, ownerId, source }: Props & { ownerId?: s
           : quote?.kind === 'too-little' ? <Note role="status" title={t("That's more than you can send")}>{t('Go back and choose a smaller amount.')}</Note>
           : isError && !isFetching ? <Note role="alert" title={t("We can't check this right now")}>{t('Nothing was sent.')}{' '}<TextLink onClick={() => void refetch()}>{t('Try again')}</TextLink></Note>
           : !ready ? <Note role="status" title={t('One moment…')} />
-          : arrived ? <Note role="status" title={t('Your earlier payment arrived')}>{t('You already sent {amount}. Only send now if you want to send more.', { amount: formatMoney(arrived / 100, 'EUR') })}</Note>
+          : arrived ? <Note role="status" title={t('Your earlier payment arrived')}>{t(arrived.samePerson ? 'You already sent them {amount}. Only send now if you want to send more.' : 'You sent {amount} to someone else. This is a new payment.', { amount: formatMoney(arrived.cents / 100, 'EUR') })}</Note>
           : <Note title={t('This is test money')}>{t('It has no real value. Check the name and the amount, then send.')}</Note>}
       </div>
       {unsure ? (

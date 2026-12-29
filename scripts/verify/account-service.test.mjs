@@ -54,6 +54,8 @@ before(async () => {
     await db.exec(await readFile(new URL(`../../supabase/migrations/${name}`, import.meta.url), 'utf8')); // The last one twice: harmless.
   }
   await db.exec(await readFile(new URL('../../supabase/migrations/20261228010000_payment_senders.sql', import.meta.url), 'utf8'));
+  const news = await readFile(new URL('../../supabase/migrations/20261229110000_payment_news.sql', import.meta.url), 'utf8');
+  await db.exec(news); await db.exec(news); // Every deploy runs it again.
   await db.query('insert into stellar_payments.wallets values ($1,$2,$3)', [NETWORK, address('A'), lena]);
 });
 beforeEach(() => db.exec('delete from account_service.help_messages; delete from account_service.notices; delete from account_service.notices_off; delete from account_service.closures'));
@@ -102,6 +104,29 @@ test('only the receiver learns who sent a payment, once it is confirmed', async 
     await db.query("update public.profiles set full_name = 'Lena Maria Huber' where id = $1", [lena]);
     await db.query('delete from stellar_payments.wallets where owner_id = $1', [arben]);
   }
+});
+test('the payment fingerprint changes when a payment of yours finishes, and only then', async () => {
+  const news = async user => (await notices(user)).payments;
+  await db.query('insert into stellar_payments.wallets values ($1,$2,$3)', [NETWORK, address('B'), arben]);
+  try {
+    let sender = await news(lena), receiver = await news(arben);
+    assert.deepEqual([await news(lena), await news(arben)], [sender, receiver]);
+    const step = async (what, senderSees, receiverSees) => {
+      await what();
+      const now = [await news(lena), await news(arben)];
+      assert.deepEqual([now[0] !== sender, now[1] !== receiver], [senderSees, receiverSees]);
+      [sender, receiver] = now;
+    };
+    const open = hash => db.query(`insert into stellar_payments.attempts(owner_id,network,source,destination,hash,amount_stroops,max_fee_stroops,source_sequence,max_time)
+      values ($1,$2,$3,$4,$5,100,100,1,1)`, [lena, NETWORK, address('A'), address('B'), hash]);
+    const slow = 'f'.repeat(64);
+    await step(() => open(slow), false, false);
+    await step(() => db.query("update stellar_payments.attempts set state='confirmed', ledger=5 where hash=$1", [slow]), true, true);
+    await step(() => pay(address('A'), address('B'), 'failed'), true, false);
+    await step(() => as(arben, "select public.switch_notice('arrived', false)"), false, false);
+    for (let n = 0; n < 25; n++) await step(() => pay(address('A'), address('B')), true, true);
+    await step(() => pay(address('C'), address('D'), 'confirmed', guarded), false, false);
+  } finally { await db.query('delete from stellar_payments.wallets where owner_id = $1', [arben]); }
 });
 test('failed and expired payments tell nobody', async () => {
   await pay(address('A'), address('B'), 'failed'); await pay(address('A'), address('B'), 'expired');
@@ -180,6 +205,7 @@ test('strangers, a missing sign-in code and direct table access are refused', as
     await assert.rejects(as(guarded, `select ${call}`), /Not signed in/);
     await as(guarded, `select ${call}`, [], { aal: 'aal2' });
   }
+  await assert.rejects(as(lena, 'select account_service.payment_news($1)', [arben]), /permission denied/);
   for (const table of ['help_messages', 'notices', 'notices_off', 'closures']) {
     for (const role of ['anon', 'authenticated', 'service_role']) await assert.rejects(as(lena, `select * from account_service.${table}`, [], { role }), /permission denied/);
   }

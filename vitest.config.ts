@@ -73,6 +73,7 @@ export default defineConfig({
       'src/tests/optimizedCallbacks.test.tsx',
       'src/tests/stellarAccountIsolation.test.tsx',
       'src/tests/userAccountIsolation.test.tsx',
+      'src/tests/homeRequests.test.tsx',
       'src/tests/currencyRateBoundary.test.ts',
       'src/tests/authGuardIsolation.test.tsx',
       'src/tests/secondSignInStep.test.tsx',

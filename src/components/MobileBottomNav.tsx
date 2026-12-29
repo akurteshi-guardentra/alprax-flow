@@ -13,7 +13,7 @@ const tabs: { icon: LucideIcon; path: string; label: Text; also: string[] }[] = 
 /** The app's menu: a bar at the bottom on phones, a pill beside the logo on computers. */
 export function MobileBottomNav() {
   const { pathname } = useLocation();
-  const unread = useNotices().known?.unread ?? 0;
+  const unread = useNotices({ watch: true }).known?.unread ?? 0;
   const under = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
   return (
     <nav aria-label={t('Main')} className="ax-nav">

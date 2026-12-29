@@ -83,8 +83,9 @@ if [ -n "${UNLOCKS:-}" ]; then
     done
   } >/dev/null 2>&1 &
   typing=$!
-  sed "s/UNLOCKS/$UNLOCKS/" "$tests/unlock-often.yaml" > "$tests/unlock-often-now.yaml"
-  run unlock-often-now | tee "$log" || true
+  # Not the tool's own "repeat": that names its steps only the first time.
+  { printf 'appId: com.alprax.app\n---\n'; for _ in $(seq "$UNLOCKS"); do echo '- runFlow: unlock-once.yaml'; done; } > "$tests/unlock-often.yaml"
+  run unlock-often | tee "$log" || true
   kill "$typing" 2>/dev/null || true
   adb shell dumpsys webviewupdate | grep -i "current webview" || true
   echo "Unlocked $(grep -c 'Take screenshot 5-unlock.*COMPLETED' "$log") times"

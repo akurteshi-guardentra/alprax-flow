@@ -9,12 +9,6 @@ import { Actions, AppButton, Screen, TextLink } from './ui';
 const OPENED = 'alprax:opened';
 /** A quick look at another app doesn't lock. */
 const AWAY = 60_000;
-/** The answer comes while the phone's own window still covers the page. Android's screen reader can get an empty page
- *  for good when the page changes then, so the change waits until the page is drawn again. */
-const pageIsBack = () => new Promise<void>(done => {
-  const drawn = () => requestAnimationFrame(() => requestAnimationFrame(() => window.setTimeout(done, 300)));
-  if (document.hidden) document.addEventListener('visibilitychange', drawn, { once: true }); else drawn();
-});
 
 /** In the phone apps, asks for the owner's fingerprint, face or code before showing anything private. */
 export function AppLock({ children }: { children: ReactNode }) {
@@ -37,7 +31,7 @@ function Lock({ children }: { children: ReactNode }) {
     busy.current = true;
     setAsking(true);
     try {
-      if (await confirmOnDevice(t('Unlock Alprax'))) { await pageIsBack(); open(); setOpened(true); }
+      if (await confirmOnDevice(t('Unlock Alprax'))) { open(); setOpened(true); }
     } finally {
       busy.current = false;
       setAsking(false);

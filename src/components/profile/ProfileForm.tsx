@@ -76,7 +76,7 @@ export const ProfileForm = ({ profile, setProfile, section }: ProfileFormProps) 
         .maybeSingle();
       if (!current()) return;
       if (error?.message === 'Name not allowed') {
-        toast.error(t("This name can't be used. Please enter your own name."));
+        toast.error(t("This name can't be used. Please enter your own name."), { id: 'name' }); // Once, although it is also saved automatically.
         return;
       }
       if (error || data?.id !== ownerId) throw new Error('Profile update unavailable');

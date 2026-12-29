@@ -70,6 +70,28 @@ fi
 run 2-sign-in
 adb shell locksettings set-pin 1234
 adb shell settings put secure show_ime_with_hard_keyboard 1
+
+# Unlocks again and again, because the empty page comes only now and then.
+if [ -n "${UNLOCKS:-}" ]; then
+  log="${RUNNER_TEMP:-/tmp}/unlock-often.txt"
+  : > "$log"
+  {
+    for turn in $(seq "$UNLOCKS"); do
+      until [ "$(grep -c 'Take screenshot 5-unlock.*COMPLETED' "$log")" -ge "$turn" ]; do sleep 1; done
+      adb shell input text 1234
+      adb shell input keyevent KEYCODE_ENTER
+    done
+  } >/dev/null 2>&1 &
+  typing=$!
+  sed "s/UNLOCKS/$UNLOCKS/" "$tests/unlock-often.yaml" > "$tests/unlock-often-now.yaml"
+  run unlock-often-now | tee "$log" || true
+  kill "$typing" 2>/dev/null || true
+  adb shell dumpsys webviewupdate | grep -i "current webview" || true
+  echo "Unlocked $(grep -c 'Take screenshot 5-unlock.*COMPLETED' "$log") times"
+  echo "Read at once: $(grep -c 'Take screenshot read-at-once.*COMPLETED' "$log")"
+  echo "Read after leaving and coming back: $(grep -c 'Take screenshot read-after-return.*COMPLETED' "$log")"
+  exit 0
+fi
 run_with_code unlock-and-find 5-unlock
 
 # Sending: the main button stays above the phone's own keyboard, and the phone asks for its owner first.

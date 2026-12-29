@@ -1,0 +1,32 @@
+# Counts how often a connected reader gets the page after the phone's own window.
+appId: com.alprax.app
+---
+- repeat:
+    times: UNLOCKS
+    commands:
+      - runFlow: 3-locked.yaml
+      - extendedWaitUntil:
+          visible: "Your money"
+          timeout: 12000
+          optional: true
+      - runFlow:
+          when:
+            visible: "Your money"
+          commands:
+            - takeScreenshot: read-at-once
+      - runFlow:
+          when:
+            notVisible: "Your money"
+          commands:
+            - pressKey: Home
+            - launchApp:
+                stopApp: false
+            - extendedWaitUntil:
+                visible: "Your money"
+                timeout: 12000
+                optional: true
+            - runFlow:
+                when:
+                  visible: "Your money"
+                commands:
+                  - takeScreenshot: read-after-return

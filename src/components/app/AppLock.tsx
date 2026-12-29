@@ -3,6 +3,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { t } from '@/lib/language';
 import { confirmOnDevice, useAppLockOn } from '@/lib/native/app-lock';
 import { isNativeApp } from '@/lib/native/platform';
+import { mustStartAgain, startAgain } from '@/lib/native/start-again';
 import { Actions, AppButton, Screen, TextLink } from './ui';
 
 /** Kept while the app runs, so a page that loads again doesn't ask again. */
@@ -18,20 +19,24 @@ export function AppLock({ children }: { children: ReactNode }) {
 function Lock({ children }: { children: ReactNode }) {
   const { user, loading, signOut } = useAuth();
   const on = useAppLockOn();
-  const [locked, setLocked] = useState(false);
+  const [locked, setLocked] = useState(() => sessionStorage.getItem(OPENED) === null);
   const [asking, setAsking] = useState(false);
   const [opened, setOpened] = useState(false);
   const busy = useRef(false);
   const away = useRef<number | null>(null);
+  /** Nothing has been opened since the app started, so loading the page again can't interrupt anything. */
+  const fresh = useRef(locked);
   const shown = locked && on && !loading && !!user;
 
-  const open = useCallback(() => { sessionStorage.setItem(OPENED, '1'); setLocked(false); }, []);
+  const open = useCallback(() => { sessionStorage.setItem(OPENED, '1'); fresh.current = false; setLocked(false); }, []);
   const unlock = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
     setAsking(true);
     try {
-      if (await confirmOnDevice(t('Unlock Alprax'))) { open(); setOpened(true); }
+      if (!await confirmOnDevice(t('Unlock Alprax'))) return;
+      if (fresh.current && mustStartAgain()) { sessionStorage.setItem(OPENED, '1'); await startAgain(); }
+      else { open(); setOpened(true); }
     } finally {
       busy.current = false;
       setAsking(false);

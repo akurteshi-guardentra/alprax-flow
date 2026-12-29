@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const phone = vi.hoisted(() => ({
-  native: true, saved: new Map<string, string>(), stuck: false, secure: true, passes: true, asked: [] as unknown[],
+  native: true, platform: 'ios', saved: new Map<string, string>(), stuck: false, secure: true, passes: true, asked: [] as unknown[],
 }));
-vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => phone.native } }));
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => phone.native, getPlatform: () => phone.platform } }));
+const page = vi.hoisted(() => ({ startAgain: vi.fn(async () => {}) }));
+vi.mock('@/lib/native/start-again', async real => ({ ...await real<object>(), startAgain: page.startAgain }));
 const browser = vi.hoisted(() => ({ open: vi.fn(async () => {}) }));
 vi.mock('@capacitor/browser', () => ({ Browser: { ...browser, addListener: async () => ({ remove: async () => {} }) } }));
 const files = vi.hoisted(() => ({ write: vi.fn(async (_: { path: string; data: string }) => ({ uri: 'file:///cache/x.json' })), rmdir: vi.fn(async () => {}), share: vi.fn(async (_: unknown) => ({})) }));
@@ -34,9 +36,9 @@ import { clearSavedFiles, saveFile } from '@/lib/save-file';
 
 const site = 'https://site.invalid';
 beforeEach(() => {
-  Object.assign(phone, { native: true, saved: new Map(), stuck: false, secure: true, passes: true, asked: [] });
+  Object.assign(phone, { native: true, platform: 'ios', saved: new Map(), stuck: false, secure: true, passes: true, asked: [] });
   Object.assign(auth, { user: { id: 'a' }, loading: false });
-  localStorage.clear(); sessionStorage.clear();
+  localStorage.clear(); sessionStorage.clear(); page.startAgain.mockClear();
   vi.stubEnv('VITE_SITE_URL', site);
 });
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.useRealTimers(); document.body.innerHTML = ''; window.history.replaceState(null, '', '/'); });
@@ -186,6 +188,23 @@ describe('app lock', () => {
     visit(30_000); expect(locked()).toBeNull();
     visit(90_000); expect(locked()).toBeTruthy();
     await waitFor(() => expect((screen.getByRole('button', { name: 'Unlock' }) as HTMLButtonElement).disabled).toBe(false));
+  });
+  it('starts the page again on Android after the first unlock, never later', async () => {
+    phone.platform = 'android';
+    app();
+    await waitFor(() => expect(page.startAgain).toHaveBeenCalledTimes(1));
+    expect(locked()).toBeTruthy();
+    // The page that starts now is open at once, and keeps what is on it after the next lock.
+    cleanup(); app();
+    expect(locked()).toBeNull();
+    const hidden = vi.spyOn(document, 'hidden', 'get'), now = vi.spyOn(Date, 'now');
+    const start = Date.now();
+    hidden.mockReturnValue(true); now.mockReturnValue(start); fireEvent(document, new Event('visibilitychange'));
+    hidden.mockReturnValue(false); now.mockReturnValue(start + 90_000); fireEvent(document, new Event('visibilitychange'));
+    hidden.mockRestore(); now.mockRestore();
+    await waitFor(() => expect(phone.asked).toHaveLength(2));
+    await waitFor(() => expect(locked()).toBeNull());
+    expect(page.startAgain).toHaveBeenCalledTimes(1);
   });
   it('stays out of the way on the web and for people who are signed out', () => {
     phone.native = false; app(); expect(locked()).toBeNull(); cleanup();

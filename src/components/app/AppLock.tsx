@@ -9,6 +9,8 @@ import { Actions, AppButton, Screen, TextLink } from './ui';
 const OPENED = 'alprax:opened';
 /** A quick look at another app doesn't lock. */
 const AWAY = 60_000;
+/** Time for the locked page to be drawn and read before the phone's own window covers it. */
+const SETTLE = 1000;
 
 /** In the phone apps, asks for the owner's fingerprint, face or code before showing anything private. */
 export function AppLock({ children }: { children: ReactNode }) {
@@ -52,7 +54,13 @@ function Lock({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('visibilitychange', change);
   }, []);
 
-  useEffect(() => { if (shown) void unlock(); }, [shown, unlock]);
+  // The phone's own window hides the page. Android's screen reader can get an empty page for good when that happens
+  // while the page is still being built, so the locked page comes first.
+  useEffect(() => {
+    if (!shown) return;
+    const timer = window.setTimeout(() => void unlock(), SETTLE);
+    return () => window.clearTimeout(timer);
+  }, [shown, unlock]);
 
   // Screen readers can miss the new page behind the phone's own window, and read an empty one until something on it
   // changes. So it speaks up once that window is gone, clears the words, and does so again after each return.

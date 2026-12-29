@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, HelpCircle, Lock, MessageCircle, Send, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ChevronRight, HelpCircle, Lock, MessageCircle, Send, ShieldCheck, type LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { SupportAddress } from '@/components/app/SupportAddress';
 import { Line, Note, RoundIcon, Screen } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { t, type Text } from '@/lib/language';
@@ -31,6 +32,10 @@ const Help = () => {
       {user && <button type="button" className="ax-row" onClick={() => navigate('/help/write')}>
         <Line lead={<RoundIcon icon={MessageCircle} />} title={t('Write to us')} detail={t('Ask us, and find our answers')} end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
       </button>}
+      <button type="button" className="ax-row" onClick={() => navigate('/privacy')}>
+        <Line lead={<RoundIcon icon={ShieldCheck} />} title={t('Your privacy')} detail={t('What we keep about you')} end={<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" />} />
+      </button>
+      <SupportAddress />
     </Screen>
   );
 };

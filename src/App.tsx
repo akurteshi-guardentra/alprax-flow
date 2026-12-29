@@ -36,6 +36,8 @@ const SignInSafety = page(() => import("./pages/SignInSafety"));
 const Notifications = page(() => import("./pages/Notifications"));
 const Help = page(() => import("./pages/Help"));
 const WriteToUs = page(() => import("./pages/WriteToUs"));
+const Privacy = page(() => import("./pages/Privacy"));
+const DeleteAccount = page(() => import("./pages/DeleteAccount"));
 const YourData = page(() => import("./pages/YourData"));
 const Setup2FA = page(() => import("./pages/Setup2FA"));
 const KYC = page(() => import("./pages/KYC"));
@@ -66,7 +68,7 @@ const MOVED: Record<string, string> = {
 };
 
 /** Pages in the new look, which carry the menu on computers as well. */
-const REDESIGNED = ['/dashboard', '/send-money', '/receive-money', '/history', '/profile', '/help', '/contacts', '/kyc', '/review-payments', '/add-funds', '/setup-2fa'];
+const REDESIGNED = ['/dashboard', '/send-money', '/receive-money', '/history', '/profile', '/help', '/contacts', '/kyc', '/review-payments', '/add-funds', '/setup-2fa', '/privacy', '/delete-account'];
 
 const RouteAwareMobileNav: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
   const { pathname } = useLocation();
@@ -187,6 +189,8 @@ const AppContent = () => {
                     </AuthGuard>
                   } />
                   <Route path="/settings" element={<Navigate to="/profile" replace />} />
+                  <Route path="/privacy" element={<Privacy />} />
+                  <Route path="/delete-account" element={<DeleteAccount />} />
                   <Route path="/help" element={<Help />} />
                   <Route path="/help/write" element={<AuthGuard requireAuth={true}><WriteToUs /></AuthGuard>} />
                   <Route path="/setup-2fa" element={

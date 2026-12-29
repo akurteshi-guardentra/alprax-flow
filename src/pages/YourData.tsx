@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AppButton, Note, Screen } from '@/components/app/ui';
+import { AppButton, Note, Screen, TextLink } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { dateText, t } from '@/lib/language';
@@ -68,7 +68,7 @@ function CloseAccount({ ownerId }: { ownerId: string }) {
     {closing.isPending ? <p role="status">{t('Loading…')}</p>
       : closing.isError ? <p role="alert">{t("We can't show this right now. Please try again in a moment.")}</p>
       : closing.data ? <>
-        <Note role="status" title={t('You asked us to close it')} className="mt-2">{t('We got this on {date}. We close accounts by hand, so yours still works until then.', { date: dateText(new Date(closing.data), 'day') })}</Note>
+        <Note role="status" title={t('You asked us to close it')} className="mt-2">{t('We got this on {date}. We close accounts by hand, within one month at the latest. Yours still works until then.', { date: dateText(new Date(closing.data), 'day') })}</Note>
         <AppButton className="mt-3" disabled={busy} onClick={() => void ask(false)}>{t('Keep my account')}</AppButton>
       </>
       : sure ? <>
@@ -91,6 +91,7 @@ const YourData = () => {
   return (
     <Screen nav title={t('Your data and account')} onBack={() => navigate('/profile')}>
       <DownloadData />
+      <TextLink className="mt-2" onClick={() => navigate('/privacy')}>{t('What we keep about you')}</TextLink>
       {user && <CloseAccount key={user.id} ownerId={user.id} />}
     </Screen>
   );

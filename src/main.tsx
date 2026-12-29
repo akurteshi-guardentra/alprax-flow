@@ -17,6 +17,11 @@ monitor.initialize()
 NetworkResilience.initialize()
 watchKeyboard()
 // The error tracker starts itself when App imports it.
+// Earlier versions kept these on the phone, also after signing out.
+try {
+  Object.keys(localStorage).filter(key => /^(user_actions|performance_metrics|app_error_reports|error_error_.+)$/.test(key))
+    .forEach(key => localStorage.removeItem(key))
+} catch { /* No storage here. */ }
 
 // Error boundary for uncaught errors
 window.addEventListener('error', (event) => {

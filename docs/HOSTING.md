@@ -86,7 +86,9 @@ project's team) and daily backups, which the free plan doesn't have.
   that prod already has.
 - A new Supabase project grants nothing by itself. For a table in `public`, turn on
   row level security and grant each role what it needs, also `service_role`.
-- Revoke new functions in `public` from `PUBLIC, anon` unless signed-out visitors need them.
+- Signed-out visitors (`anon`) can use no table and no function in `public`. Every deploy
+  closes what was added since, and stops if something stays open. Still revoke new
+  functions from `PUBLIC, anon` in the migration that adds them.
 - The whole build is one transaction: no `CREATE INDEX CONCURRENTLY`.
 - Nothing may name the dev project or hold a key. Read such values from the Vault.
 

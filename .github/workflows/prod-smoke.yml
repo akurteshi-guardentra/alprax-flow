@@ -29,3 +29,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Check that the outage check still runs
+        if: ${{ !cancelled() }}
+        run: |
+          last=$(curl -fsS https://alprax-watch.atdhee-kurteshi-cloudflare.workers.dev)
+          echo "$last"
+          jq -e '(now - (.checkedAt | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)) < 1200' <<< "$last" > /dev/null \
+            || { echo "::error::The outage check has not run for 20 minutes"; exit 1; }

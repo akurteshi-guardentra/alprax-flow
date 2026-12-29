@@ -17,3 +17,17 @@ export function payLinkEuros(hash: string): string {
   const euros = read(hash, 'eur');
   return toCents(euros) > 0 ? euros : '';
 }
+
+const KEPT = 'alprax:pay-link';
+
+/** Someone who opens a link signed out has to sign in first. Kept in this tab only, so it stays out of the address. */
+export function keepPayLink(path: string, hash: string): void {
+  if (path !== '/send-money' || !payLinkHandle(hash)) return;
+  try { sessionStorage.setItem(KEPT, hash); } catch { /* They can open the link again. */ }
+}
+export function keptPayLink(): string {
+  try { return sessionStorage.getItem(KEPT) ?? ''; } catch { return ''; }
+}
+export function forgetPayLink(): void {
+  try { sessionStorage.removeItem(KEPT); } catch { /* Nothing was kept. */ }
+}

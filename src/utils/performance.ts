@@ -182,28 +182,8 @@ class PerformanceMonitor {
       console.log(`Performance metric: ${name} = ${value.toFixed(2)}ms`, context);
     }
 
-    // Send to monitoring service in production
-    if (ENV.isProduction && ENV.FEATURES.ENABLE_PERFORMANCE_MONITORING) {
-      this.sendMetricToService(metric);
-    }
-
     // Keep only recent metrics
     this.metrics = this.metrics.slice(-100);
-  }
-
-  private sendMetricToService(metric: PerformanceMetric): void {
-    // In a real application, this would send to a monitoring service
-    // For now, we'll just store it locally
-    try {
-      const existingMetrics = JSON.parse(localStorage.getItem('performance_metrics') || '[]');
-      existingMetrics.push(metric);
-      
-      // Keep only the last 50 metrics
-      const recentMetrics = existingMetrics.slice(-50);
-      localStorage.setItem('performance_metrics', JSON.stringify(recentMetrics));
-    } catch (error) {
-      console.warn('Failed to store performance metric:', error);
-    }
   }
 
   public getMetrics(): PerformanceMetric[] {

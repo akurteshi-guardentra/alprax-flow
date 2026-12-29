@@ -1,0 +1,10 @@
+# The amount, with the phone's keyboard open.
+appId: com.alprax.app
+---
+- tapOn: "Find them"
+- extendedWaitUntil:
+    visible: "Yes, that's them"
+    timeout: 60000
+- tapOn: "Yes, that's them"
+- tapOn: "Amount in .*"
+- inputText: "0.50"

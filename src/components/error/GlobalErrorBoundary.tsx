@@ -37,7 +37,7 @@ class GlobalErrorBoundary extends Component<Props, State> {
     console.error('GlobalErrorBoundary caught an error:', error, errorInfo);
     
     // Track error with enhanced context
-    const errorId = errorTracker.captureError(
+    errorTracker.captureError(
       error,
       {
         component: 'GlobalErrorBoundary',
@@ -45,31 +45,11 @@ class GlobalErrorBoundary extends Component<Props, State> {
         metadata: {
           componentStack: errorInfo.componentStack,
           errorBoundary: true,
-          url: window.location.href,
           userAgent: navigator.userAgent
         }
       },
       'critical'
     );
-    
-    // Store error details for debugging
-    const errorDetails = {
-      errorId,
-      error: error.message,
-      stack: error.stack,
-      componentStack: errorInfo.componentStack,
-      timestamp: new Date().toISOString(),
-      userAgent: navigator.userAgent,
-      url: window.location.href,
-      userId: this.getCurrentUserId()
-    };
-    
-    // Store in localStorage for debugging
-    try {
-      localStorage.setItem(`error_${this.state.errorId}`, JSON.stringify(errorDetails));
-    } catch (e) {
-      console.error('Failed to store error details:', e);
-    }
     
     // Call optional error handler
     if (this.props.onError) {
@@ -77,19 +57,6 @@ class GlobalErrorBoundary extends Component<Props, State> {
     }
     
     this.setState({ errorInfo });
-  }
-
-  private getCurrentUserId(): string | undefined {
-    try {
-      const authData = localStorage.getItem('supabase.auth.token');
-      if (authData) {
-        const parsed = JSON.parse(authData);
-        return parsed?.user?.id;
-      }
-    } catch {
-      // Ignore errors when getting user ID
-    }
-    return undefined;
   }
 
   private handleReload = () => {

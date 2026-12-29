@@ -36,7 +36,8 @@ export async function createPaymentHarness(ledgerFetch: typeof fetch, treasury =
     create table public.profiles(id uuid primary key, full_name text, country text);
     create table public.stellar_accounts(user_id uuid, public_key text);`);
   for (const name of ['20261225090000_stellar_payments', '20261225120000_find_person', '20261226150000_usernames', '20261226170000_identity_checks',
-    '20261226210000_identity_check_problems', '20261227170000_id_check_before_sending', '20261227171000_payment_monitoring', '20261227200000_euro_payments'])
+    '20261226210000_identity_check_problems', '20261227170000_id_check_before_sending', '20261227171000_payment_monitoring', '20261227200000_euro_payments',
+    '20261228020000_opening_helpers'])
     await db.exec(await readFile(`supabase/migrations/${name}.sql`, 'utf8'));
   await db.exec(`alter table identity_checks.test_accounts drop constraint test_accounts_owner_fkey`); // Its owners need no sign-in here.
   const exclusive = mutex();

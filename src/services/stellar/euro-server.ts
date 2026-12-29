@@ -35,13 +35,21 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
     return row as Record<string, unknown>;
   }
 
+  /** The helper account that carries this person's opening, or null when all are busy. */
+  async function lendHelper(owner: string): Promise<number | null> {
+    const { number } = await call('lend_helper', { p_owner: owner });
+    return typeof number === 'number' ? number : null;
+  }
+
   async function prepare({ owner, body: { source } }: Call) {
     const account = await treasury.account(source);
     if (account?.cosigned && account.euros !== null) return { status: 'ready' };
     if (account && !account.plain && !account.cosigned) return refused('unsupported');
-    const opening = buildOpening({ alprax: treasury.publicKey, owner: source, exists: account !== null,
-      sequence: await treasury.sequence(), maxTime: nowSeconds() + OPENING_SECONDS });
-    await call('payment_limits', { p_owner: owner }); // Fails here, not after signing, while the database is down.
+    const helper = await lendHelper(owner);
+    const sequence = helper === null ? null : await treasury.helperSequence(helper);
+    if (helper === null || sequence === null) return { status: 'retry' };
+    const opening = buildOpening({ alprax: treasury.publicKey, helper: treasury.helperKey(helper), owner: source,
+      exists: account !== null, sequence, maxTime: nowSeconds() + OPENING_SECONDS });
     return { status: 'sign', envelope: opening.toXDR() };
   }
 
@@ -55,6 +63,9 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
     const before = await treasury.account(source);
     if (before?.cosigned && before.euros !== null) return { status: 'ready' };
     if (before && !before.plain && !before.cosigned) return refused('unsupported');
+    // Took too long, and the helper may carry someone else's opening by now.
+    const helper = await lendHelper(owner);
+    if (helper === null || treasury.helperKey(helper) !== opening.source) return { status: 'retry' };
     // Saved first: a lost answer must not leave an open account without its owner.
     try { await call('open_wallet', { p_owner: owner, p_network: network, p_source: source }); }
     catch (error) {
@@ -62,10 +73,7 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
       if (reason) return refused(reason);
       throw error;
     }
-    treasury.sign(opening);
-    // The ledger answers in about 5 seconds. When two people open at the same moment it
-    // stays silent to one of them, who should try again soon instead of waiting.
-    await treasury.submit(opening, 8_000);
+    await treasury.submit(treasury.sponsorOpening(opening, helper));
     let account = await treasury.account(source);
     if (account && !account.cosigned && !account.plain) return refused('unsupported'); // The key was added at the last moment.
     // Only now can nobody add a key without Alprax, so the euros are safe to send.
@@ -73,8 +81,10 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
       await treasury.welcome(source, 8_000);
       account = await treasury.account(source);
     }
-    // Two people opening at the same moment want the same number: one tries again.
-    return { status: account?.cosigned && account.euros !== null ? 'ready' : 'retry' };
+    if (!account?.cosigned || account.euros === null) return { status: 'retry' };
+    // The account is open, whatever happens here. A helper not given back is free again after two minutes.
+    await call('return_helper', { p_owner: owner }).catch(() => {});
+    return { status: 'ready' };
   }
 
   async function pay({ owner, token, signal, body }: Call) {

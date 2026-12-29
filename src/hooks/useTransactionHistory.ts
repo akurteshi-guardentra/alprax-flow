@@ -30,9 +30,9 @@ export function useTransactionHistory() {
       assertCurrent();
       return { ownerId, publicKey, transactions };
     },
-    refetchInterval: 15000,
-    refetchIntervalInBackground: false,
-    staleTime: 5000,
+    // useNotices asks for new payments every minute. This catches what it missed, and tries again sooner after a failure.
+    refetchInterval: ({ state }) => (state.status === 'error' ? 1 : 5) * 60_000,
+    staleTime: 60_000,
     retry: 2,
     retryDelay: 1000,
   });

@@ -17,6 +17,11 @@ const Drawing = memo(({ art, className }: { art: string; className?: string }) =
 const Heart = ({ x, wait }: { x: number; wait: number }) => (
   <path style={{ animationDelay: `${wait}s` }} transform={`translate(${x} -142)`} d="M0 8C-16-2-10-14 0-7C10-14 16-2 0 8Z" fill="var(--ax-red)" />
 );
+/** The tag stands over one person, so it holds a short name only. The full one is in the list on the screen. */
+const tagName = (name: string) => {
+  const letters = [...name.replace(/@.*/, '')];
+  return letters.length > 9 ? `${letters.slice(0, 8).join('')}…` : letters.join('');
+};
 const cloud = 'M24 54a20 20 0 0 1 2-40A30 30 0 0 1 82 12a22 22 0 0 1 36 12a16 16 0 0 1 8 30Z';
 
 export function Scene({ view, sheet, me, people = [], other, flight = null, mountains = 0.6 }: SceneProps & { view: View; sheet: boolean }) {
@@ -62,7 +67,7 @@ export function Scene({ view, sheet, me, people = [], other, flight = null, moun
             <g className={person.onSelect && 'ax-person'} onClick={person.onSelect}>
               <rect x="-44" y="-150" width="88" height="156" fill="transparent" />
               <Drawing art={figure(person.look, index !== 1)} />
-              {person.name && <g className="ax-tag" transform="translate(0 -140)"><rect /><text>{person.name}</text></g>}
+              {person.name && <g className="ax-tag" data-at={640 + index * 124} transform="translate(0 -140)"><rect /><text>{tagName(person.name)}</text></g>}
             </g>
           </g>
         ))}

@@ -68,6 +68,51 @@ it('hands out test money only a few times a day', async () => {
   const open = () => { const b = h.createBrowser(ana, Keypair.random()); return b.euros(noWait).open(ana, b.source); };
   for (let i = 0; i < 4; i++) await open();
   await expect(open()).rejects.toThrow('too-many-openings');
+  // Tries for the same account have a limit of their own, far away.
+  const again = async () => (await h.rpc('open_wallet', { p_owner: ben, p_network: Networks.TESTNET, p_source: benKey.publicKey() })).error;
+  await h.db.query('insert into stellar_payments.openings (owner_id, source) select $1, $2 from generate_series(1, 98)', [ben, benKey.publicKey()]);
+  expect(await again()).toBeNull();
+  expect(await again()).toMatchObject({ details: 'too-many-openings' });
+});
+
+it('lets 40 people open an account at the same moment, each at the first try', async () => {
+  const people = Array.from({ length: 40 }, (_, i) => ({ owner: `${String(i + 40).repeat(4)}-1111-4111-8111-111111111111`, key: Keypair.random() }));
+  await Promise.all(people.map(({ owner, key }) => h.createBrowser(owner, key).euros(noWait).open(owner, key.publicKey())));
+  expect(people.map(({ key }) => ledger.euros(key.publicKey()))).toEqual(Array(40).fill('250.0000000'));
+  const { rows } = await h.db.query('select count(*)::int tries, count(distinct owner_id)::int people from stellar_payments.openings');
+  expect(rows).toEqual([{ tries: 42, people: 42 }]);
+  // Every helper is free again.
+  expect((await h.db.query(`select 1 from stellar_payments.helpers where lent_until > now()`)).rows).toEqual([]);
+});
+
+it('never counts lost tries against a person', async () => {
+  const kim = h.createBrowser(id(4), Keypair.random());
+  ledger.control.submit = 'never-arrives';
+  for (let i = 0; i < 2; i++) await expect(kim.euros(noWait).open(id(4), kim.source)).rejects.toThrow('Account not opened');
+  ledger.control.submit = 'ok';
+  await kim.euros(noWait).open(id(4), kim.source);
+  expect(ledger.euros(kim.source)).toBe('250.0000000');
+});
+
+it('opens the helpers again after the test network was wiped', async () => {
+  ledger.accounts.clear();
+  const kim = h.createBrowser(id(4), Keypair.random());
+  await kim.euros(noWait).open(id(4), kim.source);
+  expect(ledger.euros(kim.source)).toBe('250.0000000');
+});
+
+it('lends a helper to one person at a time, and waits while all are lent', async () => {
+  const lend = async (owner: string) => ((await h.rpc('lend_helper', { p_owner: owner })).data as { number: number | null }[])[0].number;
+  const first = await lend(id(4));
+  expect(await lend(id(4))).toBe(first);
+  expect(await lend(id(5))).not.toBe(first);
+  await h.db.exec(`update stellar_payments.helpers set owner_id = '${id(6)}', lent_until = now() + interval '1 minute' where lent_until < now()`);
+  expect(await lend(id(7))).toBeNull();
+  const kim = h.createBrowser(id(7), Keypair.random());
+  let waits = 0;
+  await kim.euros(async () => { if (++waits === 2) await h.rpc('return_helper', { p_owner: id(5) }); }).open(id(7), kim.source);
+  expect(waits).toBe(2);
+  expect(ledger.euros(kim.source)).toBe('250.0000000');
 });
 
 it('keeps an account closed when a second key of its owner could outvote Alprax', async () => {
@@ -101,8 +146,14 @@ it('sends the first euros once to an account from before, whatever gets lost on 
 
 it('signs an opening only if it is exactly the expected one', () => {
   const owner = anaKey.publicKey(), alprax = treasury.publicKey();
-  const good = buildOpening({ alprax, owner, exists: false, sequence: '10', maxTime: 2_000_000_000 });
-  expect(readOpening(good.toXDR(), alprax, owner).source).toBe(alprax);
+  const helper = Keypair.random().publicKey();
+  const good = buildOpening({ alprax, helper, owner, exists: false, sequence: '10', maxTime: 2_000_000_000 });
+  expect(readOpening(good.toXDR(), alprax, owner).source).toBe(helper);
+  // Nothing may act on the helper's account by accident.
+  expect(good.operations.every(op => op.source === alprax || op.source === owner)).toBe(true);
+  // The owner's own account must not carry it: that would use up their number.
+  const own = buildOpening({ alprax, helper: owner, owner, exists: false, sequence: '10', maxTime: 2_000_000_000 });
+  expect(() => readOpening(own.toXDR(), alprax, owner)).toThrow();
   const other = Keypair.random().publicKey();
   expect(() => readOpening(good.toXDR(), other, owner)).toThrow();
   expect(() => readOpening(good.toXDR(), alprax, other)).toThrow();
@@ -231,7 +282,7 @@ it('lets nobody pay with only their own signature, or from someone else’s acco
   expect(await call(ana, '/pay', { ...order, extra: 'x' })).toEqual([400, undefined]);
   expect(await call(ben, '/check', { source: phone.source, hash: 'a'.repeat(64) })).toEqual([200, 'unresolved']);
   // Someone who knows only the address can't claim the account.
-  const opening = buildOpening({ alprax: treasury.publicKey(), owner: phone.source, exists: true, sequence: '1', maxTime: 2_000_000_000 });
+  const opening = buildOpening({ alprax: treasury.publicKey(), helper: Keypair.random().publicKey(), owner: phone.source, exists: true, sequence: '1', maxTime: 2_000_000_000 });
   opening.sign(benKey);
   expect(await call(ben, '/account/open', { source: phone.source, envelope: opening.toXDR() })).toEqual([503, 'unresolved']);
   expect(balances()).toEqual([250, 250]);

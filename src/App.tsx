@@ -15,8 +15,7 @@ import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { InstallPrompt } from "@/components/ui/InstallPrompt";
 import { UpdatePrompt } from "@/components/ui/UpdatePrompt";
-import { authService } from "@/services/AuthService";
-import { errorTracker } from "@/utils/error-tracking";
+import "@/utils/error-tracking";
 import { performanceMonitor } from "@/utils/performance";
 import { ENV } from "@/config/environment";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -45,7 +44,6 @@ const SystemHealth = page(() => import("./pages/SystemHealth"));
 const TestDashboard = page(() => import("./pages/TestDashboard"));
 const MultiUserTesting = page(() => import("./pages/MultiUserTesting"));
 const NotFound = page(() => import("./pages/NotFound"));
-const Wallet = page(() => import("./pages/Wallet"));
 const OAuthConsent = page(() => import("./pages/OAuthConsent"));
 const PerformanceInfo = lazy(() => import("@/components/ui/performance-info").then(file => ({ default: file.PerformanceInfo })));
 const DeviceInfoPanel = lazy(() => import("@/components/mobile/DeviceInfoPanel").then(file => ({ default: file.DeviceInfoPanel })));
@@ -64,7 +62,7 @@ const queryClient = new QueryClient({
 
 /** Older pages, and the screens that do their job now. */
 const MOVED: Record<string, string> = {
-  '/payments': '/send-money', '/payment-methods': '/add-funds', '/request': '/receive-money', '/biometric-setup': '/profile/safety', '/analytics': '/history', '/autopay': '/send-money', '/cards': '/add-funds',
+  '/payments': '/send-money', '/payment-methods': '/add-funds', '/request': '/receive-money', '/biometric-setup': '/profile/safety', '/analytics': '/history', '/autopay': '/send-money', '/cards': '/add-funds', '/wallet': '/dashboard',
 };
 
 /** Pages in the new look, which carry the menu on computers as well. */
@@ -101,17 +99,6 @@ const AppContent = () => {
   useLanguage(); // Every screen is drawn again in a newly chosen language, and keeps what was typed.
 
   useEffect(() => {
-    // Initialize auth service
-    authService.initialize();
-    
-    // Initialize error tracking and performance monitoring
-    if (ENV.FEATURES.ENABLE_ERROR_REPORTING) {
-      errorTracker.captureUserAction('app_initialized', {
-        version: ENV.APP_VERSION,
-        environment: ENV.isDevelopment ? 'development' : 'production'
-      });
-    }
-
     if (ENV.FEATURES.ENABLE_PERFORMANCE_MONITORING) {
       performanceMonitor.recordMetric('app_startup', performance.now(), {
         version: ENV.APP_VERSION,
@@ -161,7 +148,6 @@ const AppContent = () => {
                       <Dashboard />
                     </AuthGuard>
                   } />
-                  <Route path="/wallet" element={<AuthGuard requireAuth={true}><Wallet /></AuthGuard>} />
                   <Route path="/profile" element={<AuthGuard requireAuth={true}><Settings /></AuthGuard>} />
                   <Route path="/profile/username" element={<AuthGuard requireAuth={true}><Username /></AuthGuard>} />
                   <Route path="/profile/details" element={<AuthGuard requireAuth={true}><Profile /></AuthGuard>} />

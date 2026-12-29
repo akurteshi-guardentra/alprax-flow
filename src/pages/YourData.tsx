@@ -6,21 +6,13 @@ import { AppButton, Note, Screen } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { dateText, t } from '@/lib/language';
+import { saveFile } from '@/lib/save-file';
 
 /** When the person asked for it, or null. */
 function toMoment(data: unknown): string | null {
   if (data === null) return null;
   if (typeof data !== 'string' || Number.isNaN(Date.parse(data))) throw new Error('Account state unavailable');
   return data;
-}
-
-function saveFile(name: string, content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 function DownloadData() {
@@ -30,7 +22,7 @@ function DownloadData() {
     try {
       const { data, error } = await supabase.rpc('my_data');
       if (error || !data) throw new Error('Data unavailable');
-      saveFile('alprax-my-data.json', JSON.stringify(data, null, 2));
+      await saveFile('alprax-my-data.json', JSON.stringify(data, null, 2));
     } catch {
       toast.error(t("We couldn't get your data. Please try again."));
     } finally {

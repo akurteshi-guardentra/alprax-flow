@@ -1,3 +1,4 @@
+import '@/lib/older-browsers'
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
@@ -6,6 +7,7 @@ import './index.css';
 import { MobileOptimizations } from '@/components/mobile/MobileOptimizations'
 import { appBasePath } from '@/lib/app-base'
 import { preferredLanguage, showLanguage } from '@/lib/language'
+import { watchKeyboard } from '@/lib/keyboard'
 import { startNativeApp } from '@/lib/native/start'
 import { logger } from '@/utils/logger'
 import { monitor } from '@/utils/monitoring'
@@ -13,7 +15,13 @@ import { NetworkResilience } from '@/utils/network-resilience'
 
 monitor.initialize()
 NetworkResilience.initialize()
+watchKeyboard()
 // The error tracker starts itself when App imports it.
+// Earlier versions kept these on the phone, also after signing out.
+try {
+  Object.keys(localStorage).filter(key => /^(user_actions|performance_metrics|app_error_reports|error_error_.+)$/.test(key))
+    .forEach(key => localStorage.removeItem(key))
+} catch { /* No storage here. */ }
 
 // Error boundary for uncaught errors
 window.addEventListener('error', (event) => {

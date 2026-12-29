@@ -7,7 +7,7 @@
 :root {
   --ax-ink: #3b1a3f; --ax-mute: #765a75; --ax-card: #fffaf2; --ax-lift: #fff; --ax-field: #fff; --ax-soft: #fbe8dc; --ax-line: #3b1a3f1a; --ax-edge: #9a8099;
   --ax-red: #cf2946; --ax-red2: #a81733; --ax-link: #b81f3c; --ax-in: #17705f; --ax-on-in: #fffaf2;
-  --ax-s1: #a9dcf0; --ax-s2: #dff0ea; --ax-s3: #ffe9c9; --ax-sun: #ffc84e; --ax-halo: #ffe39a; --ax-cloud: #fff;
+  --ax-s1: #a9dcf0; --ax-s2: #dff0ea; --ax-s3: #ffe9c9; --ax-sun: #ffc84e; --ax-halo: #ffe39a73; --ax-halo2: #ffe39a38; --ax-cloud: #fff;
   --ax-m1: #cdbfe6; --ax-m2: #ac9bd3; --ax-snow: #f6f1ff; --ax-h1: #b4d9a0; --ax-h2: #94c98c; --ax-g1: #74b77c; --ax-g2: #539b69; --ax-path: #f3d8a8;
   --ax-w1: #62bdd9; --ax-w2: #a4deec; --ax-tree: #4f9a66; --ax-tree2: #3c8156; --ax-trunk: #8d5a44;
   --ax-wa: #fff0d8; --ax-wb: #ffd3a4; --ax-wc: #f6b9b2; --ax-wd: #cfe3ee; --ax-roof: #dd5a49; --ax-roof2: #b9404a; --ax-win: #7fb7cf; --ax-lit: #fff3c9;
@@ -17,7 +17,7 @@
   :root {
     --ax-ink: #fff1e2; --ax-mute: #cdb6d2; --ax-card: #2c1d45; --ax-lift: #3a2959; --ax-field: #432f63; --ax-soft: #432f63; --ax-line: #ffffff1f; --ax-edge: #a58fb4;
     --ax-red: #d63450; --ax-red2: #b0213d; --ax-link: #ff9aa8; --ax-in: #7fe0c4; --ax-on-in: #1c1a47;
-    --ax-s1: #1c1a47; --ax-s2: #4a3473; --ax-s3: #c9707d; --ax-sun: #fff0cf; --ax-halo: #8b74b5; --ax-cloud: #6b5594;
+    --ax-s1: #1c1a47; --ax-s2: #4a3473; --ax-s3: #c9707d; --ax-sun: #fff0cf; --ax-halo: #8b74b573; --ax-halo2: #8b74b538; --ax-cloud: #6b5594;
     --ax-m1: #5c4a8c; --ax-m2: #473a78; --ax-snow: #8c7cba; --ax-h1: #3b4f7a; --ax-h2: #33466c; --ax-g1: #2f5a68; --ax-g2: #234653; --ax-path: #7d6a86;
     --ax-w1: #33589a; --ax-w2: #5f83c4; --ax-tree: #27505a; --ax-tree2: #1e404b; --ax-trunk: #4b3350;
     --ax-wa: #8d77a6; --ax-wb: #80618f; --ax-wc: #7a5488; --ax-wd: #6f73a5; --ax-roof: #8f3b5c; --ax-roof2: #6f2c50; --ax-win: #ffd36b; --ax-lit: #fff0cf;
@@ -39,7 +39,7 @@
 .ax-layer { position: absolute; left: 0; top: 0; width: 1px; height: 1px; max-width: none; transform-origin: 0 0; will-change: transform; overflow: visible; pointer-events: none; }
 .ax-person { pointer-events: auto; cursor: pointer; transition: translate .35s cubic-bezier(.3, 1.8, .5, 1); }
 .ax-person:hover { translate: 0 -9px; }
-.ax-sun { position: absolute; width: 120px; height: 120px; border-radius: 50%; background: var(--ax-sun); box-shadow: 0 0 0 26px var(--ax-halo); box-shadow: 0 0 0 26px color-mix(in srgb, var(--ax-halo) 45%, transparent), 0 0 0 60px color-mix(in srgb, var(--ax-halo) 22%, transparent); }
+.ax-sun { position: absolute; width: 120px; height: 120px; border-radius: 50%; background: var(--ax-sun); box-shadow: 0 0 0 26px var(--ax-halo), 0 0 0 60px var(--ax-halo2); }
 .ax-clouds { position: absolute; left: 0; right: 0; overflow: hidden; }
 .ax-cloud { position: absolute; left: 0; overflow: visible; fill: var(--ax-cloud); opacity: .85; animation: ax-cloud 90s linear infinite; }
 .ax-ground { position: absolute; left: 0; right: 0; bottom: 0; background: var(--ax-g2); }
@@ -110,6 +110,10 @@
 .ax-btn:disabled { cursor: not-allowed; color: var(--ax-mute); background: var(--ax-soft); box-shadow: none; }
 .ax-control { width: 100%; height: 56px; padding: 0 18px; border: 2px solid var(--ax-edge); border-radius: 18px; background: var(--ax-field); color: var(--ax-ink); font-size: 17px; font-weight: 500; outline-offset: 0 !important; }
 textarea.ax-control { height: auto; padding-block: 14px; resize: vertical; }
+.ax-fields { display: grid; gap: 16px; }
+/* the buttons of a form never leave the screen, whatever is above them */
+.ax-in > form > .ax-push, .ax[data-view='form'] .ax-in > .ax-push { position: sticky; bottom: 0; z-index: 1; background: var(--ax-card); padding-bottom: 6px; }
+.ax-qr { width: min(232px, 64%, 26vh); }
 .ax-control::placeholder { color: var(--ax-mute); }
 .ax-row { display: flex; align-items: center; gap: 14px; width: calc(100% + 20px); margin: 0 -10px; padding: 9px 10px; border-radius: 22px; text-align: left; }
 a.ax-row:hover, button.ax-row:hover { background: var(--ax-soft); }
@@ -278,4 +282,73 @@ a:hover > .ax-face, button:hover > .ax-face { transform: scale(1.08) rotate(-4de
 }
 @media (prefers-reduced-motion: reduce) {
   .ax-notice, .ax *, .ax *::before { animation: none !important; transition: none !important; }
+}
+
+/* ---------- filling in a form on a phone without scrolling ---------- */
+@media (max-width: 719px) {
+  /* the lower the screen, the less of the world and the smaller the words */
+  .ax[data-view='form'] .ax-sc { padding-bottom: clamp(64px, calc(64px + (100vh - 600px) * .4), 122px); padding-bottom: clamp(64px, calc(64px + (100dvh - 600px) * .4), 122px); }
+}
+@media (max-width: 719px) and (max-height: 700px) {
+  .ax[data-view='form'] h1 { font-size: min(8.2vw, 32px); }
+  .ax[data-view='form'] .ax-sub { margin-top: 4px; font-size: 15px; }
+  .ax[data-view='form'] .ax-txt { margin-top: 6px; }
+  .ax[data-view='form'] .ax-in { padding-top: 8px; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .ax[data-view='form'] .ax-control:not(textarea) { height: 50px; }
+  .ax[data-view='form'] .ax-btn { min-height: 52px; }
+  .ax[data-view='form'] .ax-push { gap: 8px; padding-top: 12px; }
+  .ax[data-view='form'] .ax-fields { gap: 10px; }
+  .ax-portrait { margin-bottom: 8px; }
+  .ax-spare { display: none; }
+  .ax-note { padding: 11px 16px; font-size: 14px; }
+  .ax[data-sheet] .ax-hero { flex-shrink: 1; }
+}
+/* too low for the houses and the words: only the sky and the sun stay */
+@media (max-width: 719px) and (max-height: 620px) {
+  .ax[data-view='form'] .ax-sc { padding: calc(10px + env(safe-area-inset-top)) 20px 42px; }
+  .ax[data-view='form'] .ax-layer, .ax[data-view='form'] .ax-bird, .ax[data-view='form'] .ax-ground { display: none; }
+  .ax[data-view='form'] h1 { font-size: min(7.4vw, 27px); }
+  .ax[data-view='form'] .ax-row, .ax[data-view='form'] li { padding-block: 4px; }
+  .ax[data-sheet] h2:not(.ax-desk) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ax[data-sheet] .ax-sum div { padding: 8px 0; }
+  .ax-qr { width: 22vh; }
+}
+/* the title moves up beside the back button */
+@media (max-width: 719px) and (max-height: 500px) {
+  .ax[data-view='form'] .ax-sc { flex-direction: row; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 16px 30px; }
+  .ax[data-view='form'] .ax-top { flex: none; font-size: 0; }
+  .ax[data-view='form'] .ax-txt { flex: 1; min-width: 0; margin: 0; }
+  .ax[data-view='form'] h1 { font-size: 21px; line-height: 1.15; }
+  .ax[data-view='form'] .ax-btn, .ax[data-sheet] .ax-btn { min-height: 48px; }
+  .ax[data-view='form'] .ax-fields { gap: 6px; }
+  .ax[data-sheet] .ax-sc { padding-bottom: 36px; }
+  .ax[data-sheet] .ax-layer, .ax[data-sheet] .ax-bird, .ax[data-sheet] .ax-ground { display: none; }
+  .ax[data-sheet] .ax-in { padding-block: 10px; }
+  .ax[data-sheet] .ax-sum div { padding: 5px 0; }
+  .ax-note { padding: 8px 14px; font-size: 13.5px; }
+  .ax-qr { width: 18vh; }
+  .ax-portrait, .ax[data-view='form'] .ax-sub, .ax[data-view='form'] .ax-sun { display: none; }
+}
+
+/* ---------- typing on a phone: only what fits above the keyboard, see lib/keyboard.ts ---------- */
+@media (max-width: 719px) {
+  [data-keys] .ax { top: var(--seen-top); bottom: auto; height: var(--seen-height); }
+  [data-keys] .ax-nav, [data-keys] .ax-notice, [data-keys] .ax .ax-rest, [data-keys] .ax .ax-stage, [data-keys] .ax .ax-edge, [data-keys] .ax .ax-sub,
+  [data-keys] .ax .ax-push > :not(:first-child), [data-keys] .ax .ax-note:not([role]), [data-keys] .ax[data-view='pick'] h1, [data-keys='low'] .ax .ax-hero, [data-keys='low'] .ax .ax-roomy { display: none; }
+  [data-keys] .ax[data-view] .ax-hero { min-height: 0; }
+  [data-keys] .ax[data-view] .ax-sc { flex-direction: row; align-items: center; gap: 10px; padding: calc(6px + env(safe-area-inset-top)) 16px 0; }
+  [data-keys] .ax .ax-top { flex: none; min-height: 44px; font-size: 0; }
+  [data-keys] .ax .ax-back { width: 44px; height: 44px; }
+  [data-keys] .ax .ax-txt { flex: 1; min-width: 0; width: auto; margin: 0; }
+  [data-keys] .ax[data-view] h1 { font-size: 19px; line-height: 1.15; letter-spacing: -.01em; }
+  [data-keys] .ax .ax-search { height: 48px; margin: 0; }
+  [data-keys] .ax[data-view] .ax-in { padding: 6px 16px 4px; }
+  [data-keys] .ax .ax-control:not(textarea) { height: 48px; }
+  [data-keys] .ax .ax-code input { height: 52px; }
+  [data-keys] .ax textarea.ax-control { height: 72px; padding-block: 8px; }
+  [data-keys] .ax .ax-fields { gap: 8px; }
+  [data-keys='low'] .ax .ax-fields { gap: 1px; }
+  [data-keys] .ax .ax-fields label { margin-bottom: 2px; }
+  [data-keys] .ax .ax-btn { min-height: 48px; }
+  [data-keys] .ax .ax-push { padding-top: 8px; padding-bottom: 8px; }
 }

@@ -25,7 +25,10 @@ export function useUserAccount() {
       if (!current()) throw new Error('Account owner changed');
       return { ownerId, account };
     },
-    refetchInterval: 30000,
+    // useNotices asks for new payments every minute. This catches what it missed, and tries again sooner after a failure.
+    refetchInterval: ({ state }) => (state.status === 'error' ? 1 : 5) * 60_000,
+    // "Not set up yet" is out of date as soon as the setup screen closes.
+    refetchOnMount: ({ state }) => state.data?.account ? true : 'always',
   });
   const account = ownerId && query.data?.ownerId === ownerId ? query.data.account : undefined;
   const refreshAccount = async () => {

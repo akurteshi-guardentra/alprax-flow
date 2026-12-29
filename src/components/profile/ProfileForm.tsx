@@ -110,7 +110,7 @@ export const ProfileForm = ({ profile, setProfile, section }: ProfileFormProps) 
 
   return (
     <>
-      <div className="space-y-4">
+      <div className="ax-fields">
         {section !== 'country' && <>
           <FullNameField profile={profile} setProfile={setProfile} />
           <PhoneNumberField profile={profile} setProfile={setProfile} />

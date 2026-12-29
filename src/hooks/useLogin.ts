@@ -7,6 +7,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { authenticatorFactorId, needsSecondStep } from "@/lib/auth/second-step";
 import { isRecoveryCode, signInWithRecoveryCode } from "@/lib/auth/recovery-code";
 import { serverText, t } from "@/lib/language";
+import { consumeNextOr } from "@/lib/next-redirect";
 
 export function useLogin() {
   const navigate = useNavigate();
@@ -18,6 +19,7 @@ export function useLogin() {
   const showTwoFactor = needsSecondStep(session);
   const [showNumberAuth, setShowNumberAuth] = useState(false);
   const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [unconfirmed, setUnconfirmed] = useState(false);
 
   const handleFingerprint = async () => {
     if (!window.PublicKeyCredential) {
@@ -46,6 +48,8 @@ export function useLogin() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    // Read now: once signed in, the guard moves on and the address no longer says it.
+    const target = consumeNextOr("/dashboard");
 
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -53,6 +57,7 @@ export function useLogin() {
         password,
       });
 
+      if (error?.code === 'email_not_confirmed') { setUnconfirmed(true); return; }
       if (error) throw error;
 
       if (data.user) {
@@ -60,7 +65,7 @@ export function useLogin() {
         if (needsSecondStep(data.session)) return;
 
         toast.success(t('Logged in successfully!'));
-        navigate((await import("@/lib/next-redirect")).consumeNextOr("/dashboard"));
+        navigate(target);
       }
     } catch (error) {
       toast.error(serverText(error, 'Failed to login'));
@@ -72,6 +77,7 @@ export function useLogin() {
   const handleTwoFactorSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    const target = consumeNextOr("/dashboard");
 
     try {
       if (isRecoveryCode(twoFactorCode)) {
@@ -82,7 +88,7 @@ export function useLogin() {
           return;
         }
         toast.success(t('Your recovery code worked. Sign-in codes are off now. Set them up again on your new phone.'), { duration: 10_000 });
-        navigate((await import("@/lib/next-redirect")).consumeNextOr("/dashboard"));
+        navigate(target);
         return;
       }
 
@@ -102,7 +108,7 @@ export function useLogin() {
       }
 
       toast.success(t('Logged in successfully!'));
-      navigate((await import("@/lib/next-redirect")).consumeNextOr("/dashboard"));
+      navigate(target);
     } catch (error) {
       toast.error(t('We could not check your code. Please try again.'));
     } finally {
@@ -124,6 +130,8 @@ export function useLogin() {
     password,
     setPassword,
     isLoading,
+    unconfirmed,
+    setUnconfirmed,
     showTwoFactor,
     showNumberAuth,
     setShowNumberAuth,

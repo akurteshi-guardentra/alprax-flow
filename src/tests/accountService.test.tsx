@@ -64,6 +64,7 @@ it('sends a message once and keeps the words when that fails', async () => {
 it('shows earlier messages with their answers as plain text', async () => {
   mocks.answers.my_help_messages = [{ id: '1', body: '<b>Hi</b>', sent_at: AT, answer: 'Hello!', answered_at: AT }, { id: '2', body: 'Again', sent_at: AT, answer: null, answered_at: null }];
   show(<WriteToUs />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Your messages (2)' }));
   expect(await screen.findByText('<b>Hi</b>')).toBeInTheDocument();
   expect(screen.getByText('Hello!')).toBeInTheDocument();
   expect(screen.getAllByText('Not answered yet')).toHaveLength(1);

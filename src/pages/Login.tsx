@@ -8,6 +8,7 @@ import { Screen } from "@/components/app/ui";
 import { getNextParam, withNext } from "@/lib/next-redirect";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { TwoFactorForm } from "@/components/auth/TwoFactorForm";
+import { ConfirmEmail } from "@/components/auth/ConfirmEmail";
 import { NumberAuthForm } from "@/components/auth/NumberAuthForm";
 import { useLogin } from "@/hooks/useLogin";
 import { t } from "@/lib/language";
@@ -72,6 +73,10 @@ const Login = () => {
         />
       </LoginScreen>
     );
+  }
+
+  if (loginHook.unconfirmed) {
+    return <ConfirmEmail email={loginHook.email.trim()} onBack={() => { invalidateReset(); loginHook.setUnconfirmed(false); }} />;
   }
 
   if (loginHook.showNumberAuth) {

@@ -1,5 +1,6 @@
 import { isNativeApp } from './platform';
 import { openLink } from './links';
+import { clearSavedFiles } from '@/lib/save-file';
 
 const TOP_PAGES = ['/', '/welcome', '/dashboard', '/login'];
 
@@ -26,4 +27,5 @@ export async function startNativeApp(): Promise<void> {
     App.addListener('appUrlOpen', ({ url }) => openLink(url)),
   ]);
   await SplashScreen.hide();
+  await clearSavedFiles();
 }

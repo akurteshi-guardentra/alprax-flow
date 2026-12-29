@@ -18,7 +18,7 @@ GitHub does all of this in `.github/workflows/mobile.yml`, free of charge while 
 
 `mobile/run-tests.sh` tries the apps on an emulator and a simulator: first start, languages, sign-in, staying signed in, unlocking and signing out.
 
-To check on a real Android phone: with TalkBack on, the screens must be read out right after unlocking. On the emulator (its web view is from early 2025) the page can't be read by other tools until the app was left and opened again.
+To check on a real Android phone: with TalkBack on, the screens must be read out right after unlocking. Android's own unlock window covers the page while it is being built, and a screen reader then often got an empty page. So the Android app loads the page again after the first unlock (`src/lib/native/start-again.ts`). To count how often the page can be read, start the workflow by hand with `unlocks`, such as 16.
 
 ## What differs from the website (`src/lib/native/`)
 

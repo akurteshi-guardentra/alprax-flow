@@ -4,13 +4,15 @@ import { authenticator } from 'otplib';
 // Turns on sign-in codes for our second test user, uses them, and takes them off
 // again with the recovery code. Runs after the payment tests, because turning
 // codes on ends that user's other sessions. Use a plain reporter only.
+// On prod it uses an account that exists only during the test (live-account.mjs).
+const email = process.env.TEST_USER_2_EMAIL || 'alprax.test2@guardentra.com';
 const password = process.env.TEST_USER_2_PASSWORD;
 test.skip(!process.env.SMOKE_URL || !password, 'Needs the dev site and the test user');
 test.describe.configure({ retries: 0, timeout: 15 * 60_000 });
 
 async function signIn(page: Page) {
   await page.goto('/login');
-  await page.getByLabel('Email').fill('alprax.test2@guardentra.com');
+  await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password!);
   await page.locator('form button[type=submit]').click();
 }
@@ -34,6 +36,7 @@ test('sign-in codes protect an account, and the recovery code gets back in @acco
   const recovery = await code.innerText();
   await first.getByRole('button', { name: "I've written it down" }).click();
   const key = await first.locator('[data-setup-key]').innerText();
+  await first.getByRole('button', { name: 'Continue' }).click();
 
   const second = await (await browser.newContext()).newPage();
   let on = false;
@@ -46,12 +49,12 @@ test('sign-in codes protect an account, and the recovery code gets back in @acco
     // The password alone opens nothing, and the app's code does.
     await signIn(second);
     await expect(second.getByLabel('6-digit code')).toBeVisible();
-    await second.goto('/wallet');
+    await second.goto('/dashboard');
     await expect(second.getByLabel('6-digit code')).toBeVisible();
     await second.waitForTimeout(30_000); // A code works only once, so wait for the next one.
     await second.getByLabel('6-digit code').fill(authenticator.generate(key));
     await second.getByRole('button', { name: 'Continue' }).click();
-    await expect(second).toHaveURL(/\/(wallet|dashboard)$/);
+    await expect(second).toHaveURL(/\/dashboard$/);
   } finally {
     // Always leave the test user without codes, also when something above failed.
     if (on) {

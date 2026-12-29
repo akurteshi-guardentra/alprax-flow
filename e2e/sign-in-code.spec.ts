@@ -4,13 +4,15 @@ import { authenticator } from 'otplib';
 // Turns on sign-in codes for our second test user, uses them, and takes them off
 // again with the recovery code. Runs after the payment tests, because turning
 // codes on ends that user's other sessions. Use a plain reporter only.
+// On prod it uses an account that exists only during the test (live-account.mjs).
+const email = process.env.TEST_USER_2_EMAIL || 'alprax.test2@guardentra.com';
 const password = process.env.TEST_USER_2_PASSWORD;
 test.skip(!process.env.SMOKE_URL || !password, 'Needs the dev site and the test user');
 test.describe.configure({ retries: 0, timeout: 15 * 60_000 });
 
 async function signIn(page: Page) {
   await page.goto('/login');
-  await page.getByLabel('Email').fill('alprax.test2@guardentra.com');
+  await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password!);
   await page.locator('form button[type=submit]').click();
 }

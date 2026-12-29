@@ -139,6 +139,29 @@ jobs:
           TEST_USER_2_PASSWORD: ${{ secrets.TEST_USER_2_PASSWORD }}
         run: npm run test:e2e -- --grep @account --project desktop --reporter=list,github --trace off
 
+      # Prod has no test user: this one exists only during the test.
+      - name: Test sign-in codes on prod
+        if: env.TARGET == 'prod'
+        env:
+          SMOKE_URL: ${{ steps.deploy.outputs.url }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PROD_ACCESS_TOKEN }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cli" --no-save supabase@3.8.0
+          mkdir -p "$RUNNER_TEMP/prod/supabase"
+          printf 'project_id = "%s"\n' "$VITE_SUPABASE_PROJECT_ID" > "$RUNNER_TEMP/prod/supabase/config.toml"
+          account() {
+            node scripts/verify/live-account.mjs "$1" > "$RUNNER_TEMP/account.sql"
+            "$RUNNER_TEMP/cli/node_modules/.bin/supabase" db query --workdir "$RUNNER_TEMP/prod" --remote="$VITE_SUPABASE_PROJECT_ID" --yes --file "$RUNNER_TEMP/account.sql"
+            rm "$RUNNER_TEMP/account.sql"
+          }
+          LIVE_TEST_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$LIVE_TEST_PASSWORD"
+          export LIVE_TEST_PASSWORD
+          trap 'account remove' EXIT
+          account add
+          TEST_USER_2_EMAIL=delivered@resend.dev TEST_USER_2_PASSWORD="$LIVE_TEST_PASSWORD" \
+            npm run test:e2e -- --grep @account --project desktop --reporter=list,github --trace off
+
       - name: Keep the browser report
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

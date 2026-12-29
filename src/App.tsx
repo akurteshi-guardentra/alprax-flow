@@ -15,7 +15,7 @@ import { ConnectionStatus } from "@/components/ui/ConnectionStatus";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { InstallPrompt } from "@/components/ui/InstallPrompt";
 import { UpdatePrompt } from "@/components/ui/UpdatePrompt";
-import { errorTracker } from "@/utils/error-tracking";
+import "@/utils/error-tracking";
 import { performanceMonitor } from "@/utils/performance";
 import { ENV } from "@/config/environment";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -99,14 +99,6 @@ const AppContent = () => {
   useLanguage(); // Every screen is drawn again in a newly chosen language, and keeps what was typed.
 
   useEffect(() => {
-    // Initialize error tracking and performance monitoring
-    if (ENV.FEATURES.ENABLE_ERROR_REPORTING) {
-      errorTracker.captureUserAction('app_initialized', {
-        version: ENV.APP_VERSION,
-        environment: ENV.isDevelopment ? 'development' : 'production'
-      });
-    }
-
     if (ENV.FEATURES.ENABLE_PERFORMANCE_MONITORING) {
       performanceMonitor.recordMetric('app_startup', performance.now(), {
         version: ENV.APP_VERSION,

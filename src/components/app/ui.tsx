@@ -161,11 +161,16 @@ export const RoundIcon = ({ icon: Icon, done = false }: { icon: LucideIcon; done
 );
 
 /** One line of a list or of numbered steps. */
+/** A long email goes onto a new line after its @, not in the middle of a word. */
+function breakable(text: ReactNode): ReactNode {
+  const at = typeof text === 'string' ? text.indexOf('@') + 1 : 0;
+  return at > 1 ? <>{(text as string).slice(0, at)}<wbr />{(text as string).slice(at)}</> : text;
+}
 export function Line({ lead, title, detail, end }: { lead: ReactNode; title: ReactNode; detail?: ReactNode; end?: ReactNode }) {
   return <>
     {lead}
     <span className="min-w-0 flex-1">
-      <span className="block font-bold [overflow-wrap:anywhere]">{title}</span>
+      <span className="block font-bold [overflow-wrap:anywhere]">{breakable(title)}</span>
       {detail && <span className="block text-sm text-app-muted [overflow-wrap:anywhere]">{detail}</span>}
     </span>
     {end}
@@ -178,7 +183,7 @@ export const Note = ({ title, children, ...props }: { title?: ReactNode; childre
 );
 
 export function CostList({ lines }: { lines: { label: string; value: ReactNode }[] }) {
-  return <dl className="ax-sum">{lines.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+  return <dl className="ax-sum">{lines.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{breakable(value)}</dd></div>)}</dl>;
 }
 
 /** A large amount, read out as one piece. */

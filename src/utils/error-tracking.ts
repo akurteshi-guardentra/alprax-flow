@@ -109,7 +109,7 @@ class ErrorTracker {
     const fullContext: ErrorContext = {
       userId: this.getCurrentUserId(),
       userAgent: navigator.userAgent,
-      url: window.location.href,
+      url: window.location.origin + window.location.pathname, // The rest can hold a sign-in link's secret.
       timestamp: new Date().toISOString(),
       sessionId: this.sessionId,
       ...context
@@ -127,10 +127,8 @@ class ErrorTracker {
       fingerprint: this.generateFingerprint(error, context)
     };
 
-    this.errors.push(errorReport);
-    
-    // Store in localStorage for persistence
-    this.persistError(errorReport);
+    // Only in memory: a phone that someone signed out of keeps nothing about them.
+    this.errors = [...this.errors, errorReport].slice(-50);
     
     // Log to console in development
     if (ENV.isDevelopment) {
@@ -164,31 +162,11 @@ class ErrorTracker {
     return undefined;
   }
 
-  private persistError(errorReport: ErrorReport): void {
-    try {
-      const existingErrors = this.getPersistedErrors();
-      const updatedErrors = [...existingErrors, errorReport].slice(-50); // Keep last 50 errors
-      localStorage.setItem('app_error_reports', JSON.stringify(updatedErrors));
-    } catch (error) {
-      console.warn('Failed to persist error report:', error);
-    }
-  }
-
-  private getPersistedErrors(): ErrorReport[] {
-    try {
-      const stored = localStorage.getItem('app_error_reports');
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  }
-
   private async sendToMonitoring(errorReport: ErrorReport): Promise<void> {
     try {
       // In a real application, this would send to Sentry, LogRocket, or similar
       console.log('Would send to monitoring service:', errorReport);
       
-      // For now, we'll just store it locally
       // Future: implement actual error reporting service integration
     } catch (error) {
       console.warn('Failed to send error to monitoring service:', error);
@@ -199,42 +177,13 @@ class ErrorTracker {
     return [...this.errors];
   }
 
-  public getPersistedErrorReports(): ErrorReport[] {
-    return this.getPersistedErrors();
-  }
-
   public clearErrors(): void {
     this.errors = [];
-    localStorage.removeItem('app_error_reports');
   }
 
   // Manual error capturing with context
   public captureException(error: Error, extra: Record<string, unknown> = {}): string {
     return this.captureError(error, { metadata: extra }, 'medium');
-  }
-
-  // Capture user actions for debugging
-  public captureUserAction(action: string, data: Record<string, unknown> = {}): void {
-    if (ENV.isDevelopment) {
-      console.log('User action:', action, data);
-    }
-    
-    // Store user actions for debugging purposes
-    try {
-      const actions = JSON.parse(localStorage.getItem('user_actions') || '[]');
-      actions.push({
-        action,
-        data,
-        timestamp: new Date().toISOString(),
-        sessionId: this.sessionId
-      });
-      
-      // Keep last 100 actions
-      const recentActions = actions.slice(-100);
-      localStorage.setItem('user_actions', JSON.stringify(recentActions));
-    } catch (error) {
-      console.warn('Failed to capture user action:', error);
-    }
   }
 }
 
@@ -249,5 +198,3 @@ export const captureError = (error: Error, context?: Partial<ErrorContext>, seve
 export const captureException = (error: Error, extra?: Record<string, unknown>) =>
   errorTracker.captureException(error, extra);
 
-export const captureUserAction = (action: string, data?: Record<string, unknown>) =>
-  errorTracker.captureUserAction(action, data);

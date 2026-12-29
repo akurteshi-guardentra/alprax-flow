@@ -44,6 +44,7 @@ export default defineConfig({
       'src/tests/savePerson.test.tsx',
       'src/tests/language.test.tsx',
       'src/tests/olderBrowsers.test.ts',
+      'src/tests/nothingLeftBehind.test.tsx',
       'src/tests/phoneBehaviour.test.tsx',
       'src/tests/appPages.test.tsx',
       'src/tests/username.test.tsx', 'src/tests/sendEuros.test.tsx',

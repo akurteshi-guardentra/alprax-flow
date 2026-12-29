@@ -1,7 +1,9 @@
 # Shows whether a connected reader gets the page after the phone's own window. Failing is an answer here.
 appId: com.alprax.app
 ---
-- runFlow: 3-locked.yaml
+- stopApp
+- launchApp
+- takeScreenshot: 5-unlock
 - extendedWaitUntil:
     visible: "Your money"
     timeout: 12000

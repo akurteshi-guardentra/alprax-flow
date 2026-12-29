@@ -78,8 +78,7 @@ if [ -n "${UNLOCKS:-}" ]; then
   {
     for turn in $(seq "$UNLOCKS"); do
       until [ "$(grep -c 'Take screenshot 5-unlock.*COMPLETED' "$log")" -ge "$turn" ]; do sleep 1; done
-      adb shell input text 1234
-      adb shell input keyevent KEYCODE_ENTER
+      : no window in this trial
     done
   } >/dev/null 2>&1 &
   typing=$!

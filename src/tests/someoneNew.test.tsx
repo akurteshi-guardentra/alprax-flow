@@ -24,7 +24,7 @@ it('finds a person, asks for a check, and still ends at a disabled send', async 
   m.invoke.mockResolvedValue(answer({ user_id: 'x', email: friend, has_stellar_account: true }));
   open();
   fireEvent.click(screen.getByRole('button', { name: /^Send to someone new/ }));
-  await search(' Friend@Example.invalid ');
+  await search(' Friend@Example.invalid\u200b '); // Copied from a chat app, with a character nobody can see.
   expect(m.invoke).toHaveBeenCalledExactlyOnceWith('find-user-by-email', { body: { query: friend } });
   expect(screen.getByText('Only send to people you know')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: "Yes, that's them" }));

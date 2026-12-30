@@ -8,5 +8,5 @@ interface FullNameFieldProps {
 }
 
 export const FullNameField = ({ profile, setProfile }: FullNameFieldProps) => (
-  <TextField label={t('Full name')} autoComplete="name" value={profile?.full_name || ''} onChange={event => setProfile({ ...profile!, full_name: event.target.value })} />
+  <TextField label={t('Full name')} autoComplete="name" maxLength={100} value={profile?.full_name || ''} onChange={event => setProfile({ ...profile!, full_name: event.target.value })} />
 );

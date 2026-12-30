@@ -6,12 +6,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const A = 'GDTQP4UKVLPZ65XT2FATWJ75ZHL5Q4CLWY7ULARHZHOQACEPBCHNT5ZF';
 const ALPRAX = vi.hoisted(() => 'GA5HNDTHIIY4TCAZ5FX77L7JOJFNZ5HPZKWE7C4BOHBNIEWQT2C7WZ23');
 const HASH = 'ab'.repeat(32), BACK = 'cd'.repeat(32);
-const m = vi.hoisted(() => ({ rpc: vi.fn(), pay: vi.fn(), lookUp: vi.fn(), advance: vi.fn(), bills: {} as Record<string, unknown> }));
+const m = vi.hoisted(() => ({ rpc: vi.fn(), pay: vi.fn(), lookUp: vi.fn(), check: vi.fn(async (): Promise<unknown> => null), advance: vi.fn(), bills: {} as Record<string, unknown> }));
 vi.mock('@/lib/native/app-lock', () => ({ confirmOnDevice: async () => true }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner' }, loading: false }) }));
 vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => ({ publicKey: A }) }));
 vi.mock('@/services/stellar/euro-config', () => ({ eurosEnabled: true, euroIssuer: ALPRAX }));
-vi.mock('@/services/stellar/euro-client', () => ({ browserEuros: () => ({ pay: m.pay, lookUpBill: m.lookUp, advanceBill: m.advance, check: async () => null,
+vi.mock('@/services/stellar/euro-client', () => ({ browserEuros: () => ({ pay: m.pay, lookUpBill: m.lookUp, advanceBill: m.advance, check: m.check,
   readAccount: async (id: string) => (id === ALPRAX ? null : { euros: 100_0000000n }), limits: async () => ({ block: null, paymentCents: 50000, dayCents: 100000, leftCents: 100000 }) }) }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: m.rpc } }));
 import { BillCountries } from '@/components/bills/BillCountries';
@@ -96,6 +96,15 @@ it('looks a bill up, shows whose it is, and pays it with two presses', async () 
   fireEvent.change(screen.getByLabelText('Save it for next time'), { target: { value: "Mum's electricity" } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(saves()).toEqual([['save_bill', { p_bill: 'one', p_name: "Mum's electricity" }]]));
+});
+
+it('says so when an earlier bill went through unnoticed, and not that a person got it', async () => {
+  m.lookUp.mockResolvedValue({ kind: 'found', bill: { id: 'two', company: POWER, code: '12345', holder: 'Arta B.', period: '2026-11', due: '2099-12-01', cents: 4210 } });
+  m.check.mockResolvedValueOnce({ attempt: { destination: ALPRAX, amount: '10.00' }, outcome: { kind: 'arrived', hash: HASH } });
+  show(`/bills/pay/${POWER}`);
+  fireEvent.change(await screen.findByLabelText('Customer number'), { target: { value: '12345' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Show the bill' }));
+  expect(await screen.findByText('You paid a bill of €10.00. It is in your bills.')).toBeInTheDocument();
 });
 
 it('never says paid before the company confirmed, and finishes what is open', async () => {

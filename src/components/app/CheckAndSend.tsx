@@ -8,7 +8,7 @@ import { useStellarAccount } from '@/hooks/useStellarAccount';
 import { townOf } from '@/lib/land';
 import { confirmOnDevice } from '@/lib/native/app-lock';
 import { formatMoney } from '@/lib/transfer-display';
-import type { EuroOrder, SendOutcome } from '@/lib/send-euros';
+import type { EarlierPayment, EuroOrder, SendOutcome } from '@/lib/send-euros';
 import { t } from '@/lib/language';
 import { countryText, toPerson } from '@/lib/people-text';
 import { euroIssuer } from '@/services/stellar/euro-config';
@@ -19,6 +19,12 @@ import { Actions, AppButton, CostList, Note, Screen, TextLink } from './ui';
 
 // Loaded here, because it brings the whole Stellar SDK. The check before sending needs it first, so a reload never interrupts a payment.
 const money = () => import('@/lib/send-euros').catch(reloadOnce);
+
+const EARLIER = {
+  'same-person': 'You already sent them {amount}. Only send now if you want to send more.',
+  'someone-else': 'You sent {amount} to someone else. This is a new payment.',
+  bill: 'You paid a bill of {amount}. It is in your bills.',
+} as const;
 
 type Person = { name: string; detail?: string; handle?: string; address?: string | null };
 /** What to pay instead of sending to a person. The money goes to Alprax, which passes it on. */
@@ -42,6 +48,8 @@ function Check({ person, bill, cents, onBack, ownerId, source }: Props & { owner
   const work = useRef<AbortController | null>(null);
   const [refusal, setRefusal] = useState('');
   const sent = useRef<EuroOrder | null>(null);
+  // Only the first check can find it, and the check repeats every minute.
+  const [arrived, setArrived] = useState<EarlierPayment>();
   useEffect(() => () => { work.current?.abort(); work.current = null; }, []);
 
   const block = useSendingBlock();
@@ -51,7 +59,11 @@ function Check({ person, bill, cents, onBack, ownerId, source }: Props & { owner
   const { data: quote, isError, isFetching, refetch } = useQuery({
     queryKey: ['euro-quote', order],
     enabled: !!order && !busy && !unsure,
-    queryFn: async () => (await money()).quoteEuros(order!),
+    queryFn: async ({ signal }) => {
+      const quote = await (await money()).quoteEuros(order!, signal);
+      if (quote.kind === 'ready' && quote.arrived) setArrived(quote.arrived);
+      return quote;
+    },
     refetchInterval: 60_000, staleTime: 0, gcTime: 0, retry: 1,
   });
 
@@ -116,6 +128,7 @@ function Check({ person, bill, cents, onBack, ownerId, source }: Props & { owner
           : quote?.kind === 'too-little' ? <Note role="status" title={t("That's more than you can send")}>{t('Go back and choose a smaller amount.')}</Note>
           : isError && !isFetching ? <Note role="alert" title={t("We can't check this right now")}>{t('Nothing was sent.')}{' '}<TextLink onClick={() => void refetch()}>{t('Try again')}</TextLink></Note>
           : !ready ? <Note role="status" title={t('One moment…')} />
+          : arrived ? <Note role="status" title={t('Your earlier payment arrived')}>{t(EARLIER[arrived.to], { amount: formatMoney(arrived.cents / 100, 'EUR') })}</Note>
           : <Note title={t('This is test money')}>{bill ? t('No real bill is paid.') : t('It has no real value. Check the name and the amount, then send.')}</Note>}
       </div>
       {unsure ? (

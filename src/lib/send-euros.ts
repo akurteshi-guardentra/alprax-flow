@@ -1,10 +1,13 @@
 import { supabase } from '@/integrations/supabase/client';
 import { browserEuros, type EuroOutcome } from '@/services/stellar/euro-client';
+import { euroIssuer } from '@/services/stellar/euro-config';
 
 /** What the person wants to send. */
 export interface EuroOrder { ownerId: string; source: string; destination: string; cents: number; /** Pays this bill, to Alprax's own account. */ bill?: string }
+export type EarlierPayment = { cents: number; to: 'same-person' | 'someone-else' | 'bill' };
 export type EuroQuote =
-  | { kind: 'ready' }
+  /** `arrived` is an earlier payment whose answer never reached this browser. Told only once. */
+  | { kind: 'ready'; arrived?: EarlierPayment }
   | { kind: 'too-little' }
   | { kind: 'cannot-receive' }
   /** `cents` is the most they can send, where a limit is the reason. */
@@ -15,7 +18,7 @@ export type SendOutcome = EuroOutcome | /** Something stopped it and nothing is 
 const amountOf = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
 
 /** Whether this payment can go now. Throws when it can't tell. The server decides again when it is sent. */
-export async function quoteEuros({ ownerId, source, destination, cents, bill }: EuroOrder): Promise<EuroQuote> {
+export async function quoteEuros({ ownerId, source, destination, cents, bill }: EuroOrder, signal?: AbortSignal): Promise<EuroQuote> {
   if (source === destination) return { kind: 'cannot-receive' };
   const euros = browserEuros();
   const [limits, sender, receiver] = await Promise.all([euros.limits(ownerId), euros.readAccount(source), bill ? null : euros.readAccount(destination)]);
@@ -25,7 +28,13 @@ export async function quoteEuros({ ownerId, source, destination, cents, bill }: 
   if (sender.euros < BigInt(cents) * 100_000n) return { kind: 'too-little' };
   if (cents > limits.paymentCents) return { kind: 'refused', reason: 'payment-limit', cents: limits.paymentCents };
   if (cents > limits.leftCents) return { kind: 'refused', reason: 'day-limit', cents: limits.leftCents };
-  return { kind: 'ready' };
+  // Settled before they slide: otherwise a new payment like the saved one would only show the old receipt.
+  // Last, because it forgets the saved payment: after any other answer the next try must still find it.
+  const saved = await euros.check(ownerId, source, signal);
+  if (saved?.outcome.kind === 'checking') return { kind: 'refused', reason: 'waiting' };
+  if (saved?.outcome.kind !== 'arrived') return { kind: 'ready' };
+  return { kind: 'ready', arrived: { cents: Math.round(Number(saved.attempt.amount) * 100), 
+    to: saved.attempt.destination === euroIssuer ? 'bill' : saved.attempt.destination === destination ? 'same-person' : 'someone-else' } };
 }
 
 /** Sends once. Every doubt ends in 'checking', never in a second payment. */

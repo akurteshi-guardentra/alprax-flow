@@ -77,6 +77,10 @@ export const ProfileForm = ({ profile, setProfile, section, children }: ProfileF
         .select('id')
         .maybeSingle();
       if (!current()) return;
+      if (error?.message === 'Name not allowed') {
+        toast.error(t("This name can't be used. Please enter your own name."), { id: 'name' }); // Once, although it is also saved automatically.
+        return;
+      }
       if (error || data?.id !== ownerId) throw new Error('Profile update unavailable');
       if (snapshot.full_name !== originalProfile?.full_name || snapshot.country !== originalProfile?.country || snapshot.preferred_language !== originalProfile?.preferred_language) {
         await updateShownProfile({ fullName: snapshot.full_name, country: snapshot.country, language: snapshot.preferred_language });

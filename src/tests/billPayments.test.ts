@@ -201,9 +201,84 @@ it('can be paid again when the first payment never went out', async () => {
   expect(await find('12345', eva, await open(eva))).toEqual({ kind: 'refused', reason: 'already-paid' });
   minutesLater(7);
   expect(await advance(bill)).toBe('not-sent');
+  // Nothing is left to finish.
+  await h.db.query('insert into bills.server(url) values ($1)', [h.base]);
+  await later(3);
+  expect(await tick()).toBeNull();
   expect((await mine()).payments).toEqual([]);
   expect((await pay(bill)).kind).toBe('arrived');
   expect(euros()).toBeCloseTo(250 - bill.cents / 100);
+});
+
+/** What the database does every minute, up to the answer of the payment server. */
+const tick = async () => {
+  await h.db.exec('delete from net.sent; select bills.go_on()');
+  const [sent] = (await h.db.query<{ url: string; body: { ticket: string } }>('select * from net.sent')).rows;
+  if (!sent) return null;
+  const knock = (ticket: string) => h.server(new Request(sent.url, { method: 'POST', body: JSON.stringify({ ticket }), headers: { 'Content-Type': 'application/json' } }));
+  return { status: (await knock(sent.body.ticket)).status, knock, ticket: sent.body.ticket };
+};
+const later = (minutes: number) => h.db.exec(`update bills.payments set quoted_at = quoted_at - interval '${minutes} minutes', paid_at = paid_at - interval '${minutes} minutes';
+  update bills.looks set again_at = again_at - interval '${minutes} minutes'`);
+
+it('finishes what was left open while the app is closed', async () => {
+  await h.db.query('insert into bills.server(url) values ($1)', [h.base]);
+  // One refund got stuck, one company needs time, and of one payment the answer got lost.
+  const refund = await found('12333');
+  let arrivals = 0;
+  ledger.control.before = () => { if (++arrivals > 1) throw new TypeError('network'); };
+  await pay(refund);
+  ledger.control.before = null;
+  const slow = await found('12344');
+  await pay(slow);
+  const lost = await found('12345');
+  await pay(lost);
+  await h.db.query(`update bills.payments set state = 'paying', receipt = null, paid_at = null where id = $1`, [lost.id]);
+  const states = async () => Object.fromEntries((await h.db.query<{ code: string; state: string }>('select code, state from bills.payments')).rows.map(row => [row.code, row.state]));
+  expect(await states()).toEqual({ 12333: 'refused', 12344: 'paid', 12345: 'paying' });
+  expect(await tick()).toBeNull(); // The app itself has the first two minutes.
+  await later(3);
+  expect((await tick())?.status).toBe(200);
+  expect(await states()).toEqual({ 12333: 'returned', 12344: 'confirmed', 12345: 'confirmed' });
+  expect(euros()).toBeCloseTo(250 - (slow.cents + lost.cents) / 100);
+  await later(60);
+  expect(await tick()).toBeNull();
+});
+
+it('asks less and less often, and tells the security watch after a day', async () => {
+  await h.db.query('insert into bills.server(url) values ($1)', [h.base]);
+  await pay(await found('12333'));
+  await h.db.exec(`update bills.payments set state = 'refused', returned_at = null, refund_max_time = 1, refund_hash = repeat('0', 64)`); // Too old to be sure about.
+  await later(3);
+  const waits = [];
+  for (let n = 0; n < 9; n++) {
+    expect((await tick())?.status).toBe(200);
+    expect(await tick()).toBeNull();
+    waits.push(Math.round((await h.db.query<{ m: number }>('select extract(epoch from again_at - now())::float8 / 60 as m from bills.looks')).rows[0].m));
+    await later(61);
+  }
+  expect(waits).toEqual([1, 2, 4, 8, 16, 32, 60, 60, 60]);
+  // Someone has to look at it, so the security watch counts it after a day.
+  const watched = async () => (await h.db.query<{ n: number }>(`select security_watch.count_now('open_bills', now() - interval '60 days')::int n`)).rows[0].n;
+  expect(await watched()).toBe(0);
+  await later(24 * 60);
+  expect(await watched()).toBe(1);
+});
+
+it('goes on only for a fresh ticket from the database', async () => {
+  await pay(await found('12344'));
+  await later(3);
+  expect(await tick()).toBeNull(); // No address is set, as on a new project.
+  await h.db.query('insert into bills.server(url) values ($1)', [h.base]);
+  const first = await tick();
+  expect(first!.status).toBe(200);
+  expect((await first!.knock(first!.ticket)).status).toBe(401); // Used.
+  expect((await first!.knock('a'.repeat(72))).status).toBe(401);
+  expect((await first!.knock('')).status).toBe(401);
+  await h.db.exec(`update bills.payments set state = 'paid', receipt = null; delete from bills.looks; delete from net.sent; select bills.go_on(); update bills.server set ticket_until = now() - interval '1 second'`);
+  const late = (await h.db.query<{ body: { ticket: string } }>('select body from net.sent')).rows[0].body.ticket;
+  expect((await first!.knock(late)).status).toBe(401);
+  for (const call of [`public.stellar_due_bills('x')`, `(select url from bills.server)`, 'bills.go_on()']) await expect(h.as(ana, call)).rejects.toThrow(/permission denied/);
 });
 
 it('takes the amount from the bill, and keeps all rules for sending', async () => {

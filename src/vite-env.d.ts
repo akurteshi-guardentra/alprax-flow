@@ -8,6 +8,7 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_PROJECT_ID: string
   /** The website's address, for links that the phone apps give to others. */
   readonly VITE_SITE_URL?: string
+  readonly VITE_SUPPORT_EMAIL?: string
 }
 
 interface ImportMeta {

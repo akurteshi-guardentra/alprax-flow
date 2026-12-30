@@ -89,6 +89,7 @@ const Signup = () => {
         <Actions>
           <AppButton type="submit" disabled={isLoading}>{step < STEPS ? t('Continue') : isLoading ? t('Creating account…') : t('Create account')}</AppButton>
           {step === 1 && <TextLink onClick={toLogin}>{t('Already have an account? Sign in')}</TextLink>}
+          {step === 1 && <TextLink onClick={() => navigate('/privacy')}>{t('How we treat your data')}</TextLink>}
         </Actions>
       </form>
     </Screen>

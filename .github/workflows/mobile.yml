@@ -23,6 +23,10 @@ on:
       unlocks:
         description: Only unlock the Android app this many times, and count how often a screen reader gets an empty page
         default: ''
+      store:
+        description: Only make the versions for Google Play and TestFlight, see docs/STORES.md
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,6 +45,7 @@ env:
 jobs:
   android:
     name: Android app
+    if: ${{ !inputs.store }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -105,7 +110,7 @@ jobs:
 
   ios:
     name: iPhone app
-    if: ${{ !inputs.unlocks }}
+    if: ${{ !inputs.unlocks && !inputs.store }}
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -189,3 +194,78 @@ jobs:
           name: iphone-pictures
           path: mobile-pictures
           retention-days: 14
+
+  # By hand only. The keys are secrets of the environment "stores". While they are missing, the versions are
+  # still built, to see that they can be: Android's gets a key that is thrown away, and nothing is sent to Apple.
+  android-store:
+    name: Android version for Google Play
+    if: ${{ inputs.store }}
+    runs-on: ubuntu-latest
+    environment: stores
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm ci --ignore-scripts
+      - run: npm run build:app
+      - run: npx cap sync android
+      - name: Build and sign
+        env:
+          KEY: ${{ secrets.ANDROID_UPLOAD_KEY }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" ANDROID_UPLOAD_KEY_FILE="$RUNNER_TEMP/upload.p12"
+          name=alprax-google-play
+          if [ -n "$KEY" ]; then
+            base64 -d <<< "$KEY" > "$ANDROID_UPLOAD_KEY_FILE"
+          else
+            echo "::warning::No upload key is saved, so Google Play will refuse this version. It only shows that the build works."
+            name=alprax-google-play-trial
+            ANDROID_UPLOAD_KEY_PASSWORD=$(openssl rand -hex 16)
+            "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$ANDROID_UPLOAD_KEY_FILE" -storetype PKCS12 -storepass "$ANDROID_UPLOAD_KEY_PASSWORD" \
+              -alias upload -keyalg RSA -keysize 4096 -validity 2 -dname 'CN=Trial'
+          fi
+          (cd android && ./gradlew -I ../mobile/maven-mirror.gradle :app:bundleRelease --console=plain)
+          cp android/app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/$name.aab"
+          "$JAVA_HOME/bin/jarsigner" -verify "$RUNNER_TEMP/$name.aab" | grep -q 'jar verified'
+          echo "NAME=$name" >> "$GITHUB_ENV"
+      - name: Forget the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.p12"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ runner.temp }}/${{ env.NAME }}.aab
+          retention-days: 30
+          if-no-files-found: error
+
+  ios-store:
+    name: iPhone version for TestFlight
+    if: ${{ inputs.store }}
+    runs-on: xcode-27
+    environment: stores
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm ci --ignore-scripts
+      - run: npm run build:app
+      - run: npx cap sync ios
+      - name: Build, sign and send to TestFlight
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: mobile/testflight.sh
+      - name: Forget the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/apple-key.p8"

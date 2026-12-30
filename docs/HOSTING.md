@@ -161,7 +161,7 @@ On prod, `hosting.yml` also runs `e2e/sign-in-code.spec.ts`. Prod has no test us
 `watch/` is a small Cloudflare Worker that checks the prod site, sign-in, the database and
 the wallet server every five minutes. After two bad checks in a row it sends one message to
 `ALERT_WEBHOOK` (Slack's format), a reminder every six hours, and one when all is well again.
-Its address, `alprax-watch`, shows the last result. `.github/workflows/watch.yml` deploys it.
+Its address, `alprax-watch`, shows the last result. `.github/workflows/watch.yml` deploys it and sends a test alert.
 
 GitHub skips many of the times of the hourly smoke test, so don't rely on that one alone. It
 does fail when the outage check itself has stopped. Both would miss an outage of all of

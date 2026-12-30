@@ -30,6 +30,15 @@ it('loads the new app once when an update removed the file, and does not repeat 
   await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
   expect(reload).toHaveBeenCalledTimes(1);
 });
+it('fetches the file anew before that, because the browser may have kept a wrong answer', async () => {
+  const file = `${real.origin}/assets/History-abc.js`, order: string[] = [];
+  Object.assign(window.location, { origin: real.origin });
+  reload.mockImplementation(() => order.push('reload'));
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options: RequestInit) => { order.push(`${url} ${options.cache}`); return new Response(''); }));
+  open(() => Promise.reject(new TypeError(`Failed to fetch dynamically imported module: ${file}`)));
+  await waitFor(() => expect(order).toEqual([`${file} reload`, 'reload']));
+  vi.unstubAllGlobals();
+});
 it('does not reload without internet, which would lose the open app', async () => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   open(() => Promise.reject(new Error('offline')));

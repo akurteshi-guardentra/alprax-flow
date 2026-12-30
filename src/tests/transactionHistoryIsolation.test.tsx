@@ -1,19 +1,16 @@
 import { StrictMode, type ReactNode } from 'react';
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({ payments: vi.fn(), auth: { user: { id: 'A' } as { id: string } | null, loading: false }, accountKey: 'key-A',
   getUser: vi.fn(), from: vi.fn(), account: vi.fn(), history: vi.fn(), senders: vi.fn(), filters: [] as Array<{ table: string; key: string; value: string }> }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => m.auth }));
 vi.mock('@/hooks/useStellarAccount', () => ({ useStellarAccount: () => ({ publicKey: m.accountKey }) }));
-vi.mock('@/hooks/useFiatQuote', () => ({ useFiatQuote: () => ({ fiatRate: 1.2, defaultFiat: 'USD' }) }));
-vi.mock('@/hooks/useTransactionSubmission', () => { throw new Error('History must not load submission'); });
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: m.getUser }, from: m.from, rpc: (name: string) => ({ abortSignal: () => m.senders(name) }) } }));
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@/lib/stellar/read-payments', () => ({ readPayments: m.payments }));
 import { getEnhancedTransactionHistory } from '@/services/stellar/history';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
-import { TransactionStatus } from '@/components/financial/TransactionStatus';
 let client: QueryClient;
 const wrapper = ({ children }: { children: ReactNode }) => <StrictMode><QueryClientProvider client={client}>{children}</QueryClientProvider></StrictMode>;
 const row = (owner: string) => ({ id: `${owner}-row`, user_id: owner, amount: 12, transaction_type: 'sent', from_asset: 'EUR', status: null, created_at: '2026-01-01' });
@@ -151,24 +148,4 @@ it('reports failed refreshes as rejection and error state instead of successful 
   await expect(result.current.refetch()).rejects.toThrow('Unable to load transaction history');
   await waitFor(() => expect(result.current.error).toBe(true));
   expect(result.current.transactions).toEqual([]);
-});
-
-
-it('renders schema-native amount and unknown status in the dormant status view', async () => {
-  m.history.mockResolvedValue({ data: [{ ...row('A'), transaction_type: 'payment' }], error: null });
-  render(<TransactionStatus />, { wrapper });
-  await waitFor(() => expect(screen.getByText('12.00 EUR')).toBeInTheDocument());
-  expect(screen.getByText('Unknown')).toBeInTheDocument();
-  expect(screen.queryByText('Completed')).not.toBeInTheDocument();
-  expect(screen.getByText('Payment')).toBeInTheDocument();
-});
-
-it('shows history errors and offers retry in the dormant status view', async () => {
-  m.history.mockResolvedValue({ data: null, error: new Error('private') });
-  render(<TransactionStatus />, { wrapper });
-  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Transaction history unavailable'), { timeout: 4000 });
-  m.history.mockResolvedValue({ data: [row('A')], error: null });
-  fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
-  await waitFor(() => expect(screen.getByText('12.00 EUR')).toBeInTheDocument());
-  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

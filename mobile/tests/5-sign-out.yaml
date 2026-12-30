@@ -30,7 +30,12 @@ appId: com.alprax.app
       - tapOn: "Back"
 - scrollUntilVisible:
     element: "Sign out"
-- tapOn: "Sign out"
+# A tap while the page still glides from scrolling only stops it.
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    text: "Sign out"
+    retryTapIfNoChange: true
 - extendedWaitUntil:
     visible: "Welcome back|Money for your people, wherever they live"
     timeout: 30000

@@ -1,0 +1,121 @@
+name: Real-money test
+
+# The owner's own test with real euros, on the dev Supabase project. Runs only when
+# its switch file changes on develop. See docs/REAL-MONEY-TEST.md.
+#   off:      closes the test, if it was ever set up. Sets nothing up and deletes nothing.
+#   prepared: makes its database part, its keys and its server. The test stays closed.
+#   on:       the same, then opens it.
+on:
+  push:
+    branches: [develop]
+    paths: ['supabase/real-money-test/switch.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-money-test
+
+env:
+  SUPABASE_PROJECT: vixpxmvsndusngxdmjuv
+  DEV_SITE: https://alprax-dev.atdhee-kurteshi-cloudflare.workers.dev
+
+jobs:
+  switch:
+    name: Follow the switch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dev
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Read the switch
+        id: switch
+        run: |
+          state=$(jq -er .state supabase/real-money-test/switch.json)
+          case "$state" in off|prepared|on) ;; *) echo "::error::Unknown state $state"; exit 1 ;; esac
+          if [ "$state" = on ]; then jq -er .treasuryKey supabase/real-money-test/switch.json | grep -qE '^G[A-Z2-7]{55}$'; fi
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare
+        env:
+          SUPABASE_ACCESS_TOKEN: ''
+        run: |
+          npm ci --ignore-scripts
+          npm install --prefix "$RUNNER_TEMP/cli" --no-save supabase@3.8.0
+          echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+          npm run build:real-money
+          mkdir -p "$RUNNER_TEMP/dev/supabase/functions"
+          cp -r supabase/functions/real-money-test "$RUNNER_TEMP/dev/supabase/functions/"
+          printf 'project_id = "%s"\n[functions.real-money-test]\nentrypoint = "./functions/real-money-test/index.js"\n' \
+            "$SUPABASE_PROJECT" > "$RUNNER_TEMP/dev/supabase/config.toml"
+
+      # First, so that switching off works even if a later step would fail.
+      - name: Close the test
+        id: closed
+        run: |
+          query() { supabase db query --workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT" --yes --output-format json "$@"; }
+          found=$(query --read-only "select case when to_regclass('real_money_test.settings') is null then 'part-missing' else 'part-present' end as part")
+          case "$found" in
+            *part-present*)
+              if [ "${{ steps.switch.outputs.state }}" != on ]; then query "update real_money_test.settings set open = false"; fi
+              echo "present=true" >> "$GITHUB_OUTPUT" ;;
+            *part-missing*) echo "The test was never set up" ;;
+            *) echo "::error::Could not check the database"; exit 1 ;;
+          esac
+
+      - name: Add the database part
+        if: steps.switch.outputs.state != 'off' && !steps.closed.outputs.present
+        run: |
+          { echo 'begin;'; cat supabase/real-money-test/schema.sql; echo 'commit;'; } > "$RUNNER_TEMP/schema.sql"
+          supabase db query --workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT" --yes --file "$RUNNER_TEMP/schema.sql"
+
+      # Each is made once and never shown. Losing one loses the money in the test.
+      - name: Make its own keys
+        if: steps.switch.outputs.state != 'off'
+        run: |
+          remote=(--workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT")
+          names=$(supabase secrets list "${remote[@]}" --output-format json)
+          jq -e 'type == "array" or type == "object"' <<< "$names" > /dev/null
+          grep -q ALPRAX_ALLOWED_ORIGINS <<< "$names" # Proves that the list is real, so no key is ever replaced by mistake.
+          umask 077
+          if ! grep -q REAL_MONEY_TREASURY_SECRET <<< "$names"; then
+            node --input-type=module -e "
+              import { Keypair } from '@stellar/stellar-sdk';
+              import { writeFileSync } from 'node:fs';
+              const key = Keypair.random();
+              writeFileSync(process.env.RUNNER_TEMP + '/key.env', 'REAL_MONEY_TREASURY_SECRET=' + key.secret() + '\n');
+              console.log('::notice::Public key for treasuryKey in switch.json: ' + key.publicKey());"
+            supabase secrets set "${remote[@]}" --yes --env-file "$RUNNER_TEMP/key.env"
+            rm "$RUNNER_TEMP/key.env"
+          fi
+          if ! grep -q REAL_MONEY_WALLET_SECRET <<< "$names"; then
+            echo "REAL_MONEY_WALLET_SECRET=$(openssl rand -base64 48 | tr -d '\n')" > "$RUNNER_TEMP/key.env"
+            supabase secrets set "${remote[@]}" --yes --env-file "$RUNNER_TEMP/key.env"
+            rm "$RUNNER_TEMP/key.env"
+          fi
+
+      - name: Deploy the server
+        if: steps.switch.outputs.state != 'off'
+        run: |
+          # It checks the sign-in itself, before anything else.
+          supabase functions deploy real-money-test --workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT" --use-api --yes --no-verify-jwt
+          sleep 10
+          for path in state unlock wallet prepare send; do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $DEV_SITE" -H 'Content-Type: application/json' \
+              -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/real-money-test/$path")
+            echo "$path: $status"
+            [ "$status" = 401 ] || exit 1
+          done
+
+      - name: Open the test
+        if: steps.switch.outputs.state == 'on'
+        run: |
+          supabase db query --workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT" --yes "update real_money_test.settings set open = true"
+          echo "::notice::The real-money test is on"

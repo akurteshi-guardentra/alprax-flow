@@ -47,6 +47,16 @@ jobs:
           # Right after it makes a new Worker, Cloudflare can say that it doesn't exist.
           deploy || { sleep 30; deploy; }
           rm -f "$RUNNER_TEMP/secrets.json"
+      - name: Send a test alert
+        env:
+          ALERT_WEBHOOK: ${{ secrets.ALERT_WEBHOOK }}
+        # The address is a secret, so curl reads it from its input and prints nothing about it.
+        run: |
+          [ -n "$ALERT_WEBHOOK" ] || exit 0
+          status=$(printf 'url = "%s"\n' "$ALERT_WEBHOOK" | curl -sS -m 20 -o /dev/null -w '%{http_code}' -K - \
+            -H 'Content-Type: application/json' -d '{"text":"Test: Alprax outage alerts arrive here. Everything works."}' 2> /dev/null) || true
+          echo "The alert address answered $status"
+          [ "$status" = 200 ] || { echo "::error::ALERT_WEBHOOK doesn't take alerts"; exit 1; }
       - name: Wait for the first check
         # Cloudflare can take 15 minutes to start a new schedule.
         run: |

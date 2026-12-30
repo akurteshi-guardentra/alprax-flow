@@ -56,7 +56,7 @@ const Receipt = () => {
   };
 
   return (
-    <Screen sheet view={state === 'arrived' && row.transaction_type === 'sent' ? 'sent' : 'amount'} onBack={() => navigate('/history')} top={<p>{t('Receipt')}</p>} title={headline(row)}
+    <Screen sheet view={state === 'arrived' && row.transaction_type === 'sent' ? 'sent' : 'amount'} onBack={() => navigate('/history')} name={t('Receipt')} top={<p>{t('Receipt')}</p>} title={headline(row)}
       sub={<>
         <span className="font-bold tabular-nums">{amount ?? t('Amount unavailable')}</span>
         {showPeople && ` ${who}`}

@@ -35,3 +35,6 @@ supabase/functions/real-money-test/index.js
 # Pictures taken by mobile/run-tests.sh
 mobile-pictures
 mobile/store/pictures/
+
+# The throwaway system for the account tests
+.private-copy

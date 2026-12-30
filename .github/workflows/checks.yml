@@ -115,6 +115,25 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run test:pages-artifact
 
+  accounts:
+    name: Open an account in a throwaway system
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: 'npm'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - name: Start the throwaway system
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cli" --no-save supabase@3.8.0
+          SUPABASE_CLI="$RUNNER_TEMP/cli/node_modules/.bin/supabase" node scripts/private-copy.mjs up
+      - name: Sign-up, emails, new password and accessibility
+        run: npm run test:account
+
   fresh-project:
     name: Build an empty database
     runs-on: ubuntu-latest

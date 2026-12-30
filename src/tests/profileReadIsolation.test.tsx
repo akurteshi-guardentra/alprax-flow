@@ -29,6 +29,12 @@ it('loads only the verified owner and tolerates StrictMode', async () => {
   render(<StrictMode><Profile /></StrictMode>); await screen.findByText('Profile owner A');
   expect(mocks.eq).toHaveBeenCalledWith('id', 'A'); expect(mocks.from.mock.calls.every(([table]) => table === 'profiles')).toBe(true);
 });
+it('shows the name given at sign-up only while the profile has none', async () => {
+  mocks.getUser.mockResolvedValue({ data: { user: { id: 'A', user_metadata: { first_name: 'Mira', last_name: 'Hoxha', country: 'AT' } } }, error: null });
+  mocks.read.mockResolvedValueOnce({ data: { ...row('A'), full_name: null }, error: null });
+  render(<Profile />); await screen.findByText('Profile name Mira Hoxha'); cleanup();
+  render(<Profile />); await screen.findByText('Profile name A');
+});
 it('hides old profile immediately during auth loading, logout and account replacement', async () => {
   const view = render(<Profile />); await screen.findByText('Profile owner A'); const saved = mocks.save!;
   mocks.loading = true; view.rerender(<Profile />); expect(screen.queryByText('Profile owner A')).toBeNull();

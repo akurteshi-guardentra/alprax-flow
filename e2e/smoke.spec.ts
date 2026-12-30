@@ -94,6 +94,16 @@ test('sign-in reaches this environment\'s backend @hosted', async ({ page }) => 
   await expect(page.getByText('Invalid login credentials')).toBeVisible();
 });
 
+test('pages come with their protection, and test sites stay out of search engines @hosted', async ({ page }) => {
+  const headers = (await page.goto('/login'))!.headers();
+  expect(headers['content-security-policy']).toBe("frame-ancestors 'none'");
+  expect(headers['x-frame-options']).toBe('DENY');
+  expect(headers['x-content-type-options']).toBe('nosniff');
+  expect(headers['strict-transport-security']).toContain('max-age=');
+  expect(headers['permissions-policy']).toContain('camera=()');
+  expect(headers['x-robots-tag']).toBe(process.env.TARGET === 'prod' ? undefined : 'noindex');
+});
+
 test('the app can reach the Stellar test network @hosted', async ({ page }) => {
   await page.goto('/');
   const network = await page.evaluate(async () => {

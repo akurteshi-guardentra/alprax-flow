@@ -150,6 +150,8 @@ insert into stellar_payments.reviewers (owner) select id from auth.users where e
 
 - Local build: `npm run build && npm run test:e2e`
 - A deployed site: `SMOKE_URL=https://... npm run test:e2e`
+- Accounts, emails, new password and accessibility, on a throwaway system on this computer (needs Docker and the Supabase CLI):
+  `node scripts/private-copy.mjs up && npm run test:account`, then `node scripts/private-copy.mjs down`
 
 Checks tagged `@hosted` need the real backend and run only against a deployed site.
 

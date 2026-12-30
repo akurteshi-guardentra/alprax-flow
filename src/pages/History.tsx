@@ -16,7 +16,7 @@ const History = () => {
   const sent = newest ? sentByPerson(newest.rows) : null;
   const names = [...new Set((error ? [] : transactions).flatMap(row => (!isBill(row) && row.recipient_name) || []))].slice(0, 3);
   return (
-    <Screen nav view="history" top={sent ? <h1>{t('History')}</h1> : undefined} title={sent ? undefined : t('History')}
+    <Screen nav view="history" name={t('History')} top={sent ? <h1>{t('History')}</h1> : undefined} title={sent ? undefined : t('History')}
       scene={{ people: names.length > 0 ? names.map(name => ({ key: name, look: lookFor(name), name: name.split(/\s+/)[0] })) : [{ key: 'a', look: LOOKS[2] }, { key: 'b', look: LOOKS[3] }] }}
       hero={newest && sent && <>
         <p className="ax-lab">{t('Sent in {month}', { month: newest.label })}</p>
@@ -25,7 +25,7 @@ const History = () => {
           {sent.people.slice(0, 4).map(({ name, amount }) => (
             <li key={name}>
               <Avatar small name={name} />
-              <i style={{ width: `${Math.max(24, (amount / sent.people[0].amount) * 100)}%`, background: `color-mix(in srgb, ${lookFor(name).top} 78%, #3b1a3f)` }}><span className="sr-only">{name} </span>{formatMoney(amount, sent.currency)}</i>
+              <i style={{ width: `${Math.max(24, (amount / sent.people[0].amount) * 100)}%`, ...barColours(lookFor(name).top) }}><span className="sr-only">{name} </span>{formatMoney(amount, sent.currency)}</i>
             </li>
           ))}
         </ul>
@@ -50,5 +50,9 @@ const History = () => {
     </Screen>
   );
 };
+
+/** White can't be read on the two light shirts, so those get dark letters. */
+const barColours = (shirt: string) => ['#e0782f', '#ffb938'].includes(shirt)
+  ? { background: shirt, color: '#3b1a3f' } : { background: `color-mix(in srgb, ${shirt} 78%, #3b1a3f)` };
 
 export default History;

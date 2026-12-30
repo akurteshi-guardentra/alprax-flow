@@ -89,7 +89,7 @@ jobs:
           npm run build
           echo "{\"commit\":\"$GITHUB_SHA\"}" > dist/version.json
           if [ "$TARGET" != prod ]; then
-            printf '  X-Robots-Tag: noindex\n' >> dist/_headers
+            sed -i '1a\  X-Robots-Tag: noindex' dist/_headers # Line 1 is the block for every page.
           fi
 
       - name: Deploy

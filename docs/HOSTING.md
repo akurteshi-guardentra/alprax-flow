@@ -91,7 +91,8 @@ team, so prod needs an outside one. Its settings are in
 1. In the email service, add the domain that Alprax writes from, and its DNS records.
 2. Put the sender address in `smtp_admin_email`.
 3. Save the service's key as the secret `EMAIL_SERVICE_KEY` in the environment `prod`.
-4. Run "Prod backend" from `main`. Without the key it changes nothing about sending.
+4. Run "Prod backend" from `main`. Without the key it changes nothing:
+   on the free plan Supabase refuses our own texts until an outside service sends them.
 
 ### New migrations
 

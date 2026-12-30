@@ -159,6 +159,7 @@ export default defineConfig({
       'src/tests/euroPayments.test.ts',
       'src/tests/billPayments.test.ts', 'src/tests/billScreens.test.tsx',
       'src/tests/paymentReview.test.tsx',
+      'src/tests/realMoney.test.ts', 'src/tests/realMoneyScreen.test.tsx',
     ],
     exclude: [
       '**/node_modules/**',

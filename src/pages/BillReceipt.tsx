@@ -57,7 +57,7 @@ const BillReceipt = () => {
   const amount = formatMoney(cents / 100, 'EUR'), when = dateText(new Date(at), 'time'), done = state === 'confirmed';
   const share = () => shareText(t('Alprax receipt'), [headline(payment), `${billName(kind)}, ${billMonth(period)}`, amount, when, receipt, t('Test money with no real value')].filter(Boolean).join('\n'), t('Receipt copied'));
   return (
-    <Screen top={<p>{t('Receipt')}</p>} onBack={back} title={headline(payment)} sub={<><span className="font-bold tabular-nums">{amount}</span> {name ?? billName(kind)}</>}>
+    <Screen name={t('Receipt')} top={<p>{t('Receipt')}</p>} onBack={back} title={headline(payment)} sub={<><span className="font-bold tabular-nums">{amount}</span> {name ?? billName(kind)}</>}>
       {state === 'paying' && <Note role="status" title={t("Please don't pay it again")} className="mb-2">{t("We don't know yet whether your payment finished. This page looks again by itself.")}</Note>}
       {state === 'paid' && <Note role="status" title={t('Waiting for the company')} className="mb-2">{t("It hasn't confirmed your payment yet. We tell you as soon as it does.")}</Note>}
       {state === 'refused' && <Note role="status" title={t("The company didn't take the payment")} className="mb-2">{t('We are sending your money back. This takes a few minutes at most.')}</Note>}

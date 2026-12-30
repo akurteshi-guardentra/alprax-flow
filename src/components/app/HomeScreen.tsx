@@ -38,7 +38,7 @@ export function HomeScreen({ onSetUp }: { onSetUp: () => void }) {
     }));
 
   return (
-    <Screen nav view="home" scene={{ people: people.length > 0 ? people : NOBODY_YET }}
+    <Screen nav view="home" name={t('Home')} scene={{ people: people.length > 0 ? people : NOBODY_YET }}
       top={<><Link to="/profile" aria-label={t('Your profile')} className="pointer-events-auto rounded-full"><Avatar look={look} /></Link><h1 className="min-w-0 truncate">{hello}{typeof firstName === 'string' && firstName ? `, ${firstName}` : ''}</h1></>}
       hero={isLoading ? <p role="status" className="ax-sub">{t('Loading your balance…')}</p>
         : error ? (

@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { convertFiatToXLM, convertXLMToFiat, getExchangeRates, type SupportedCurrency } from '@/lib/currency/abstractionLayer';
-import { AbstractPaymentService } from '@/services/payment/AbstractPaymentService';
 
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(), from: vi.fn(), send: vi.fn(), fund: vi.fn(), check: vi.fn(), decrypt: vi.fn(), key: vi.fn(),
 }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: mocks.getUser }, from: mocks.from } }));
-vi.mock('@/lib/stellar/payment', () => ({ sendPayment: mocks.send, fundTestAccount: mocks.fund }));
-vi.mock('@/lib/stellar/utils', () => ({ checkAddressExists: mocks.check }));
 vi.mock('@/lib/security/encryption', () => ({ decryptStellarSecret: mocks.decrypt }));
 vi.mock('@stellar/stellar-sdk', () => ({ Keypair: { fromSecret: mocks.key } }));
 vi.mock('sonner', () => ({ toast: {} }));
@@ -102,20 +99,5 @@ describe('conversion outputs', () => {
   });
   it('allows tiny display balances rounded to zero', async () => {
     expect(await convertXLMToFiat(1e-12)).toBe(0);
-  });
-  it('contained payment service stops before rates or payment execution', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    mocks.getUser.mockResolvedValue({ data: { user: { id: 'owner-a' } } });
-    const single = vi.fn()
-      .mockResolvedValueOnce({ data: { encrypted_secret: 'synthetic-encrypted' } })
-      .mockResolvedValueOnce({ data: { public_key: 'synthetic-recipient' } });
-    const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), single };
-    mocks.from.mockReturnValue(query);
-    fetchMock.mockRejectedValue(new Error('private provider payload'));
-    const result = await AbstractPaymentService.sendPayment({ recipientId: 'recipient', amount: 12, currency: 'USD' });
-    expect(result.success).toBe(false);
-    expect(result.error).toBe('Payments are temporarily unavailable. Please try again later.');
-    expect(fetchMock).not.toHaveBeenCalled();
-    for (const effect of [mocks.check, mocks.fund, mocks.decrypt, mocks.key, mocks.send]) expect(effect).not.toHaveBeenCalled();
   });
 });

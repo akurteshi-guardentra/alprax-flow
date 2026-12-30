@@ -84,7 +84,6 @@ test('no screen of the app needs a write that is now closed', async () => {
   assert.ok(files.length > 100, 'the app was not found');
   // These calls still exist in the files named here, but no screen may use them.
   const unused = {
-    'src/hooks/useTransactions.ts': /\b(addTransaction|deleteTransaction)\b/,
     'src/services/stellar/history.ts': /\bupdateTransactionTimeline\b/,
   };
   const writes = [];

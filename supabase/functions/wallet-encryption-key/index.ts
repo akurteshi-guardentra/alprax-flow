@@ -1,84 +1,74 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { secondStepMissing } from '../_shared/second-step.ts';
+import { calculatedWalletKey, lockWalletKey, newWalletKey, readLockKeys, unlockWalletKey } from '../_shared/wallet-keys.ts';
 
 /**
- * Returns a per-user wallet encryption key derived via HKDF from a
- * server-only master secret (WALLET_MASTER_KEY) and the authenticated
- * user's id. The master key is never sent to the client, so an
- * attacker who obtains encrypted_secret + user id/email/created_at
- * cannot reconstruct the decryption key.
+ * Gives a signed-in person the key that opens their own wallet. The key is random
+ * and stored only in locked form; the lock keys never leave this function.
+ * Wallets from before that keep the key they had, now stored the same way.
  */
+type Stored = { version: number; locked: string };
+
+const reply = (status: number, body: object) => new Response(JSON.stringify(body), {
+  status, headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' },
+});
+
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
-  }
-
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return new Response(JSON.stringify({ error: 'Missing authorization' }), {
-        status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    const authorization = req.headers.get('Authorization');
+    if (!authorization) return reply(401, { error: 'Missing authorization' });
+    const locks = await readLockKeys(name => Deno.env.get(name));
+    if (!locks) return reply(500, { error: 'Server not configured' });
+
+    const token = authorization.replace(/^Bearer /i, '');
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const { data: caller, error: callerError } = await admin.auth.getUser(token);
+    if (callerError || !caller?.user) return reply(401, { error: 'Unauthorized' });
+    if (secondStepMissing(token, caller.user)) return reply(403, { error: 'Finish signing in with your code first' });
+
+    const ask = async (name: string, values: object) => {
+      const { data, error } = await admin.rpc(name, values);
+      if (error) throw new Error(`${name}: ${error.message}`);
+      return data;
+    };
+    const keep = async (owner: string, was: string | null, key: Uint8Array<ArrayBuffer>): Promise<Stored> => {
+      const stored = await ask('wallet_key_keep', {
+        p_owner: owner, p_was: was, p_version: locks.newest, p_locked: await lockWalletKey(locks, owner, key),
       });
-    }
+      if (!stored) throw new Error('A wallet key was not kept');
+      return stored;
+    };
+    const calculated = (owner: string) => {
+      const master = Deno.env.get('WALLET_MASTER_KEY');
+      if (!master) throw new Error('WALLET_MASTER_KEY is still needed');
+      return calculatedWalletKey(master, owner);
+    };
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
-    const masterKey = Deno.env.get('WALLET_MASTER_KEY');
-    if (!masterKey) {
-      return new Response(JSON.stringify({ error: 'Server not configured' }), {
-        status: 500,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
+    const owner = caller.user.id;
+    const found = await ask('wallet_key_open', { p_owner: owner, p_marks: locks.marks });
+    if (found.stopped) return reply(503, { error: 'Wallets are paused' });
+    let stored: Stored = found;
+    if (!found.locked) stored = await keep(owner, null, found.has_wallet ? await calculated(owner) : newWalletKey());
+    const key = await unlockWalletKey(locks, owner, stored.version, stored.locked);
+    if (stored.version < locks.newest) await keep(owner, stored.locked, key);
 
-    const client = createClient(supabaseUrl, anonKey, {
-      global: { headers: { Authorization: authHeader } },
-    });
-    // The token must be passed: this client holds no session of its own.
-    const { data: userData, error } = await client.auth.getUser(authHeader.replace(/^Bearer /i, ''));
-    if (error || !userData?.user) {
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-        status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-    if (secondStepMissing(authHeader.replace(/^Bearer /i, ''), userData.user)) {
-      return new Response(JSON.stringify({ error: 'Finish signing in with your code first' }), {
-        status: 403,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
+    // Every request also moves a few keys of people who don't come by themselves.
+    const moveOthers = async () => {
+      const waiting = await ask('wallet_keys_waiting', { p_version: locks.newest, p_limit: 20 });
+      for (const row of waiting) {
+        await keep(row.owner, row.locked, row.locked
+          ? await unlockWalletKey(locks, row.owner, row.version, row.locked) : await calculated(row.owner));
+      }
+    };
+    const moving = moveOthers().catch(error => console.error('wallet-encryption-key, moving keys:', error instanceof Error ? error.message : 'unknown'));
+    const runtime = (globalThis as { EdgeRuntime?: { waitUntil(work: Promise<unknown>): void } }).EdgeRuntime;
+    if (runtime) runtime.waitUntil(moving); else await moving;
 
-    const enc = new TextEncoder();
-    const ikm = enc.encode(masterKey);
-    const info = enc.encode(`alprax:wallet:${userData.user.id}`);
-    const salt = enc.encode('alprax-wallet-hkdf-v1');
-
-    const baseKey = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits(
-      { name: 'HKDF', hash: 'SHA-256', salt, info },
-      baseKey,
-      256
-    );
-
-    // Return as base64 - client uses this as PBKDF2/HKDF input material
-    const bytes = new Uint8Array(bits);
-    const b64 = btoa(String.fromCharCode(...bytes));
-
-    return new Response(JSON.stringify({ key: b64 }), {
-      headers: {
-        ...corsHeaders,
-        'Content-Type': 'application/json',
-        'Cache-Control': 'private, no-store',
-      },
-    });
-  } catch (err) {
-    console.error('wallet-encryption-key error', err);
-    return new Response(JSON.stringify({ error: 'Internal error' }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return reply(200, { key: btoa(String.fromCharCode(...key)) });
+  } catch (error) {
+    console.error('wallet-encryption-key failed:', error instanceof Error ? error.message : 'unknown');
+    return reply(500, { error: 'Internal error' });
   }
 });

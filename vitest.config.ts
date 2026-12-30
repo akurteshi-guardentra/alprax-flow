@@ -38,7 +38,7 @@ export default defineConfig({
     include: [
       'src/tests/accountService.test.tsx',
       'src/tests/keyboard.test.ts',
-      'src/tests/mcpServer.test.ts',
+      'src/tests/assistantServer.test.ts',
       'src/tests/oauthReturnPath.test.ts',
       'src/tests/accountAddress.test.ts',
       'src/tests/savePerson.test.tsx',

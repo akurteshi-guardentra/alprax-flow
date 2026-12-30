@@ -1,134 +1,61 @@
-import { appLocalPath, hostedAppPath } from '@/lib/app-base';
-import { useEffect, useRef, useState } from "react";
-import type { OAuthAuthorizationDetails } from '@supabase/supabase-js';
-import { useSearchParams } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
-import { needsSecondStep } from "@/lib/auth/second-step";
-import { UnifiedLayout } from "@/components/layout/UnifiedLayout";
-import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
+import { useRef, useState } from 'react';
+import { Eye, Lock } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Actions, AppButton, Line, Note, RoundIcon, Screen } from '@/components/app/ui';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
+import { answerAddress, assistantsSite, readRequest } from '@/lib/assistants';
+import { t } from '@/lib/language';
+import { assistantMaker, assistantName } from '../../supabase/functions/_shared/assistants';
 
-export default function OAuthConsent() {
-  const [params] = useSearchParams();
-  const authorizationId = params.get("authorization_id") ?? "";
-  const [details, setDetails] = useState<OAuthAuthorizationDetails | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const requestVersion = useRef(0);
+/** An AI assistant sends people here to ask if it may read their account. */
+const OAuthConsent = ({ leave = (address: string) => window.location.assign(address) }: { leave?: (address: string) => void }) => {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { search } = useLocation();
+  const [state, setState] = useState<'asking' | 'busy' | 'failed'>('asking');
+  const busy = useRef(false);
+  const request = readRequest(search);
 
-  useEffect(() => {
-    const version = ++requestVersion.current;
-    const active = () => requestVersion.current === version;
-    setDetails(null);
-    setError(null);
-    setBusy(false);
-    (async () => {
-      try {
-        if (!authorizationId) {
-          setError("Missing authorization_id");
-          return;
-        }
-        const { data: sess, error: sessionError } = await supabase.auth.getSession();
-        if (!active()) return;
-        if (sessionError) throw sessionError;
-        if (!sess.session || needsSecondStep(sess.session)) {
-          const next = appLocalPath(window.location.pathname + window.location.search);
-          window.location.href = hostedAppPath("/login?next=" + encodeURIComponent(next));
-          return;
-        }
-        const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
-        if (!active()) return;
-        if (error) throw error;
-        if (!data) throw new Error("No authorization details returned");
-        if ('redirect_url' in data) {
-          window.location.href = data.redirect_url;
-          return;
-        }
-        setDetails(data);
-      } catch (error: unknown) {
-        if (active()) setError(error instanceof Error ? error.message : "Failed to load authorization request");
-      }
-    })();
-    return () => { requestVersion.current = version + 1; };
-  }, [authorizationId]);
+  if (!request || !assistantsSite) {
+    return (
+      <Screen title={t("This request doesn't work")}>
+        <p role="alert">{t('Nothing was shared. Start again in your assistant, or look in your profile under {name}.', { name: t('AI assistants') })}</p>
+        <Actions><AppButton onClick={() => navigate('/dashboard')}>{t('Go to Home')}</AppButton></Actions>
+      </Screen>
+    );
+  }
+  const name = assistantName[request.who];
 
-  async function decide(approve: boolean) {
-    if (busy || !details || details.authorization_id !== authorizationId) return;
-    const version = requestVersion.current;
-    setBusy(true);
+  const allow = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setState('busy');
     try {
-      const options = { skipBrowserRedirect: true };
-      const { data, error } = approve
-        ? await supabase.auth.oauth.approveAuthorization(authorizationId, options)
-        : await supabase.auth.oauth.denyAuthorization(authorizationId, options);
-      if (version !== requestVersion.current) return;
-      if (error) throw error;
-      if (!data?.redirect_url) throw new Error("No redirect returned by the authorization server.");
-      window.location.href = data.redirect_url;
-    } catch (error: unknown) {
-      if (version === requestVersion.current) setError(error instanceof Error ? error.message : "Failed to submit decision");
-    } finally {
-      if (version === requestVersion.current) setBusy(false);
+      const { data, error } = await supabase.rpc('approve_assistant', { p_address: request.address, p_challenge: request.challenge });
+      if (error || typeof data !== 'string' || !data) throw new Error('Not approved');
+      leave(answerAddress(request, assistantsSite, { code: data }));
+    } catch {
+      busy.current = false;
+      setState('failed');
     }
-  }
-
-  if (error) {
-    return (
-      <main><UnifiedLayout title="Authorization error" subtitle={error}>
-        <div className="max-w-md mx-auto glass-card modern-shadow p-8 text-center">
-          <p className="mb-4">Could not load this authorization request.</p>
-          <p className="text-sm text-white/70">{error}</p>
-        </div>
-      </UnifiedLayout></main>
-    );
-  }
-
-  if (!details) {
-    return (
-      <main><UnifiedLayout title="Connecting…" subtitle="Preparing authorization">
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin" />
-        </div>
-      </UnifiedLayout></main>
-    );
-  }
-
-  const clientName = details.client?.name ?? "an app";
+  };
 
   return (
-    <main><UnifiedLayout
-      title={`Connect ${clientName}`}
-      subtitle="Grant access to your Alprax Flow account"
-    >
-      <div className="max-w-md mx-auto glass-card modern-shadow p-8 space-y-6">
-        <div className="space-y-2">
-          <h2 className="text-lg font-semibold">
-            Allow {clientName} to act as you?
-          </h2>
-          <p className="text-sm text-white/70">
-            It will be able to use Alprax Flow tools (view your profile, saved
-            contacts, and recent transactions) on your behalf. You can revoke
-            access at any time.
-          </p>
-        </div>
-        <div className="flex gap-3">
-          <Button
-            className="flex-1"
-            onClick={() => decide(true)}
-            disabled={busy}
-          >
-            Approve
-          </Button>
-          <Button
-            variant="secondary"
-            className="flex-1"
-            onClick={() => decide(false)}
-            disabled={busy}
-          >
-            Deny
-          </Button>
-        </div>
-      </div>
-    </UnifiedLayout></main>
+    <Screen title={t('Let {name} read your Alprax?', { name })} sub={user?.email}>
+      <ul>
+        <li className="flex items-center gap-3.5 py-2"><Line lead={<RoundIcon icon={Eye} />} title={t('It can see')} detail={t('Your name and country, your balance, your payments and bills, and the names of your people')} /></li>
+        <li className="flex items-center gap-3.5 py-2"><Line lead={<RoundIcon icon={Lock} />} title={t("It can't")} detail={t('Send money, change anything, or see your password, email or phone number')} /></li>
+      </ul>
+      {state === 'failed'
+        ? <Note role="alert" className="mt-2">{t("That didn't work, and nothing was shared. Please try again.")}</Note>
+        : <p className="mt-2 text-[15px] text-app-muted">{t('What it reads goes to {maker}, the company behind {name}. You can stop this at any time in your profile.', { maker: assistantMaker[request.who], name })}</p>}
+      <Actions>
+        <AppButton disabled={state === 'busy'} onClick={() => void allow()}>{state === 'busy' ? t('Connecting…') : t('Yes, let it read')}</AppButton>
+        <AppButton tone="secondary" disabled={state === 'busy'} onClick={() => leave(answerAddress(request, assistantsSite, { error: 'access_denied' }))}>{t('No')}</AppButton>
+      </Actions>
+    </Screen>
   );
-}
+};
+
+export default OAuthConsent;

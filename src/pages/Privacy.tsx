@@ -3,6 +3,7 @@ import { Note, Screen, TextLink } from '@/components/app/ui';
 import { SupportAddress } from '@/components/app/SupportAddress';
 import { useAuth } from '@/contexts/AuthContext';
 import { goBackOr } from '@/lib/go-back';
+import { assistantsSite } from '@/lib/assistants';
 import { t, type Text } from '@/lib/language';
 
 /** Says what the app really does. Change it together with the app, and see "Privacy" in docs/STORES.md. */
@@ -12,6 +13,7 @@ const parts: [Text, Text][] = [
   ['What others can see', "Someone in Alprax who types in your exact email, phone number or username sees your short name, like Lena H., and your country. People you send money to see your short name."],
   ['Payments are public', "Payments run on Stellar, a public payment network. Everyone can see the amount, the time and the account numbers there, but not your name. Nobody can delete that, not even we."],
   ['Who helps us', "Supabase keeps our data in Frankfurt, Germany. Cloudflare delivers the website. Didit checks IDs: your photos go to Didit, and we only get the result."],
+  ...(assistantsSite ? [['AI assistants', "Only if you connect one yourself. It can then read your name, country, balance, payments, bills and people, and what it reads goes to the company behind it. We note when it last did."] satisfies [Text, Text]] : []),
   ['How long we keep it', "Until your account is closed. We may have to keep records of past payments for longer."],
 ];
 

@@ -11,6 +11,8 @@ interface ImportMetaEnv {
   /** 'true' only on the dev site: allows sending test XLM. */
   readonly VITE_ENABLE_TEST_PAYMENTS?: string;
   readonly VITE_ENABLE_TEST_ID_CHECK?: string;
+  /** The dev site's address. Lets people connect an AI assistant that reads. */
+  readonly VITE_ASSISTANTS_SITE?: string;
   /** Public key that signs wallet ownership challenges. */
   readonly VITE_STELLAR_AUTH_KEY?: string;
   readonly VITE_SUPABASE_URL: string;

@@ -1990,6 +1990,9 @@ export type Database = {
       }
       my_notices: { Args: never; Returns: Json }
       my_bills: { Args: never; Returns: Json }
+      my_assistants: { Args: never; Returns: Json }
+      approve_assistant: { Args: { p_address: string; p_challenge: string }; Returns: string }
+      disconnect_assistant: { Args: { p_assistant?: string }; Returns: undefined }
       set_bill_country: { Args: { p_country: string; p_on: boolean }; Returns: undefined }
       save_bill: { Args: { p_bill: string; p_name: string }; Returns: undefined }
       forget_bill: { Args: { p_saved: string }; Returns: undefined }

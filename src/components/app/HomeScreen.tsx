@@ -6,6 +6,8 @@ import { useFavoriteRecipients } from '@/hooks/useFavoriteRecipients';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
 import { useUserAccount } from '@/hooks/useUserAccount';
 import { t } from '@/lib/language';
+import { eurosEnabled } from '@/services/stellar/euro-config';
+import { BillsOnHome } from '../bills/BillsOnHome';
 import { LOOKS, lookFor, useMe } from './scenery/looks';
 import type { ScenePerson } from './scenery/Scene';
 import { TransferList } from './TransferList';
@@ -61,6 +63,7 @@ export function HomeScreen({ onSetUp }: { onSetUp: () => void }) {
             <Link to="/receive-money" className="ax-btn lift sm:!w-auto sm:px-7"><ArrowDownToLine aria-hidden className="h-[22px] w-[22px]" />{t('Receive')}</Link>
           </div>
         </>}>
+      {eurosEnabled && account && <BillsOnHome />}
       <section aria-labelledby="latest">
         <div className="mb-1 flex min-h-11 items-center justify-between">
           <h2 id="latest">{t('Latest')}</h2>

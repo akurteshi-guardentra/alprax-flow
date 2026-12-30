@@ -11,7 +11,10 @@ import { euroIssuer } from './euro-config';
 
 const horizon = 'https://horizon-testnet.stellar.org';
 
-type Order = { ownerId: string; source: string; destination: string; /** Euros as text, like "12.50". */ amount: string };
+type Order = { ownerId: string; source: string; destination: string; /** Euros as text, like "12.50". */ amount: string;
+  /** Pays this bill, so the money goes to Alprax. The server takes the amount from the bill. */ bill?: string };
+/** A bill as the company answered it. The amount is what has to be paid now. */
+export type FoundBill = { id: string; company: string; code: string; holder: string; period: string; due: string; cents: number };
 /** Why the server said no. Unknown reasons may come later: treat them as "not now". */
 export type Refusal = 'stopped' | 'identity' | 'paused' | 'payment-limit' | 'day-limit' | 'waiting' | 'too-little' | 'cannot-receive' | 'not-open' | (string & {});
 export type EuroOutcome =
@@ -134,11 +137,12 @@ export function createEuroClient({ base, issuer, client, decrypt, storage, locks
 
     /** Sends once. Every doubt ends in 'checking', never in a second payment. */
     pay: (order: Order, assertCurrentReview: () => void, signal?: AbortSignal): Promise<EuroOutcome> => inSession(order.ownerId, async scope => {
-      const { ownerId, source, destination, amount } = order;
+      const { ownerId, source, destination, amount, bill } = order;
       const earlier = await settle(scope, ownerId, source, signal);
       if (earlier?.outcome.kind === 'checking') return { kind: 'refused', reason: 'waiting' };
       // The one saved here may have been this very order, sent just before the page was closed.
-      if (earlier?.outcome.kind === 'arrived' && earlier.attempt.destination === destination
+      // For a bill the server knows, because two bills can look the same here.
+      if (!bill && earlier?.outcome.kind === 'arrived' && earlier.attempt.destination === destination
         && toUnits(earlier.attempt.amount) === toUnits(amount)) return earlier.outcome;
       const journal = journalFor(scope, ownerId, source);
       for (let tries = 0; ; tries++) {
@@ -151,7 +155,10 @@ export function createEuroClient({ base, issuer, client, decrypt, storage, locks
         const guard = await journal.reserve({ hash, source, destination, amount, network: Networks.TESTNET });
         guard(); assertCurrentReview();
         let answer: Record<string, unknown> = { status: 'unresolved' };
-        try { answer = await ask(scope, '/pay', { source, destination, amount, envelope: tx.toXDR() }, signal); } catch { /* Asked below. */ }
+        try {
+          answer = await (bill ? ask(scope, '/bills/pay', { source, bill, envelope: tx.toXDR() }, signal)
+            : ask(scope, '/pay', { source, destination, amount, envelope: tx.toXDR() }, signal));
+        } catch { /* Asked below. */ }
         if (answer.status === 'refused') {
           await journal.release(hash);
           // 'retry': another payment from this account has just gone through. 'abandoned':
@@ -168,6 +175,18 @@ export function createEuroClient({ base, issuer, client, decrypt, storage, locks
         return { kind: 'checking' };
       }
     }, signal),
+
+    /** Asks a company what one of its customers has to pay, or why there is nothing to pay. */
+    lookUpBill: (ownerId: string, company: string, code: string, signal?: AbortSignal) => inSession(ownerId, async scope => {
+      const { status, reason, bill } = await ask(scope, '/bills/look-up', { company, code }, signal);
+      if (status === 'refused') return { kind: 'refused' as const, reason: String(reason) };
+      if (status !== 'ok') throw new Error('Bill unavailable');
+      return { kind: 'found' as const, bill: bill as FoundBill };
+    }, signal),
+
+    /** Lets the server finish a bill: hand the money to the company, or give it back. Answers how far it got. */
+    advanceBill: (ownerId: string, bill: string, signal?: AbortSignal) =>
+      inSession(ownerId, async scope => String((await ask(scope, '/bills/progress', { bill }, signal)).status), signal),
 
     /** Asks again about the payment saved here. Never sends. */
     check: (ownerId: string, source: string, signal?: AbortSignal) => inSession(ownerId, scope => settle(scope, ownerId, source, signal), signal),

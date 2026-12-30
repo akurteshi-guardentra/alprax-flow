@@ -11,6 +11,7 @@ import { createStellarRecoveryRuntime } from './recovery-runtime';
 import { createStellarRecoveryHandler } from './recovery-handler';
 import { createEuroRoutes } from './euro-server';
 import { createTreasury } from './treasury';
+import { createTestCollector, type BillCollector } from './bill-collector';
 
 type Configuration = {
   auth: VerifiedAuthClient;
@@ -23,6 +24,8 @@ type Configuration = {
   homeDomain: string;
   webAuthDomain: string;
   allowedOrigins: string[];
+  /** The company that passes bill money on. Made-up bills until there is an agreement with a real one. */
+  collector?: BillCollector;
   fetcher?: typeof fetch;
 };
 
@@ -49,7 +52,8 @@ export function createStellarPaymentsServer(config: Configuration) {
       run: createWalletOwnershipRuntime({ auth, rpc, serverKey: signer.publicKey(), homeDomain, webAuthDomain, nowMs: Date.now, fetcher }) }),
     '/reserve': createStellarReservationHandler(createStellarReservationRuntime({ auth, rpc, nowSeconds })),
     '/recover': createStellarRecoveryHandler(recover),
-    ...createEuroRoutes({ auth, rpc, recover, nowSeconds, treasury: createTreasury(config.treasurySecret, fetcher) }),
+    ...createEuroRoutes({ auth, rpc, recover, nowSeconds, treasury: createTreasury(config.treasurySecret, fetcher),
+      collector: config.collector ?? createTestCollector() }),
   };
   return async (request: Request): Promise<Response> => {
     const origin = request.headers.get('Origin');

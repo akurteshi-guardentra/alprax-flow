@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownLeft, Check, ChevronRight, Lock, MessageCircle, type LucideIcon } from 'lucide-react';
+import { ArrowDownLeft, Check, ChevronRight, Lock, MessageCircle, ReceiptText, Undo2, type LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Actions, AppButton, Line, RoundIcon, Screen } from '@/components/app/ui';
@@ -10,6 +10,8 @@ const looks: Record<NoticeKind, { icon: LucideIcon; to: string; title: (person: 
   arrived: { icon: ArrowDownLeft, to: '/history', title: person => person ? t('{name} sent you money', { name: person }) : t('Someone sent you money') },
   delivered: { icon: Check, to: '/history', title: person => person ? t('{name} got your money', { name: person }) : t('Your money arrived') },
   sign_in: { icon: Lock, to: '/profile/safety', title: () => t('New sign-in to your account') },
+  bill_paid: { icon: ReceiptText, to: '/bills', title: name => name ? t('Paid: {bill}', { bill: name }) : t('Your bill is paid') },
+  bill_returned: { icon: Undo2, to: '/bills', title: name => name ? t('Money returned: {bill}', { bill: name }) : t('The money for your bill is back') },
   answer: { icon: MessageCircle, to: '/help/write', title: () => t('We answered your message') },
 };
 const switches: [SwitchedKind, Text, Text][] = [

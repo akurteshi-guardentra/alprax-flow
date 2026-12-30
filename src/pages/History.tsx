@@ -3,18 +3,18 @@ import { Avatar, BigMoney, Screen, TextLink } from '@/components/app/ui';
 import { LOOKS, lookFor } from '@/components/app/scenery/looks';
 import { TransferList } from '@/components/app/TransferList';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
-import { formatMoney, groupByMonth, sentByPerson } from '@/lib/transfer-display';
+import { formatMoney, groupByMonth, isBill, sentByPerson } from '@/lib/transfer-display';
 import { t } from '@/lib/language';
 
-const filters = [['all', 'All'], ['sent', 'Sent'], ['received', 'Received']] as const;
+const filters = [['all', 'All'], ['sent', 'Sent'], ['received', 'Received'], ['bill', 'Bills']] as const;
 
 const History = () => {
   const { transactions, isLoading, error, retry } = useTransactionHistory();
   const [filter, setFilter] = useState<(typeof filters)[number][0]>('all');
-  const rows = filter === 'all' ? transactions : transactions.filter(row => row.transaction_type === filter);
+  const rows = filter === 'all' ? transactions : transactions.filter(row => filter === 'bill' ? isBill(row) : row.transaction_type === filter);
   const newest = isLoading || error ? undefined : groupByMonth(transactions)[0];
   const sent = newest ? sentByPerson(newest.rows) : null;
-  const names = [...new Set((error ? [] : transactions).flatMap(row => row.recipient_name ?? []))].slice(0, 3);
+  const names = [...new Set((error ? [] : transactions).flatMap(row => (!isBill(row) && row.recipient_name) || []))].slice(0, 3);
   return (
     <Screen nav view="history" top={sent ? <h1>{t('History')}</h1> : undefined} title={sent ? undefined : t('History')}
       scene={{ people: names.length > 0 ? names.map(name => ({ key: name, look: lookFor(name), name: name.split(/\s+/)[0] })) : [{ key: 'a', look: LOOKS[2] }, { key: 'b', look: LOOKS[3] }] }}
@@ -31,11 +31,11 @@ const History = () => {
         </ul>
       </>}>
       <div role="group" aria-label={t('Show')} className="ax-pills mb-4">
-        {filters.map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{t(label)}</button>)}
+        {filters.filter(([value]) => value !== 'bill' || transactions.some(isBill)).map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{t(label)}</button>)}
       </div>
       {isLoading ? <p role="status" className="text-app-muted">{t('Loading your transfers…')}</p>
         : error ? <div role="alert"><p>{t("We can't show your transfers right now.")}</p><TextLink onClick={retry}>{t('Try again')}</TextLink></div>
-        : rows.length === 0 ? <p className="text-app-muted">{filter === 'all' ? t('Your transfers will show up here.') : filter === 'sent' ? t("You haven't sent anything yet.") : t("You haven't received anything yet.")}</p>
+        : rows.length === 0 ? <p className="text-app-muted">{filter === 'all' ? t('Your transfers will show up here.') : filter === 'sent' ? t("You haven't sent anything yet.") : filter === 'bill' ? t("You haven't paid any bills yet.") : t("You haven't received anything yet.")}</p>
         : <div className="space-y-5">
           {groupByMonth(rows).map(month => (
             <section key={month.key} aria-label={month.label}>

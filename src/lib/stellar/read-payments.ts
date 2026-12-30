@@ -35,7 +35,8 @@ export async function readPayments(publicKey: string, ownerId: string): Promise<
       id: operation.id, user_id: ownerId, stellar_tx_hash: hash, created_at: operation.created_at,
       completed_at: operation.created_at, amount, from_asset: 'EUR', to_asset: 'EUR', fee: 0,
       status: operation.transaction_successful ? 'completed' : 'failed',
-      transaction_type: from === publicKey ? 'sent' : from === euroIssuer ? 'funding' : 'received',
+      // Money goes to Alprax's own account only for a bill.
+      transaction_type: from === publicKey ? (to === euroIssuer ? 'bill' : 'sent') : from === euroIssuer ? 'funding' : 'received',
       confirmation_id: hash.slice(0, 8), error_message: null, exchange_rate_at_time: null, fees_saved: null, fiat_amount: null,
       fiat_currency: null, memo: null, recipient_country: null, recipient_name: null, transfer_category: null, transfer_purpose: null,
     }];

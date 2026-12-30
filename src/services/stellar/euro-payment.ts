@@ -14,11 +14,12 @@ export function buildEuroPayment(payment: EuroPayment & { issuer: string; sequen
     .build();
 }
 
-/** Accepts only one plain euro payment, exactly as reviewed and signed by its sender. */
-export function readEuroPayment(envelope: string, reviewed: EuroPayment, issuer: string, nowSeconds: number) {
+/** Accepts only one plain euro payment, exactly as reviewed and signed by its sender.
+ * Money goes to Alprax's own account only for a bill, and only a bill's money goes there. */
+export function readEuroPayment(envelope: string, reviewed: EuroPayment, issuer: string, nowSeconds: number, forBill = false) {
   const invalid = () => new Error('Invalid payment');
   if (envelope.length > 4096 || !StrKey.isValidEd25519PublicKey(reviewed.source) || !StrKey.isValidEd25519PublicKey(reviewed.destination)
-    || reviewed.source === reviewed.destination || reviewed.destination === issuer || reviewed.source === issuer) throw invalid();
+    || reviewed.source === reviewed.destination || (reviewed.destination === issuer) !== forBill || reviewed.source === issuer) throw invalid();
   const units = toUnits(reviewed.amount);
   const tx = TransactionBuilder.fromXDR(envelope, Networks.TESTNET);
   if (units <= 0n || !(tx instanceof Transaction) || tx.signatures.length !== 1 || !tx.timeBounds) throw invalid();

@@ -120,6 +120,13 @@ try {
   assert.ok(helpers.every(Boolean));
   await rejects(as('authenticated', lena, `select public.stellar_lend_helper('${lena}')`), /permission denied/);
 
+  // No country has bills until Alprax opens it, and a person can't settle a bill or read the tables.
+  await sql(`update public.profiles set country = 'XK' where id = '${lena}'`);
+  assert.equal(await sql(as('authenticated', lena, 'select public.my_bills()')), '{"saved": [], "payments": [], "companies": [], "countries": []}');
+  await rejects(as('authenticated', lena, `select public.stellar_settle_bill('${lena}', gen_random_uuid(), 'refused', null)`), /permission denied/);
+  await rejects(as('authenticated', lena, 'select * from bills.saved'), /permission denied/);
+  await rejects(as('anon', null, 'select public.my_bills()'), /permission denied/);
+
   // Signed-out visitors reach nothing. Backend records are closed to everyone else.
   await rejects(as('anon', null, 'select * from public.profiles'), /permission denied/);
   await rejects(as('anon', null, 'select public.my_username()'), /permission denied/);

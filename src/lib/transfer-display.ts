@@ -1,5 +1,6 @@
 import type { Database } from '@/integrations/supabase/types';
 import { dateText, t } from '@/lib/language';
+import { billName, isBillKind } from '@/lib/bills';
 import { countryText } from '@/lib/people-text';
 
 export type TransferRow = Database['public']['Tables']['stellar_transactions']['Row'];
@@ -44,7 +45,7 @@ export function transferMoney(row: TransferRow): { amount: number; currency: Mon
 export function transferAmountText(row: TransferRow): string {
   const money = transferMoney(row);
   if (!money) return t('Amount unavailable');
-  const sign = row.transaction_type === 'received' ? '+' : '';
+  const sign = row.transaction_type === 'received' || row.transaction_type === 'bill_refund' ? '+' : '';
   return `${sign}${formatMoney(money.amount, money.currency)}`;
 }
 
@@ -55,9 +56,12 @@ export function transferState(status: string): TransferState {
   return 'checking';
 }
 
+export const isBill = (row: TransferRow): boolean => row.transaction_type === 'bill' || row.transaction_type === 'bill_refund';
+
 export function transferTitle(row: TransferRow): string {
   if (row.transaction_type === 'received') return row.recipient_name || t('Money received');
   if (row.transaction_type === 'sent') return row.recipient_name || t('Money sent');
+  if (isBill(row)) return row.recipient_name || (isBillKind(row.transfer_category) ? billName(row.transfer_category) : t('Bill'));
   if (row.transaction_type === 'funding') return t('Money added');
   return row.recipient_name || t('Transfer');
 }
@@ -69,6 +73,8 @@ export function transferDetail(row: TransferRow): string {
   if (state === 'checking') return t('Still checking, {day}', { day });
   if (row.transaction_type === 'received') return t('Received {day}', { day });
   if (row.transaction_type === 'sent') return row.recipient_country ? t('To {country}, {day}', { country: countryText(row.recipient_country) ?? '', day }) : t('Sent {day}', { day });
+  if (row.transaction_type === 'bill') return t('Bill, {day}', { day });
+  if (row.transaction_type === 'bill_refund') return t('Money returned, {day}', { day });
   return day;
 }
 

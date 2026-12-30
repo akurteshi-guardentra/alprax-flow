@@ -1,6 +1,7 @@
 
 import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
+import { readBills } from '@/lib/read-bills';
 import { readPayments } from '@/lib/stellar/read-payments';
 
 type StellarTransactionTable = Database['public']['Tables']['stellar_transactions'];
@@ -67,6 +68,21 @@ const readSenders = async (): Promise<Map<string, string>> => {
   }
 };
 
+/** What the bills on the ledger were for, by payment and by refund. Without an answer, History shows them without a name. */
+type BillRow = Pick<StellarTransactionTable['Row'], 'transaction_type' | 'memo' | 'transfer_category' | 'recipient_name' | 'recipient_country'>;
+const readBillRows = async (): Promise<Map<string, BillRow>> => {
+  const rows = new Map<string, BillRow>();
+  try {
+    const { payments } = await readBills(AbortSignal.timeout(8_000));
+    for (const { id, kind, name, country, hash, refund_hash } of payments) {
+      const about = { memo: id, transfer_category: kind, recipient_name: name, recipient_country: country };
+      rows.set(hash, { ...about, transaction_type: 'bill' });
+      if (refund_hash) rows.set(refund_hash, { ...about, transaction_type: 'bill_refund' });
+    }
+  } catch { /* Shown without a name. */ }
+  return rows;
+};
+
 /** Payments on the ledger, plus the owner's saved rows. Users can write the saved
  * rows, so for a payment that is on the ledger they add only its name and country.
  * Saved rows have no account column, so they cover all of the owner's accounts. */
@@ -84,7 +100,11 @@ export const getEnhancedTransactionHistory = async (publicKey: string, expectedO
     if (error || !Array.isArray(transactions) || transactions.some(row => row.user_id !== ownerId)) throw new Error('History unavailable');
     const saved = new Map(transactions.map(row => [row.stellar_tx_hash, row]));
     const [ledger, senders] = await Promise.all([readPayments(publicKey, ownerId), readSenders()]);
+    // Only for someone who has paid a bill, so nobody else waits for it.
+    const bills = ledger.some(payment => payment.transaction_type === 'bill') ? await readBillRows() : new Map<string, BillRow>();
     const payments = ledger.map(payment => {
+      const bill = bills.get(payment.stellar_tx_hash);
+      if (bill || payment.transaction_type === 'bill') return { ...payment, ...bill };
       if (payment.transaction_type === 'received') return { ...payment, recipient_name: senders.get(payment.stellar_tx_hash) ?? null };
       const known = saved.get(payment.stellar_tx_hash);
       return known ? { ...payment, id: known.id, recipient_name: known.recipient_name, recipient_country: known.recipient_country } : payment;

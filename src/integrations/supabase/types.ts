@@ -1989,6 +1989,10 @@ export type Database = {
         Returns: { id: string; body: string; sent_at: string; answer: string | null; answered_at: string | null }[]
       }
       my_notices: { Args: never; Returns: Json }
+      my_bills: { Args: never; Returns: Json }
+      set_bill_country: { Args: { p_country: string; p_on: boolean }; Returns: undefined }
+      save_bill: { Args: { p_bill: string; p_name: string }; Returns: undefined }
+      forget_bill: { Args: { p_saved: string }; Returns: undefined }
       read_my_notices: { Args: { p_until: string }; Returns: undefined }
       send_help_message: { Args: { p_text: string }; Returns: string }
       switch_notice: { Args: { p_kind: string; p_on: boolean }; Returns: undefined }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { reloadOnce } from '@/app-pages';
@@ -10,7 +10,8 @@ import { confirmOnDevice } from '@/lib/native/app-lock';
 import { formatMoney } from '@/lib/transfer-display';
 import type { EuroOrder, SendOutcome } from '@/lib/send-euros';
 import { t } from '@/lib/language';
-import { toPerson } from '@/lib/people-text';
+import { countryText, toPerson } from '@/lib/people-text';
+import { euroIssuer } from '@/services/stellar/euro-config';
 import { lookFor } from './scenery/looks';
 import { SendingBlock } from './SendingBlock';
 import { SlideToSend } from './SlideToSend';
@@ -19,20 +20,20 @@ import { Actions, AppButton, CostList, Note, Screen, TextLink } from './ui';
 // Loaded here, because it brings the whole Stellar SDK. The check before sending needs it first, so a reload never interrupts a payment.
 const money = () => import('@/lib/send-euros').catch(reloadOnce);
 
-interface Props {
-  person: { name: string; detail?: string; handle?: string; address?: string | null };
-  cents: number; onBack: () => void;
-}
+type Person = { name: string; detail?: string; handle?: string; address?: string | null };
+/** What to pay instead of sending to a person. The money goes to Alprax, which passes it on. */
+type BillToPay = { id: string; name: string; country: string; lines: { label: string; value: ReactNode }[] };
+interface Props { person: Person; bill?: BillToPay; cents: number; onBack: () => void }
 
-/** Step 3 on the dev site: a last check, then one slide sends test euros. */
-export function CheckAndSend(props: Props) {
+/** The last step on the dev site: a check, then one slide sends test euros to a person or pays a bill. */
+export function CheckAndSend({ person, bill, ...props }: Omit<Props, 'person' | 'bill'> & ({ person: Person; bill?: undefined } | { person?: undefined; bill: BillToPay })) {
   const { user } = useAuth();
   const { publicKey } = useStellarAccount();
   // A different account starts over, so nothing shown for one can be sent by another.
-  return <Check key={`${user?.id}:${publicKey}`} {...props} ownerId={user?.id} source={publicKey} />;
+  return <Check key={`${user?.id}:${publicKey}`} {...props} bill={bill} person={bill ? { name: bill.name, detail: bill.country, address: euroIssuer } : person} ownerId={user?.id} source={publicKey} />;
 }
 
-function Check({ person, cents, onBack, ownerId, source }: Props & { ownerId?: string; source?: string }) {
+function Check({ person, bill, cents, onBack, ownerId, source }: Props & { ownerId?: string; source?: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [state, setState] = useState<'idle' | 'sending' | 'asking' | Exclude<SendOutcome['kind'], 'arrived'>>('idle');
@@ -46,7 +47,7 @@ function Check({ person, cents, onBack, ownerId, source }: Props & { ownerId?: s
   const block = useSendingBlock();
   const busy = state === 'sending' || state === 'asking';
   const unsure = state === 'checking' || state === 'asking';
-  const order = ownerId && source && person.address ? { ownerId, source, destination: person.address, cents } : null;
+  const order = ownerId && source && person.address ? { ownerId, source, destination: person.address, cents, ...(bill && { bill: bill.id }) } : null;
   const { data: quote, isError, isFetching, refetch } = useQuery({
     queryKey: ['euro-quote', order],
     enabled: !!order && !busy && !unsure,
@@ -62,7 +63,7 @@ function Check({ person, cents, onBack, ownerId, source }: Props & { ownerId?: s
     setState(kind);
     const { sendEuros, checkEuros, rememberRecipient } = await money();
     // In the phone apps only: their fingerprint, face or phone code, right before the payment is signed.
-    if (kind === 'sending' && !await confirmOnDevice(t('Send {amount}', { amount: formatMoney(order.cents / 100, 'EUR') }))) {
+    if (kind === 'sending' && !await confirmOnDevice(t(bill ? 'Pay {amount}' : 'Send {amount}', { amount: formatMoney(order.cents / 100, 'EUR') }))) {
       if (work.current !== controller) return;
       work.current = null;
       setSlid(0);
@@ -70,7 +71,7 @@ function Check({ person, cents, onBack, ownerId, source }: Props & { ownerId?: s
       return setState('idle');
     }
     const outcome = await (kind === 'sending' ? sendEuros(order, assertCurrent, controller.signal) : checkEuros(order, controller.signal));
-    if (outcome.kind === 'arrived') await rememberRecipient(order, outcome.hash, { name: person.name, country: person.detail });
+    if (outcome.kind === 'arrived' && !bill) await rememberRecipient(order, outcome.hash, { name: person.name, country: person.detail });
     if (work.current !== controller) return;
     work.current = null;
     if (outcome.kind !== 'arrived') {
@@ -79,7 +80,8 @@ function Check({ person, cents, onBack, ownerId, source }: Props & { ownerId?: s
       if (outcome.kind === 'refused') setRefusal(outcome.reason);
       return setState(outcome.kind);
     }
-    for (const queryKey of [['transaction-history'], ['stellar', 'account'], ['user-account']]) void queryClient.invalidateQueries({ queryKey });
+    for (const queryKey of [['transaction-history'], ['stellar', 'account'], ['user-account'], ['bills']]) void queryClient.invalidateQueries({ queryKey });
+    if (bill) return navigate(`/bills/${bill.id}`, { replace: true });
     navigate(`/history/${outcome.hash}`, { replace: true, state: { sentTo: { name: person.name, country: person.detail, address: person.address, currency: 'EUR' } } });
   };
   const send = () => {
@@ -92,11 +94,11 @@ function Check({ person, cents, onBack, ownerId, source }: Props & { ownerId?: s
   const first = person.name.includes('@') ? null : person.name.trim().split(/\s+/)[0];
   const ready = quote?.kind === 'ready';
   return (
-    <Screen sheet view="amount" top={<p>{t('Step 3 of 3')}</p>} onBack={busy ? undefined : onBack}
+    <Screen sheet view="amount" top={<p>{bill ? t('Step 2 of 2') : t('Step 3 of 3')}</p>} onBack={busy ? undefined : onBack}
       scene={{ flight: { from: 0, to: slid * 0.72 }, other: { look: lookFor(person.name), town: townOf(person.detail) } }}
-      hero={<><h1>{sum}</h1><p className="ax-sub">{toPerson(person.name, person.detail)}</p></>}>
-      <h2>{t('Check and send')}</h2>
-      <CostList lines={[
+      hero={<><h1>{sum}</h1><p className="ax-sub">{bill ? t('{bill} in {country}', { bill: bill.name, country: countryText(bill.country) ?? '' }) : toPerson(person.name, person.detail)}</p></>}>
+      <h2>{bill ? t('Check and pay') : t('Check and send')}</h2>
+      <CostList lines={bill ? [...bill.lines, { label: t('Fee'), value: formatMoney(0, 'EUR') }] : [
         ...(person.handle ? [{ label: person.handle.startsWith('@') ? t('Their username') : t('Their email'), value: person.handle }] : []),
         { label: first ? t('{name} gets', { name: first }) : t('They get'), value: sum },
         { label: t('Fee'), value: formatMoney(0, 'EUR') }, { label: t('Money'), value: t('Test money') },
@@ -114,14 +116,15 @@ function Check({ person, cents, onBack, ownerId, source }: Props & { ownerId?: s
           : quote?.kind === 'too-little' ? <Note role="status" title={t("That's more than you can send")}>{t('Go back and choose a smaller amount.')}</Note>
           : isError && !isFetching ? <Note role="alert" title={t("We can't check this right now")}>{t('Nothing was sent.')}{' '}<TextLink onClick={() => void refetch()}>{t('Try again')}</TextLink></Note>
           : !ready ? <Note role="status" title={t('One moment…')} />
-          : <Note title={t('This is test money')}>{t('It has no real value. Check the name and the amount, then send.')}</Note>}
+          : <Note title={t('This is test money')}>{bill ? t('No real bill is paid.') : t('It has no real value. Check the name and the amount, then send.')}</Note>}
       </div>
       {unsure ? (
         <Actions>
           <AppButton disabled={busy} onClick={() => void run('asking')}>{busy ? t('Checking…') : t('Check again')}</AppButton>
-          <AppButton tone="secondary" disabled={busy} onClick={() => navigate('/history')}>{t('Go to history')}</AppButton>
+          <AppButton tone="secondary" disabled={busy} onClick={() => navigate(bill ? '/bills' : '/history')}>{bill ? t('Go to your bills') : t('Go to history')}</AppButton>
         </Actions>
-      ) : <SlideToSend key={attempt} disabled={!ready || busy || !!block} label={t('Send {amount}', { amount: sum })} hint={busy ? t('Sending…') : ready && !block ? undefined : t('Not ready yet')} onProgress={setSlid} onSend={send} />}
+      ) : <SlideToSend key={attempt} disabled={!ready || busy || !!block} label={t(bill ? 'Pay {amount}' : 'Send {amount}', { amount: sum })} again={bill && t('Press again to pay')}
+        hint={busy ? t('Sending…') : !ready || block ? t('Not ready yet') : bill ? t('Slide to pay') : undefined} onProgress={setSlid} onSend={send} />}
     </Screen>
   );
 }

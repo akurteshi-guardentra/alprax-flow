@@ -70,12 +70,12 @@ jobs:
         if: steps.token.outputs.ready
         run: |
           query() { supabase db query --workdir "$RUNNER_TEMP/dev" --remote="$SUPABASE_PROJECT" --yes --output-format json "$@"; }
-          add() { # Adds a migration once, all or nothing.
+          add() { # Adds a migration once, all or nothing. With $3, this SQL too.
             found=$(query --read-only "select case when to_regclass('$1') is null then 'part-missing' else 'part-present' end as part")
             case "$found" in
               *part-present*) echo "$2 is already there" ;;
               *part-missing*)
-                { echo 'begin;'; cat "supabase/migrations/$2"; echo 'commit;'; } > "$RUNNER_TEMP/migration.sql"
+                { echo 'begin;'; cat "supabase/migrations/$2"; echo "${3:-}"; echo 'commit;'; } > "$RUNNER_TEMP/migration.sql"
                 query --file "$RUNNER_TEMP/migration.sql"
                 echo "Added $2" ;;
               *) echo "::error::Could not check for $2"; exit 1 ;;
@@ -94,6 +94,8 @@ jobs:
           add stellar_payments.attempts_received 20261228010000_payment_senders.sql
           add stellar_payments.wallets_owner 20261228015000_faster_lookups.sql
           add stellar_payments.helpers 20261228020000_opening_helpers.sql
+          # Every country starts closed. Kosovo's made-up bills open here, on dev only.
+          add bills.countries 20261230100000_bill_payments.sql "update bills.countries set open = true where code = 'XK';"
           # These add no table and are safe to repeat. The second needs the first.
           for name in 20261227110000_close_unused_browser_writes 20261227180000_business_badge_and_family_reads 20261229110000_payment_news; do
             { echo 'begin;'; cat "supabase/migrations/$name.sql"; echo 'commit;'; } > "$RUNNER_TEMP/migration.sql"
@@ -165,7 +167,7 @@ jobs:
         if: steps.token.outputs.ready
         run: |
           sleep 10
-          for path in stellar-payments/reserve stellar-payments/pay stellar-payments/account/open stellar-payments/check find-user-by-email wallet-encryption-key identity-check/start identity-check/result sign-in-recovery/new sign-in-recovery/use; do
+          for path in stellar-payments/reserve stellar-payments/pay stellar-payments/account/open stellar-payments/check stellar-payments/bills/look-up stellar-payments/bills/pay stellar-payments/bills/progress find-user-by-email wallet-encryption-key identity-check/start identity-check/result sign-in-recovery/new sign-in-recovery/use; do
             status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $DEV_SITE" -H 'Content-Type: application/json' \
               -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$path")
             echo "$path: $status"

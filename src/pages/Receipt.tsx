@@ -1,11 +1,11 @@
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { SavePerson } from '@/components/app/SavePerson';
 import { lookFor } from '@/components/app/scenery/looks';
 import { AppButton, CostList, Note, Screen, TextLink } from '@/components/app/ui';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
 import { townOf } from '@/lib/land';
 import { shareText } from '@/lib/share';
-import { formatMoney, transferMoney, transferState, type TransferRow } from '@/lib/transfer-display';
+import { formatMoney, isBill, transferMoney, transferState, type TransferRow } from '@/lib/transfer-display';
 import { countryText } from '@/lib/people-text';
 import { dateText, t } from '@/lib/language';
 
@@ -34,6 +34,8 @@ const Receipt = () => {
       </Screen>
     );
   }
+
+  if (isBill(row)) return <Navigate to={row.memo ? `/bills/${row.memo}` : '/bills'} replace />;
 
   const state = transferState(row.status);
   const money = transferMoney(row);

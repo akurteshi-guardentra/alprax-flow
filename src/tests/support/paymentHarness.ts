@@ -30,6 +30,8 @@ export async function createPaymentHarness(ledgerFetch: typeof fetch, treasury =
     alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;`);
   await db.exec(`create schema auth; grant usage on schema auth to authenticated;
     create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, phone text, phone_confirmed_at timestamptz);
+    alter table auth.users add created_at timestamptz, add last_sign_in_at timestamptz, add raw_user_meta_data jsonb;
+    create table auth.sessions(id uuid primary key default gen_random_uuid(), user_id uuid not null);
     create table auth.mfa_factors(user_id uuid, status text);
     create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $$;
     create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
@@ -37,8 +39,9 @@ export async function createPaymentHarness(ledgerFetch: typeof fetch, treasury =
     create table public.stellar_accounts(user_id uuid, public_key text);`);
   for (const name of ['20261225090000_stellar_payments', '20261225120000_find_person', '20261226150000_usernames', '20261226170000_identity_checks',
     '20261226210000_identity_check_problems', '20261227170000_id_check_before_sending', '20261227171000_payment_monitoring', '20261227200000_euro_payments',
-    '20261228020000_opening_helpers'])
+    '20261227150000_messages_notices_and_account', '20261228010000_payment_senders', '20261228020000_opening_helpers', '20261229110000_payment_news', '20261230100000_bill_payments'])
     await db.exec(await readFile(`supabase/migrations/${name}.sql`, 'utf8'));
+  await db.exec(`update bills.countries set open = true where code = 'XK'`); // As on the dev site.
   await db.exec(`alter table identity_checks.test_accounts drop constraint test_accounts_owner_fkey`); // Its owners need no sign-in here.
   const exclusive = mutex();
   // Answers like Supabase's rpc(): JSON rows, or the bare value of a scalar function.

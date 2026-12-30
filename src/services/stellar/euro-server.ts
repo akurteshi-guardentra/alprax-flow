@@ -7,24 +7,20 @@ import { readEuroPayment } from './euro-payment';
 import { euroName } from './euro';
 import type { createStellarRecoveryRuntime } from './recovery-runtime';
 import type { Treasury } from './treasury';
+import type { BillCollector } from './bill-collector';
+import { createBillRoutes } from './bill-server';
+import { refusalReason, refused, type Call } from './server-answers';
 
 type Recovery = ReturnType<typeof createStellarRecoveryRuntime>;
-type Dependencies = { auth: VerifiedAuthClient; rpc: AttemptRpc; treasury: Treasury; recover: Recovery; nowSeconds: () => number };
-type Call = { owner: string; token: string; signal: AbortSignal; body: Record<string, string> };
+type Dependencies = { auth: VerifiedAuthClient; rpc: AttemptRpc; treasury: Treasury; recover: Recovery; nowSeconds: () => number;
+  /** Takes the money for bills to the companies. */
+  collector: BillCollector };
 
 const network = Networks.TESTNET;
 /** Time to answer the person's browser before an opening runs out. */
 const OPENING_SECONDS = 120;
-const refused = (reason: string) => ({ status: 'refused', reason });
-
-/** The database refuses a payment with this code and gives the reason as detail. */
-function refusalReason(error: unknown): string | null {
-  const { code, details, detail } = (error ?? {}) as { code?: string; details?: string; detail?: string };
-  return code === 'AX001' ? details ?? detail ?? 'refused' : null;
-}
-
 /** Test euros without XLM: opening an account, and paying from it. */
-export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: Dependencies) {
+export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds, collector }: Dependencies) {
   const verifyOwner = createVerifiedOwnerVerifier(auth);
 
   async function call(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -87,24 +83,25 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
     return { status: 'ready' };
   }
 
-  async function pay({ owner, token, signal, body }: Call) {
+  /** Sends a signed payment once. A bill has its own way of being recorded, and Alprax itself gets the money. */
+  async function send({ owner, token, signal, body }: Call, bill?: { reserve: string; args: Record<string, unknown> }) {
     const { source, destination, amount } = body;
-    const payment = readEuroPayment(body.envelope, { source, destination, amount }, treasury.publicKey, nowSeconds());
+    const payment = readEuroPayment(body.envelope, { source, destination, amount }, treasury.publicKey, nowSeconds(), !!bill);
     const settle = (attempt: { attemptId?: string; hash?: string }) => recover({ token, source, signal, ...attempt });
     // A repeated request finds its own payment, whatever became of it.
     const known = await settle({ hash: payment.hash });
     if (known.status !== 'absent' && known.status !== 'unresolved') return known;
     if (known.status === 'absent') {
       if (known.open) return refused('waiting');
-      const [sender, receiver] = await Promise.all([treasury.account(source), treasury.account(destination)]);
+      const [sender, receiver] = await Promise.all([treasury.account(source), bill ? null : treasury.account(destination)]);
       if (!sender?.cosigned || sender.euros === null) return refused('not-open');
-      if (receiver?.euros == null) return refused('cannot-receive');
+      if (!bill && receiver?.euros == null) return refused('cannot-receive');
       if (sender.euros < BigInt(payment.units)) return refused('too-little');
       if (BigInt(sender.sequence) + 1n !== BigInt(payment.sequence)) return refused('retry');
     }
     let reservation: Record<string, unknown>;
     try {
-      reservation = await call('reserve_attempt', { p_owner: owner, p_network: network, p_source: source, p_destination: destination,
+      reservation = await call(bill?.reserve ?? 'reserve_attempt', { ...bill?.args, p_owner: owner, p_network: network, p_source: source, p_destination: destination,
         p_hash: payment.hash, p_amount: payment.units, p_fee: payment.fee, p_sequence: payment.sequence, p_max_time: payment.maxTime,
         p_asset: euroName(treasury.publicKey) });
     } catch (error) {
@@ -158,11 +155,15 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds }: D
     catch { return reply(503, { status: 'unresolved' }); }
   };
 
+  const bills = createBillRoutes({ call, send, recover, treasury, collector, nowSeconds });
   return {
     '/account/prepare': route(['source'], prepare),
     '/account/open': route(['source', 'envelope'], open),
-    '/pay': route(['source', 'destination', 'amount', 'envelope'], pay),
+    '/pay': route(['source', 'destination', 'amount', 'envelope'], call => send(call)),
     '/check': route(['source', 'hash'], check),
     '/limits': route([], limits),
+    '/bills/look-up': route(['company', 'code'], bills.lookUp),
+    '/bills/pay': route(['source', 'bill', 'envelope'], bills.pay),
+    '/bills/progress': route(['bill'], bills.progress),
   };
 }

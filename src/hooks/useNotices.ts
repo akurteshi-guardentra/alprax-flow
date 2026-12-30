@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 
-const KINDS = ['arrived', 'delivered', 'sign_in', 'answer'] as const;
+const KINDS = ['arrived', 'delivered', 'sign_in', 'answer', 'bill_paid', 'bill_returned'] as const;
 export type NoticeKind = typeof KINDS[number];
 export type SwitchedKind = Extract<NoticeKind, 'arrived' | 'delivered'>;
 export interface Notice { id: string; kind: NoticeKind; person: string | null; at: string; new: boolean }

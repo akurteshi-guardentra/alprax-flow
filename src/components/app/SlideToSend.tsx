@@ -3,9 +3,9 @@ import { ArrowRight } from 'lucide-react';
 import { t } from '@/lib/language';
 
 /** Slide the swallow's letter across to send, or press the button twice. A single tap never sends. */
-export function SlideToSend({ label, hint = t('Slide to send'), disabled = false, onProgress, onSend }: {
+export function SlideToSend({ label, hint = t('Slide to send'), again = t('Press again to send'), disabled = false, onProgress, onSend }: {
   /** What the button does, for example "Send €50.00". */
-  label: string; hint?: string; disabled?: boolean;
+  label: string; hint?: string; /** Shown after the first press. */ again?: string; disabled?: boolean;
   /** 0 to 1 while it is being dragged, so the swallow can follow. */
   onProgress?: (part: number) => void;
   onSend: () => void;
@@ -50,7 +50,7 @@ export function SlideToSend({ label, hint = t('Slide to send'), disabled = false
 
   return (
     <div ref={track} className="ax-slide">
-      <span aria-live="polite">{armed && !disabled ? t('Press again to send') : hint}</span>
+      <span aria-live="polite">{armed && !disabled ? again : hint}</span>
       <button ref={knob} type="button" aria-label={label} disabled={disabled} onPointerDown={start} onPointerMove={slide}
         onPointerUp={() => stop(true)} onPointerCancel={() => stop(false)} onBlur={() => setArmed(false)} onClick={press}>
         <ArrowRight aria-hidden className="h-6 w-6" strokeWidth={2.4} />

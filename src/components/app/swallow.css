@@ -324,7 +324,7 @@ a:hover > .ax-face, button:hover > .ax-face { transform: scale(1.08) rotate(-4de
   .ax[data-sheet] .ax-sc { padding-bottom: 36px; }
   .ax[data-sheet] .ax-layer, .ax[data-sheet] .ax-bird, .ax[data-sheet] .ax-ground { display: none; }
   .ax[data-sheet] .ax-in { padding-block: 10px; }
-  .ax[data-sheet] .ax-sum div { padding: 5px 0; }
+  .ax[data-sheet] .ax-sum div, .ax[data-view='form'] .ax-sum div { padding: 5px 0; }
   .ax-note { padding: 8px 14px; font-size: 13.5px; }
   .ax-qr { width: 18vh; }
   .ax-portrait, .ax[data-view='form'] .ax-sub, .ax[data-view='form'] .ax-sun { display: none; }

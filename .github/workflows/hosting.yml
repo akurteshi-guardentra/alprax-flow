@@ -68,6 +68,8 @@ jobs:
       - run: npm ci --ignore-scripts
 
       - name: Build
+        env:
+          PREVIEW: ${{ github.event.pull_request.number }}
         run: |
           # Without settings of its own, dev uses the project in .env.
           if [ -z "$VITE_SUPABASE_URL" ]; then
@@ -79,10 +81,15 @@ jobs:
           fi
           # ID checks run only on dev, in the provider's test mode.
           if [ "$TARGET" = dev ]; then export VITE_ENABLE_TEST_ID_CHECK=true; fi
+          # The owner's real-money test: only on dev, and only while its switch is on.
+          if [ "$TARGET" = dev ] && [ -z "$PREVIEW" ] && [ "$(jq -r .state supabase/real-money-test/switch.json)" = on ]; then
+            VITE_REAL_MONEY_TEST_KEY=$(jq -er .treasuryKey supabase/real-money-test/switch.json)
+            export VITE_REAL_MONEY_TEST_KEY
+          fi
           npm run build
           echo "{\"commit\":\"$GITHUB_SHA\"}" > dist/version.json
           if [ "$TARGET" != prod ]; then
-            printf '  X-Robots-Tag: noindex\n' >> dist/_headers
+            sed -i '1a\  X-Robots-Tag: noindex' dist/_headers # Line 1 is the block for every page.
           fi
 
       - name: Deploy

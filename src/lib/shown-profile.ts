@@ -15,3 +15,10 @@ export async function updateShownProfile({ fullName, country, language }: { full
   const { error } = await supabase.auth.updateUser({ data });
   if (error) throw new Error('Shown profile update unavailable');
 }
+
+/** The name and country given at sign-up, for whichever of the two the profile doesn't have yet. */
+export function givenAtSignUp(details: Record<string, unknown> | undefined, profile: { full_name?: string | null; country?: string | null }): { full_name?: string; country?: string } {
+  const said = (key: string) => { const value = details?.[key]; return typeof value === 'string' ? value.trim().slice(0, 100) : ''; };
+  const name = [said('first_name'), said('last_name')].filter(Boolean).join(' '), country = said('country');
+  return { ...(!profile.full_name?.trim() && name ? { full_name: name } : {}), ...(!profile.country && country ? { country } : {}) };
+}

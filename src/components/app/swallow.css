@@ -128,6 +128,7 @@ a:hover > .ax-face, button:hover > .ax-face { transform: scale(1.08) rotate(-4de
 .ax-sum div:last-child { border: 0; }
 .ax-sum dt { color: var(--ax-mute); }
 .ax-sum dd { min-width: 0; overflow-wrap: anywhere; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.ax h1[tabindex='-1']:focus { outline: none; }
 .ax-note { padding: 15px 18px; border-radius: 22px; background: var(--ax-soft); font-size: 15px; }
 .ax-note b { display: block; font-weight: 700; }
 .ax-code input { width: 100%; height: 66px; text-align: center; font-weight: 800; font-size: 30px !important; letter-spacing: .32em; text-indent: .32em; }
@@ -230,6 +231,8 @@ a:hover > .ax-face, button:hover > .ax-face { transform: scale(1.08) rotate(-4de
   .ax { display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; background: var(--ax-card); scrollbar-width: none; }
   .ax::-webkit-scrollbar { display: none; }
   .ax:not([data-nav]) { z-index: 40; }
+  /* Behind such a screen nobody sees the menu, so the keyboard and screen readers must not find it either. */
+  body:has(.ax:not([data-nav])) .ax-nav { visibility: hidden; }
   .ax[data-nav] { bottom: calc(82px + env(safe-area-inset-bottom)); }
   .ax-hero { position: relative; inset: auto; flex: none; }
   .ax[data-view='home'] .ax-hero { min-height: 528px; }

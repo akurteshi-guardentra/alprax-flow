@@ -3,6 +3,7 @@
  * Manages accounts without exposing Stellar details
  */
 
+import { givenAtSignUp } from '@/lib/shown-profile';
 import { supabase } from '@/integrations/supabase/client';
 import { readEuros } from '@/lib/stellar/read-euros';
 import { eurosEnabled } from '@/services/stellar/euro-config';
@@ -72,9 +73,7 @@ export class AbstractAccountService {
   private static async fillProfile(userId: string, profile: { full_name: string | null; country: string | null }, token: string): Promise<void> {
     const { data: { user } } = await supabase.auth.getUser();
     if (user?.id !== userId) return;
-    const said = (key: string) => { const value: unknown = user.user_metadata?.[key]; return typeof value === 'string' ? value.trim().slice(0, 100) : ''; };
-    const name = [said('first_name'), said('last_name')].filter(Boolean).join(' '), country = said('country');
-    const missing = { ...(!profile.full_name?.trim() && name ? { full_name: name } : {}), ...(!profile.country && country ? { country } : {}) };
+    const missing = givenAtSignUp(user.user_metadata, profile);
     if (Object.keys(missing).length === 0) return;
     // A failure leaves them to be typed in under "Your details". The account works without them.
     const { error } = await supabase.from('profiles').update(missing).eq('id', userId).setHeader('Authorization', `Bearer ${token}`);

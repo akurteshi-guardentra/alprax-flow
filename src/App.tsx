@@ -25,6 +25,7 @@ import { AppLock } from "@/components/app/AppLock";
 import { IdCheckReturn } from "@/components/app/IdCheckReturn";
 import { setMe } from "@/components/app/scenery/looks";
 import { eurosEnabled } from "@/services/stellar/euro-config";
+import { realMoneyKey } from "@/services/real-money/config";
 import { landOf } from "@/lib/land";
 import { setMoneyLocale } from "@/lib/transfer-display";
 import { t, useLanguage } from "@/lib/language";
@@ -45,6 +46,7 @@ const DeleteAccount = page(() => import("./pages/DeleteAccount"));
 const YourData = page(() => import("./pages/YourData"));
 const Setup2FA = page(() => import("./pages/Setup2FA"));
 const KYC = page(() => import("./pages/KYC"));
+const RealMoney = page(() => import("./pages/RealMoney"));
 const PaymentReview = page(() => import("./pages/PaymentReview"));
 const SystemHealth = page(() => import("./pages/SystemHealth"));
 const TestDashboard = page(() => import("./pages/TestDashboard"));
@@ -72,7 +74,7 @@ const MOVED: Record<string, string> = {
 };
 
 /** Pages in the new look, which carry the menu on computers as well. */
-const REDESIGNED = ['/dashboard', '/send-money', '/receive-money', '/history', '/profile', '/help', '/contacts', '/kyc', '/review-payments', '/add-funds', '/setup-2fa', '/bills', '/privacy', '/delete-account'];
+const REDESIGNED = ['/dashboard', '/send-money', '/receive-money', '/history', '/profile', '/help', '/contacts', '/kyc', '/review-payments', '/real-money', '/add-funds', '/setup-2fa', '/bills', '/privacy', '/delete-account'];
 
 const RouteAwareMobileNav: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
   const { pathname } = useLocation();
@@ -197,6 +199,7 @@ const AppContent = () => {
                     <Route path="/bills/pay/:company" element={<AuthGuard requireAuth={true}><PayBill /></AuthGuard>} />
                     <Route path="/bills/:id" element={<AuthGuard requireAuth={true}><BillReceipt /></AuthGuard>} />
                   </>}
+                  {realMoneyKey && <Route path="/real-money" element={<AuthGuard requireAuth={true}><RealMoney /></AuthGuard>} />}
                   <Route path="/settings" element={<Navigate to="/profile" replace />} />
                   <Route path="/privacy" element={<Privacy />} />
                   <Route path="/delete-account" element={<DeleteAccount />} />

@@ -113,7 +113,7 @@ jobs:
           done
           # WALLET_MASTER_KEY is made by a person and kept in a safe place too: without it
           # no saved wallet can ever be opened again. So it is never made here. The
-          # function looks for it before it looks at who is asking.
+          # function looks for its lock keys before it looks at who is asking.
           answer=$(curl -sS -X POST -H 'Authorization: Bearer nobody' \
             "https://$SUPABASE_PROJECT.supabase.co/functions/v1/wallet-encryption-key")
           case "$answer" in

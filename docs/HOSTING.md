@@ -75,7 +75,8 @@ To set prod up, once:
    environment to the branch `main`.
 3. Make a long random `WALLET_MASTER_KEY`, keep a copy in a password manager, and
    save it in Supabase under Edge Functions > Secrets. Use a different one from
-   dev. If it is lost or changed, no saved wallet can be opened again.
+   dev. If it is lost or changed, no saved wallet can be opened again. It can be
+   replaced, but only as described under "Wallet keys".
 4. Set `PROD_ENABLED` to `true`, then merge `develop` into `main`.
 5. Once the site is up, set `PROD_URL` to start the hourly test.
 
@@ -93,6 +94,32 @@ team, so prod needs an outside one. Its settings are in
 3. Save the service's key as the secret `EMAIL_SERVICE_KEY` in the environment `prod`.
 4. Run "Prod backend" from `main`. Without the key it changes nothing:
    on the free plan Supabase refuses our own texts until an outside service sends them.
+
+### Wallet keys
+
+Each person has a random wallet key. `wallet_keys.keys` stores it only in locked form, and
+only the function `wallet-encryption-key` holds the lock keys, as Edge Function secrets:
+`WALLET_MASTER_KEY` is lock key 1, `WALLET_LOCK_KEY_2` is lock key 2, and so on. The newest
+one is used. Wallets from before 30 December 2026 keep the key they had, stored the same way.
+
+To replace the lock key, for example because someone may have seen it:
+
+1. Make a random secret of at least 32 characters and keep a copy in a password manager.
+2. Save it in Supabase under Edge Functions > Secrets with the next number, such as
+   `WALLET_LOCK_KEY_2`. Keep the older ones.
+3. Each time somebody opens a wallet, up to 20 others move to the new lock key too. In the
+   SQL editor, `select public.wallet_keys_waiting(2, 20)` shows who still has to move.
+4. Remove the older secret only when that answers `[]`. Keep its copy as long as you keep
+   database backups from before.
+
+This protects against a lock key that leaks, not against someone who already has both the
+lock key and a copy of the database: then the money has to move to new wallets.
+
+- A changed or missing lock key makes the function stop, so that nothing gets locked with it.
+- Emergency stop: `update wallet_keys.settings set open = false;` hands out no more keys, so
+  nobody can sign a payment. `true` opens it again.
+- `wallet_keys.openings` shows whose key was handed out, and when, for 90 days.
+- Never go back to the function from before 30 December 2026: it can't open newer wallets.
 
 ### New migrations
 

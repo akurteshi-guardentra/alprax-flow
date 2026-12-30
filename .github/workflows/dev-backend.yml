@@ -96,6 +96,7 @@ jobs:
           add stellar_payments.helpers 20261228020000_opening_helpers.sql
           # Every country starts closed. Kosovo's made-up bills open here, on dev only.
           add bills.countries 20261230100000_bill_payments.sql "update bills.countries set open = true where code = 'XK';"
+          add wallet_keys.keys 20261230160000_wallet_keys.sql
           # These add no table and are safe to repeat. The second needs the first.
           for name in 20261227110000_close_unused_browser_writes 20261227180000_business_badge_and_family_reads 20261229110000_payment_news 20261229170000_clean_profile_names; do
             { echo 'begin;'; cat "supabase/migrations/$name.sql"; echo 'commit;'; } > "$RUNNER_TEMP/migration.sql"
@@ -140,17 +141,10 @@ jobs:
             )
           done
 
-      # Existing wallets can be opened only if a user's key stays the same.
-      - name: Check that the live wallet key is made the same way
+      # Existing wallets open only if the calculated key stays the same.
+      - name: Check that wallets from before still open
         if: steps.token.outputs.ready
-        run: |
-          mkdir -p "$RUNNER_TEMP/live/supabase"
-          printf 'project_id = "%s"\n' "$SUPABASE_PROJECT" > "$RUNNER_TEMP/live/supabase/config.toml"
-          supabase functions download wallet-encryption-key --workdir "$RUNNER_TEMP/live" --remote="$SUPABASE_PROJECT" --use-api --yes
-          live=$(find "$RUNNER_TEMP/live" -path '*wallet-encryption-key*' -name index.ts | head -1)
-          echo "Live version: $(git hash-object "$live")"
-          key() { sed -n '/new TextEncoder()/,/JSON.stringify({ key/p' "$1"; }
-          [ -n "$(key "$live")" ] && diff <(key "$live") <(key supabase/functions/wallet-encryption-key/index.ts)
+        run: node --experimental-strip-types --test scripts/verify/wallet-key.test.mjs
 
       - name: Deploy the functions
         if: steps.token.outputs.ready

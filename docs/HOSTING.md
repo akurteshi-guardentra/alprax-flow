@@ -47,6 +47,11 @@ with read and write on Database, Edge Functions and Edge function secrets.
 Without it, the workflow changes nothing. The first run printed the public
 `STELLAR_AUTH_KEY` used in `hosting.yml`.
 
+Notices to phones and browsers go through the function `phone-notices`. The first run makes its
+secret `PUSH_WEB_KEY` and never shows it. Keep it: with a new one every browser has to turn notices
+on again. Prod has neither the function nor `phone_notices.server`, so it sends none and hides the
+switch. See "Notices while the app is closed" in [MOBILE.md](MOBILE.md).
+
 ## Prod backend
 
 `.github/workflows/prod-backend.yml` builds prod's own Supabase project and keeps

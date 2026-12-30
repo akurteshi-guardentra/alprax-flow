@@ -203,6 +203,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: stores
     timeout-minutes: 30
+    env:
+      VITE_PHONE_NOTICES: ${{ vars.PHONE_NOTICES }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -211,6 +213,12 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: npm ci --ignore-scripts
+      # Without Google's file an app that asks for notices would crash.
+      - name: Add Google's part for notices
+        if: contains(vars.PHONE_NOTICES, 'android')
+        env:
+          FILE: ${{ secrets.ANDROID_GOOGLE_SERVICES }}
+        run: jq -e '.client[].client_info.android_client_info | select(.package_name == "com.alprax.app")' <<< "$FILE" > /dev/null && printf '%s' "$FILE" > android/app/google-services.json
       - run: npm run build:app
       - run: npx cap sync android
       - name: Build and sign
@@ -249,6 +257,8 @@ jobs:
     runs-on: xcode-27
     environment: stores
     timeout-minutes: 60
+    env:
+      VITE_PHONE_NOTICES: ${{ vars.PHONE_NOTICES }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

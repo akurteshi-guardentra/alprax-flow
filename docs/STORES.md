@@ -61,6 +61,7 @@ What the app does today. Whoever submits it answers for it, so go through it wit
 
 - Name, email address, phone number (if added), user ID
 - Payments and balance, saved people, messages to support
+- If the person turns on notices: the phone's address at Google or Apple for them ("Device ID" in both forms, only once `PHONE_NOTICES` is set)
 - With the ID check, through Didit: photo of an ID and of the face, home address, phone number. Alprax gets only the result.
 
 Shared with others: payments are public on the Stellar network (amount, time, account numbers).

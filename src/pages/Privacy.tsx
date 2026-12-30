@@ -12,6 +12,7 @@ const parts: [Text, Text][] = [
   ['What others can see', "Someone in Alprax who types in your exact email, phone number or username sees your short name, like Lena H., and your country. People you send money to see your short name."],
   ['Payments are public', "Payments run on Stellar, a public payment network. Everyone can see the amount, the time and the account numbers there, but not your name. Nobody can delete that, not even we."],
   ['Who helps us', "Supabase keeps our data in Frankfurt, Germany. Cloudflare delivers the website. Didit checks IDs: your photos go to Didit, and we only get the result."],
+  ['Notifications', "If you turn them on for a phone or computer, we keep its address for them until you turn them off or sign out. Google, Apple, Mozilla or Microsoft deliver them. They never have a name or an amount in them."],
   ['How long we keep it', "Until your account is closed. We may have to keep records of past payments for longer."],
 ];
 

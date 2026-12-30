@@ -74,29 +74,29 @@ export default function OAuthConsent() {
 
   if (error) {
     return (
-      <UnifiedLayout title="Authorization error" subtitle={error}>
+      <main><UnifiedLayout title="Authorization error" subtitle={error}>
         <div className="max-w-md mx-auto glass-card modern-shadow p-8 text-center">
           <p className="mb-4">Could not load this authorization request.</p>
           <p className="text-sm text-white/70">{error}</p>
         </div>
-      </UnifiedLayout>
+      </UnifiedLayout></main>
     );
   }
 
   if (!details) {
     return (
-      <UnifiedLayout title="Connecting…" subtitle="Preparing authorization">
+      <main><UnifiedLayout title="Connecting…" subtitle="Preparing authorization">
         <div className="flex items-center justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin" />
         </div>
-      </UnifiedLayout>
+      </UnifiedLayout></main>
     );
   }
 
   const clientName = details.client?.name ?? "an app";
 
   return (
-    <UnifiedLayout
+    <main><UnifiedLayout
       title={`Connect ${clientName}`}
       subtitle="Grant access to your Alprax Flow account"
     >
@@ -129,6 +129,6 @@ export default function OAuthConsent() {
           </Button>
         </div>
       </div>
-    </UnifiedLayout>
+    </UnifiedLayout></main>
   );
 }

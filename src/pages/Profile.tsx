@@ -8,6 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Profile as ProfileType } from "@/types/profile";
 import { t } from "@/lib/language";
+import { givenAtSignUp } from "@/lib/shown-profile";
 import { eurosEnabled } from "@/services/stellar/euro-config";
 
 type Section = 'details' | 'country';
@@ -55,7 +56,9 @@ const OwnedProfile = ({ ownerId, section }: { ownerId: string; section: Section 
         if (finalOwner.error || finalOwner.data.user?.id !== ownerId) throw new Error('Profile owner unavailable');
         if (!data) { setFailure(t('Your profile is not available.')); return; }
         if (data.id !== ownerId) throw new Error('Profile owner mismatch');
-        setProfile({ ...data, kyc_level: (data.kyc_level as 'pending' | 'verified' | 'basic') || 'basic' } as ProfileType);
+        // Before the account is set up, the profile is still empty. Show what the person told us already.
+        const given = givenAtSignUp(finalOwner.data.user.user_metadata, data);
+        setProfile({ ...data, ...given, kyc_level: (data.kyc_level as 'pending' | 'verified' | 'basic') || 'basic' } as ProfileType);
       } catch {
         if (current()) { setFailure(t('Failed to load profile.')); toast.error(t('Failed to load profile')); }
       } finally {

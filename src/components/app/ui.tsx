@@ -1,5 +1,5 @@
 import './swallow.css';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type RefObject, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { ChevronDown, ChevronLeft, Eye, EyeOff, type LucideIcon } from 'lucide-react';
 import { moneyParts, type MoneyCurrency } from '@/lib/transfer-display';
 import { cn } from '@/lib/utils';
@@ -18,6 +18,8 @@ interface ScreenProps {
   /** Which part of the world to show. "form" is for every screen with fields or steps. */
   view?: View;
   title?: ReactNode; sub?: ReactNode;
+  /** For the browser's tab, where the title is a person or an amount. */
+  name?: string;
   /** Goes over the world instead of the title. */
   hero?: ReactNode;
   /** The line at the top: a greeting, a page name or "Step 1 of 3". */
@@ -58,9 +60,35 @@ function useScrollMemory(step: string) {
   return screen;
 }
 
-export function Screen({ view = 'form', title, sub, hero, top, onBack, nav = false, sheet = false, wide = false, scene, children }: ScreenProps) {
+/** What was last said to be on the screen, so that drawing it again says nothing new. */
+let shownName = '', shownLanguage = '';
+
+/** Names the browser's tab after the screen, and takes the keyboard and screen readers to a new one's heading. */
+function useNamedScreen(screen: RefObject<HTMLElement>, title: ReactNode, given?: string) {
+  useEffect(() => {
+    const area = screen.current;
+    const heading = area?.querySelector('h1');
+    if (!area || !heading) return;
+    const language = document.documentElement.lang;
+    // Amounts and other people stay out of the browser's history, so "Step 2 of 3" stands in for them.
+    const words = given ?? (typeof title === 'string' && !title.includes('@') ? title : area.querySelector('.ax-top p')?.textContent);
+    const name = `${window.location.pathname} ${words ?? ''}`;
+    if (name === shownName && language === shownLanguage) return;
+    const isNew = shownName !== '' && name !== shownName && language === shownLanguage;
+    shownName = name;
+    shownLanguage = language;
+    document.title = words ? `${words} – Alprax` : 'Alprax';
+    // Not on the first screen, where the browser starts at the top, and not while someone types.
+    if (!isNew || document.activeElement?.closest('input, textarea, select, [role=dialog], [role=alertdialog]')) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  });
+}
+
+export function Screen({ view = 'form', name, title, sub, hero, top, onBack, nav = false, sheet = false, wide = false, scene, children }: ScreenProps) {
   const me = useMe();
   const screen = useScrollMemory(`${view} ${typeof top === 'string' ? top : ''}`);
+  useNamedScreen(screen, title, name);
   return (
     <main ref={screen} className="ax" data-view={view} data-nav={nav || undefined} data-sheet={sheet || undefined} data-wide={wide || undefined}>
       <Logo className="desk ax-desk" />

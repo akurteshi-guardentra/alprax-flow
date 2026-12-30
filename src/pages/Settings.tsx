@@ -34,7 +34,7 @@ const Settings = () => {
   const first: unknown = user?.user_metadata?.first_name, last: unknown = user?.user_metadata?.last_name;
   const name = [first, last].filter(part => typeof part === 'string' && part).join(' ');
   return (
-    <Screen nav view="profile" title={name || t('Your account')} sub={user?.email}
+    <Screen nav view="profile" name={t('Profile')} title={name || t('Your account')} sub={user?.email}
       hero={<button type="button" onClick={nextLook} className="ax-chip mt-4"><Shuffle aria-hidden className="h-[18px] w-[18px]" />{t('Change your look')}</button>}>
       <div className="mb-1 flex items-center justify-between gap-3"><h2>{t('Your account')}</h2><Avatar small look={look} /></div>
       <ul>

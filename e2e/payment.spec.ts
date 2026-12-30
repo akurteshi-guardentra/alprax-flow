@@ -91,3 +91,37 @@ test('a payment is sent once although the reply was lost @payments', async () =>
   expect(sent).toBe(1);
   await expectReceipt(receiver, hash, 'You got money', '€0.12');
 });
+
+/** Looks up a bill of the made-up electricity company, pays it and returns its receipt. */
+async function payBill(page: Page, ending: string) {
+  // A bill can be paid only once a month, so every run takes a customer of its own.
+  const customer = `${String(Date.now()).slice(-8)}${ending}`;
+  await page.goto('/bills/pay/xk-test-electricity');
+  await page.getByLabel('Customer number').fill(customer);
+  await page.getByRole('button', { name: 'Show the bill' }).click();
+  await expect(page.getByText(customer)).toBeVisible();
+  const pay = page.getByRole('button', { name: /^Pay / });
+  await pay.click();
+  await pay.click();
+  await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}$/, { timeout: 90_000 });
+  await expect(page.getByText(customer)).toBeVisible();
+}
+
+test('a bill is paid, and money the company refuses comes back @payments', async () => {
+  // Bills are shown to people who live in Kosovo or have switched it on, which this user does once.
+  await sender.goto('/bills/pay/xk-test-electricity');
+  const field = sender.getByLabel('Customer number'), notHere = sender.getByText("You can't pay this bill here");
+  await expect(field.or(notHere)).toBeVisible();
+  if (await notHere.isVisible()) {
+    await sender.goto('/profile/country');
+    const kosovo = sender.getByRole('switch', { name: 'I also pay bills in Kosovo' });
+    await kosovo.click();
+    await expect(kosovo).toHaveAttribute('aria-checked', 'true');
+  }
+
+  await payBill(sender, '45');
+  await expect(sender.getByRole('heading', { name: 'Your bill is paid' })).toBeVisible({ timeout: 60_000 });
+  await expect(sender.getByText('Receipt number')).toBeVisible();
+  await payBill(sender, '33');
+  await expect(sender.getByRole('heading', { name: 'Your money is back' })).toBeVisible({ timeout: 5 * 60_000 });
+});

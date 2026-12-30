@@ -95,7 +95,7 @@ jobs:
           add stellar_payments.wallets_owner 20261228015000_faster_lookups.sql
           add stellar_payments.helpers 20261228020000_opening_helpers.sql
           # These add no table and are safe to repeat. The second needs the first.
-          for name in 20261227110000_close_unused_browser_writes 20261227180000_business_badge_and_family_reads 20261229110000_payment_news; do
+          for name in 20261227110000_close_unused_browser_writes 20261227180000_business_badge_and_family_reads 20261229110000_payment_news 20261229170000_clean_profile_names; do
             { echo 'begin;'; cat "supabase/migrations/$name.sql"; echo 'commit;'; } > "$RUNNER_TEMP/migration.sql"
             query --file "$RUNNER_TEMP/migration.sql"
             echo "Applied $name"

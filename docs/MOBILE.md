@@ -30,8 +30,7 @@ To check on a real Android phone: with TalkBack on, the screens must be read out
 
 ## Before the stores
 
-1. Developer accounts for the company at Apple and Google, and their signing keys. Keep the keys out of this repository.
-2. `appId` `com.alprax.app` can't change after the first upload.
-3. Website links that open the app: `/.well-known/assetlinks.json` with the Android key's fingerprint, and `/.well-known/apple-app-site-association` plus the Associated Domains entitlement with the Apple team's ID. Until then links open the website.
-4. Push notifications need the Apple account and a Firebase project.
-5. A build for the live system needs its own `.env` file and `siteHost` in `android/app/build.gradle`.
+Accounts, keys, store pages and tester versions: [STORES.md](STORES.md). Also open:
+
+1. Website links that open the app: `/.well-known/assetlinks.json` with the Android key's fingerprint, and `/.well-known/apple-app-site-association` plus the Associated Domains entitlement with the Apple team's ID. Until then links open the website.
+2. Push notifications need the Apple account and a Firebase project.

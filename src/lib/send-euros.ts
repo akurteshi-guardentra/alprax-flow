@@ -1,11 +1,13 @@
 import { supabase } from '@/integrations/supabase/client';
 import { browserEuros, type EuroOutcome } from '@/services/stellar/euro-client';
+import { euroIssuer } from '@/services/stellar/euro-config';
 
 /** What the person wants to send. */
-export interface EuroOrder { ownerId: string; source: string; destination: string; cents: number }
+export interface EuroOrder { ownerId: string; source: string; destination: string; cents: number; /** Pays this bill, to Alprax's own account. */ bill?: string }
+export type EarlierPayment = { cents: number; to: 'same-person' | 'someone-else' | 'bill' };
 export type EuroQuote =
   /** `arrived` is an earlier payment whose answer never reached this browser. Told only once. */
-  | { kind: 'ready'; arrived?: { cents: number; samePerson: boolean } }
+  | { kind: 'ready'; arrived?: EarlierPayment }
   | { kind: 'too-little' }
   | { kind: 'cannot-receive' }
   /** `cents` is the most they can send, where a limit is the reason. */
@@ -16,13 +18,13 @@ export type SendOutcome = EuroOutcome | /** Something stopped it and nothing is 
 const amountOf = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
 
 /** Whether this payment can go now. Throws when it can't tell. The server decides again when it is sent. */
-export async function quoteEuros({ ownerId, source, destination, cents }: EuroOrder, signal?: AbortSignal): Promise<EuroQuote> {
+export async function quoteEuros({ ownerId, source, destination, cents, bill }: EuroOrder, signal?: AbortSignal): Promise<EuroQuote> {
   if (source === destination) return { kind: 'cannot-receive' };
   const euros = browserEuros();
-  const [limits, sender, receiver] = await Promise.all([euros.limits(ownerId), euros.readAccount(source), euros.readAccount(destination)]);
+  const [limits, sender, receiver] = await Promise.all([euros.limits(ownerId), euros.readAccount(source), bill ? null : euros.readAccount(destination)]);
   if (limits.block) return { kind: 'refused', reason: limits.block };
   if (!sender) return { kind: 'refused', reason: 'not-open' };
-  if (!receiver) return { kind: 'cannot-receive' };
+  if (!bill && !receiver) return { kind: 'cannot-receive' };
   if (sender.euros < BigInt(cents) * 100_000n) return { kind: 'too-little' };
   if (cents > limits.paymentCents) return { kind: 'refused', reason: 'payment-limit', cents: limits.paymentCents };
   if (cents > limits.leftCents) return { kind: 'refused', reason: 'day-limit', cents: limits.leftCents };
@@ -31,13 +33,14 @@ export async function quoteEuros({ ownerId, source, destination, cents }: EuroOr
   const saved = await euros.check(ownerId, source, signal);
   if (saved?.outcome.kind === 'checking') return { kind: 'refused', reason: 'waiting' };
   if (saved?.outcome.kind !== 'arrived') return { kind: 'ready' };
-  return { kind: 'ready', arrived: { cents: Math.round(Number(saved.attempt.amount) * 100), samePerson: saved.attempt.destination === destination } };
+  return { kind: 'ready', arrived: { cents: Math.round(Number(saved.attempt.amount) * 100), 
+    to: saved.attempt.destination === euroIssuer ? 'bill' : saved.attempt.destination === destination ? 'same-person' : 'someone-else' } };
 }
 
 /** Sends once. Every doubt ends in 'checking', never in a second payment. */
-export async function sendEuros({ ownerId, source, destination, cents }: EuroOrder, assertCurrent: () => void, signal: AbortSignal): Promise<SendOutcome> {
+export async function sendEuros({ ownerId, source, destination, cents, bill }: EuroOrder, assertCurrent: () => void, signal: AbortSignal): Promise<SendOutcome> {
   try {
-    return await browserEuros().pay({ ownerId, source, destination, amount: amountOf(cents) }, assertCurrent, signal);
+    return await browserEuros().pay({ ownerId, source, destination, amount: amountOf(cents), ...(bill && { bill }) }, assertCurrent, signal);
   } catch {
     return checkEuros({ ownerId, source, destination, cents }, signal);
   }

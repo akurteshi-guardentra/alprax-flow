@@ -1,6 +1,6 @@
-import { Account, FeeBumpTransaction, hash, Keypair, Networks, Operation, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Account, Asset, FeeBumpTransaction, hash, Keypair, Networks, Operation, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
 import { welcomeOperations } from './euro-account';
-import { EURO, toUnits } from './euro';
+import { EURO, fromUnits, hex, toUnits } from './euro';
 
 const horizon = 'https://horizon-testnet.stellar.org';
 const friendbot = 'https://friendbot.stellar.org';
@@ -135,6 +135,32 @@ export function createTreasury(secret: string, fetcher: typeof fetch = fetch) {
       const tx = builder.setTimeout(60).build();
       tx.sign(key);
       await submit(tx, patience);
+    },
+
+    /** A signed payment that gives a bill's money back. Save it before sending it: the
+     * same one can enter the ledger only once, however often it is sent. */
+    async refund(id: string, units: bigint, maxTime: number) {
+      const sequence = await this.sequence();
+      const tx = new TransactionBuilder(new Account(publicKey, sequence), { fee: FEE, networkPassphrase: Networks.TESTNET, timebounds: { minTime: 0, maxTime } })
+        .addOperation(Operation.payment({ destination: id, asset: new Asset(EURO, publicKey), amount: fromUnits(units) })).build();
+      tx.sign(key);
+      return { hash: hex(tx.hash()), envelope: tx.toXDR() };
+    },
+
+    sendSaved: (envelope: string) => submit(TransactionBuilder.fromXDR(envelope, Networks.TESTNET), 15_000),
+
+    /** Whether a transaction is in the ledger. Null when the ledger doesn't know it. */
+    async applied(id: string): Promise<boolean | null> {
+      const { status, body } = await request(`${horizon}/transactions/${id}`);
+      if (status === 404) return null;
+      if (status !== 200 || body?.hash !== id || typeof body.successful !== 'boolean') throw new Error('Ledger unavailable');
+      return body.successful;
+    },
+
+    /** Whether the ledger has closed after this moment, in seconds. */
+    async closedAfter(seconds: number): Promise<boolean> {
+      const { status, body } = await request(`${horizon}/ledgers?order=desc&limit=1`);
+      return status === 200 && Date.parse(body?._embedded?.records?.[0]?.closed_at) / 1000 > seconds;
     },
 
     /** Adds Alprax's signature and pays the fee. The payment keeps its own hash. */

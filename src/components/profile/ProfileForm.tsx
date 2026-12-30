@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useLayoutEffect, useCallback } from "react";
+import { useState, useEffect, useRef, useMemo, useLayoutEffect, useCallback, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Actions } from "@/components/app/ui";
 import { Button } from "@/components/ui/button";
@@ -17,9 +17,11 @@ interface ProfileFormProps {
   setProfile: (profile: Profile) => void;
   /** Shows only these fields; all of them when left out. */
   section?: 'details' | 'country';
+  /** More to choose, between the fields and the button. */
+  children?: ReactNode;
 }
 
-export const ProfileForm = ({ profile, setProfile, section }: ProfileFormProps) => {
+export const ProfileForm = ({ profile, setProfile, section, children }: ProfileFormProps) => {
   const [loading, setLoading] = useState(false);
   const { user, loading: authLoading } = useAuth();
   const ownerId = !authLoading ? user?.id : undefined;
@@ -123,6 +125,7 @@ export const ProfileForm = ({ profile, setProfile, section }: ProfileFormProps) 
           <CountryField profile={profile} setProfile={setProfile} />
           <LanguageField profile={profile} setProfile={setProfile} />
         </>}
+        {children}
       </div>
       {hasUnsavedChanges && <p role="status" className="pt-4 text-[15px] font-semibold">{t('You have unsaved changes')}</p>}
       <Actions>

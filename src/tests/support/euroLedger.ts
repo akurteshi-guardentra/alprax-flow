@@ -47,9 +47,11 @@ export function createEuroLedger() {
       if (op.type === 'payment') {
         const issuer = op.asset.issuer, amount = toUnits(op.amount);
         const from = account.lines.get(issuer), to = accounts.get(op.destination)?.lines.get(issuer);
-        if (!to?.authorized || (id !== issuer && (!from?.authorized || from.balance < amount))) { successful = false; continue; }
+        // Euros paid to their issuer are gone.
+        const back = op.destination === issuer;
+        if ((!back && !to?.authorized) || (id !== issuer && (!from?.authorized || from.balance < amount))) { successful = false; continue; }
         if (id !== issuer) from!.balance -= amount;
-        to.balance += amount;
+        if (!back) to!.balance += amount;
       }
     }
     applied.set(hash, { envelope, successful, ledger: ++control.ledger });

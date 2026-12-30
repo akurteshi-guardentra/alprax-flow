@@ -24,6 +24,7 @@ import { Dashboard, ForgotPassword, History, loadMainPages, Login, page, Receipt
 import { AppLock } from "@/components/app/AppLock";
 import { IdCheckReturn } from "@/components/app/IdCheckReturn";
 import { setMe } from "@/components/app/scenery/looks";
+import { eurosEnabled } from "@/services/stellar/euro-config";
 import { landOf } from "@/lib/land";
 import { setMoneyLocale } from "@/lib/transfer-display";
 import { t, useLanguage } from "@/lib/language";
@@ -31,6 +32,9 @@ import { t, useLanguage } from "@/lib/language";
 const Username = page(() => import("./pages/Username"));
 const Profile = page(() => import("./pages/Profile"));
 const AddFunds = page(() => import("./pages/AddFunds"));
+const Bills = page(() => import("./pages/Bills"));
+const PayBill = page(() => import("./pages/PayBill"));
+const BillReceipt = page(() => import("./pages/BillReceipt"));
 const Contacts = page(() => import("./pages/Contacts"));
 const SignInSafety = page(() => import("./pages/SignInSafety"));
 const Notifications = page(() => import("./pages/Notifications"));
@@ -68,7 +72,7 @@ const MOVED: Record<string, string> = {
 };
 
 /** Pages in the new look, which carry the menu on computers as well. */
-const REDESIGNED = ['/dashboard', '/send-money', '/receive-money', '/history', '/profile', '/help', '/contacts', '/kyc', '/review-payments', '/add-funds', '/setup-2fa', '/privacy', '/delete-account'];
+const REDESIGNED = ['/dashboard', '/send-money', '/receive-money', '/history', '/profile', '/help', '/contacts', '/kyc', '/review-payments', '/add-funds', '/setup-2fa', '/bills', '/privacy', '/delete-account'];
 
 const RouteAwareMobileNav: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
   const { pathname } = useLocation();
@@ -188,6 +192,11 @@ const AppContent = () => {
                       <Contacts />
                     </AuthGuard>
                   } />
+                  {eurosEnabled && <>
+                    <Route path="/bills" element={<AuthGuard requireAuth={true}><Bills /></AuthGuard>} />
+                    <Route path="/bills/pay/:company" element={<AuthGuard requireAuth={true}><PayBill /></AuthGuard>} />
+                    <Route path="/bills/:id" element={<AuthGuard requireAuth={true}><BillReceipt /></AuthGuard>} />
+                  </>}
                   <Route path="/settings" element={<Navigate to="/profile" replace />} />
                   <Route path="/privacy" element={<Privacy />} />
                   <Route path="/delete-account" element={<DeleteAccount />} />

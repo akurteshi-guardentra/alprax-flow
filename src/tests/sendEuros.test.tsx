@@ -81,7 +81,7 @@ it('settles an earlier payment first, so that a new one like it is really sent',
 it('keeps the earlier payment until the person can be told about it', async () => {
   // Like the real one: it answers once and then forgets.
   m.check.mockResolvedValueOnce({ attempt: { destination: B, amount: '10.00' }, outcome: { kind: 'arrived', hash: HASH } });
-  const told = { kind: 'ready', arrived: { cents: 1000, samePerson: true } };
+  const told = { kind: 'ready', arrived: { cents: 1000, to: 'same-person' } };
   m.limits.mockRejectedValueOnce(new Error('down'));
   await expect(quoteEuros(order)).rejects.toThrow();
   expect((await quoteEuros({ ...order, cents: 10001 })).kind).toBe('too-little');

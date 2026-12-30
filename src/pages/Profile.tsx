@@ -2,11 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Actions, AppButton, Note, Screen } from "@/components/app/ui";
+import { BillCountries } from "@/components/bills/BillCountries";
 import { ProfileForm } from "@/components/profile/ProfileForm";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Profile as ProfileType } from "@/types/profile";
 import { t } from "@/lib/language";
+import { eurosEnabled } from "@/services/stellar/euro-config";
 
 type Section = 'details' | 'country';
 
@@ -75,7 +77,7 @@ const OwnedProfile = ({ ownerId, section }: { ownerId: string; section: Section 
     </>;
   }
   return <>
-    <ProfileForm profile={profile} setProfile={updateProfile} section={section} />
+    <ProfileForm profile={profile} setProfile={updateProfile} section={section}>{section === 'country' && eurosEnabled && <BillCountries />}</ProfileForm>
     {section === 'country' && <Note title={t('Why we ask')} className="mt-5 [@media(max-height:500px)]:hidden">{t('Your country decides the money you see and how you can pay in.')}</Note>}
   </>;
 };

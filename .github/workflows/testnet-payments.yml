@@ -7,6 +7,8 @@ on:
     branches: [main, develop]
     paths:
       - 'src/services/stellar/**'
+      - 'src/services/real-money/**'
+      - 'supabase/real-money-test/schema.sql'
       - 'src/lib/stellar/**'
       - 'src/tests/testnet*.live.ts'
       - 'src/tests/support/**'

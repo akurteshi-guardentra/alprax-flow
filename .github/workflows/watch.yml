@@ -20,7 +20,7 @@ jobs:
     name: Deploy the outage check
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     environment:
       name: prod
       deployment: false
@@ -48,8 +48,9 @@ jobs:
           deploy || { sleep 30; deploy; }
           rm -f "$RUNNER_TEMP/secrets.json"
       - name: Wait for the first check
+        # Cloudflare can take 15 minutes to start a new schedule.
         run: |
-          for _ in $(seq 40); do
+          for _ in $(seq 120); do
             last=$(curl -fsS https://alprax-watch.atdhee-kurteshi-cloudflare.workers.dev || true)
             if jq -e '.checkedAt' <<< "$last" > /dev/null 2>&1; then
               echo "$last"

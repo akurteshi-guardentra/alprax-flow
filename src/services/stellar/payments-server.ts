@@ -44,6 +44,10 @@ export function createStellarPaymentsServer(config: Configuration) {
   const auth = requireSecondStep(config.auth);
   const signer = Keypair.fromSecret(config.authSecret);
   const recover = createStellarRecoveryRuntime({ auth, readRpc: rpc, confirmRpc: rpc, fetcher });
+  // For bills that are finished without the person. The database names the owner, and
+  // whose account it is gets checked as always.
+  const recoverFor = (owner: string) => createStellarRecoveryRuntime({ readRpc: rpc, confirmRpc: rpc, fetcher,
+    auth: { auth: { getUser: async () => ({ data: { user: { id: owner } }, error: null }) } } });
   const nowSeconds = () => Math.floor(Date.now() / 1000);
   const routes: Record<string, (request: Request) => Promise<Response>> = {
     '/ownership/challenge': createWalletOwnershipHandler({ mode: 'issue',
@@ -52,7 +56,7 @@ export function createStellarPaymentsServer(config: Configuration) {
       run: createWalletOwnershipRuntime({ auth, rpc, serverKey: signer.publicKey(), homeDomain, webAuthDomain, nowMs: Date.now, fetcher }) }),
     '/reserve': createStellarReservationHandler(createStellarReservationRuntime({ auth, rpc, nowSeconds })),
     '/recover': createStellarRecoveryHandler(recover),
-    ...createEuroRoutes({ auth, rpc, recover, nowSeconds, treasury: createTreasury(config.treasurySecret, fetcher),
+    ...createEuroRoutes({ auth, rpc, recover, recoverFor, nowSeconds, treasury: createTreasury(config.treasurySecret, fetcher),
       collector: config.collector ?? createTestCollector() }),
   };
   return async (request: Request): Promise<Response> => {

@@ -96,6 +96,7 @@ jobs:
           add stellar_payments.helpers 20261228020000_opening_helpers.sql
           # Every country starts closed. Kosovo's made-up bills open here, on dev only.
           add bills.countries 20261230100000_bill_payments.sql "update bills.countries set open = true where code = 'XK';"
+          add bills.server 20261230160000_finish_bills.sql "insert into bills.server (url) values ('https://$SUPABASE_PROJECT.supabase.co/functions/v1/stellar-payments');"
           # These add no table and are safe to repeat. The second needs the first.
           for name in 20261227110000_close_unused_browser_writes 20261227180000_business_badge_and_family_reads 20261229110000_payment_news 20261229170000_clean_profile_names; do
             { echo 'begin;'; cat "supabase/migrations/$name.sql"; echo 'commit;'; } > "$RUNNER_TEMP/migration.sql"
@@ -167,7 +168,7 @@ jobs:
         if: steps.token.outputs.ready
         run: |
           sleep 10
-          for path in stellar-payments/reserve stellar-payments/pay stellar-payments/account/open stellar-payments/check stellar-payments/bills/look-up stellar-payments/bills/pay stellar-payments/bills/progress find-user-by-email wallet-encryption-key identity-check/start identity-check/result sign-in-recovery/new sign-in-recovery/use; do
+          for path in stellar-payments/reserve stellar-payments/pay stellar-payments/account/open stellar-payments/check stellar-payments/bills/look-up stellar-payments/bills/pay stellar-payments/bills/progress stellar-payments/bills/finish find-user-by-email wallet-encryption-key identity-check/start identity-check/result sign-in-recovery/new sign-in-recovery/use; do
             status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $DEV_SITE" -H 'Content-Type: application/json' \
               -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$path")
             echo "$path: $status"

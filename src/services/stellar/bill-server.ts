@@ -5,10 +5,13 @@ import type { createStellarRecoveryRuntime } from './recovery-runtime';
 import type { Treasury } from './treasury';
 
 type Row = Record<string, unknown>;
+type Recover = ReturnType<typeof createStellarRecoveryRuntime>;
 type Dependencies = {
   call: (name: string, args: Row) => Promise<Row>;
   send: (call: Call, bill: { reserve: string; args: Row }) => Promise<{ status: string; reason?: string }>;
-  recover: ReturnType<typeof createStellarRecoveryRuntime>;
+  recover: Recover;
+  /** The same for an owner whom the database named, instead of a person's sign-in. */
+  recoverFor: (owner: string) => Recover;
   treasury: Treasury; collector: BillCollector;
   nowSeconds: () => number;
 };
@@ -16,11 +19,13 @@ type Dependencies = {
 const REFUND_SECONDS = 120;
 /** The ledger forgets old transactions. After this, a person has to look at an unfinished refund. */
 const REFUND_CERTAIN_SECONDS = 7 * 86_400;
+/** Starts no more bills after this, so that the server isn't cut off in the middle of one. */
+const FINISH_SECONDS = 40;
 const UNITS_PER_CENT = 100_000n;
 const isId = (value: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 
 /** Looking up bills, paying them, and giving the money back when a company refuses it. */
-export function createBillRoutes({ call, send, recover, treasury, collector, nowSeconds }: Dependencies) {
+export function createBillRoutes({ call, send, recover, recoverFor, treasury, collector, nowSeconds }: Dependencies) {
   const read = (owner: string, id: string) => {
     if (!isId(id)) throw new Error('Unknown bill');
     return call('read_bill', { p_owner: owner, p_bill: id });
@@ -72,10 +77,10 @@ export function createBillRoutes({ call, send, recover, treasury, collector, now
     && await treasury.closedAfter(maxTime + 60) && await treasury.applied(hash) === null;
 
   /** Takes a bill as far as it can go now, and says where it is. Safe to repeat. */
-  async function advance({ owner, token, signal }: Pick<Call, 'owner' | 'token' | 'signal'>, id: string): Promise<{ status: string }> {
+  async function advance({ owner, token, signal }: Pick<Call, 'owner' | 'token' | 'signal'>, id: string, settle = recover): Promise<{ status: string }> {
     let bill = await read(owner, id);
     if (bill.state === 'paying') {
-      const { status } = await recover({ token, source: String(bill.source), signal, hash: String(bill.hash) });
+      const { status } = await settle({ token, source: String(bill.source), signal, hash: String(bill.hash) });
       if (status !== 'confirmed') return { status: status === 'failed' || status === 'expired' ? 'not-sent' : 'paying' };
     }
     if (bill.state === 'paying' || bill.state === 'paid') {
@@ -103,5 +108,18 @@ export function createBillRoutes({ call, send, recover, treasury, collector, now
   }
 
   const progress = (request: Call) => advance(request, request.body.bill);
-  return { lookUp, pay, progress };
+
+  /** Goes on with bills that were left open, one after the other, because each refund
+   * needs the treasury's next number. The database starts this with a ticket for one use. */
+  async function finish(ticket: string, signal: AbortSignal): Promise<boolean> {
+    const { known, bills } = await call('due_bills', { p_ticket: ticket });
+    if (known !== true) return false;
+    const stopAt = nowSeconds() + FINISH_SECONDS;
+    for (const { id, owner } of bills as { id: string; owner: string }[]) {
+      if (nowSeconds() > stopAt) break; // The rest comes with a later ticket.
+      await advance({ owner, token: owner, signal }, id, recoverFor(owner)).catch(() => {}); // One broken bill must not stop the others.
+    }
+    return true;
+  }
+  return { lookUp, pay, progress, finish };
 }

@@ -126,6 +126,15 @@ try {
   await rejects(as('authenticated', lena, `select public.stellar_settle_bill('${lena}', gen_random_uuid(), 'refused', null)`), /permission denied/);
   await rejects(as('authenticated', lena, 'select * from bills.saved'), /permission denied/);
   await rejects(as('anon', null, 'select public.my_bills()'), /permission denied/);
+  // An open bill makes the database call the payment server, but only where its address is set.
+  assert.equal(await sql(`select command from cron.job where jobname = 'finish-bills'`), 'SELECT bills.go_on()');
+  await sql(`insert into bills.payments (owner, company, code, holder, period, due, cents, quoted_at, state, hash, paid_at)
+    values ('${lena}', 'xk-test-water', '12345', 'Test T.', '2026-11', '2026-12-01', 100, now() - interval '3 minutes', 'paid', 'x', now())`);
+  await sql('select bills.go_on()');
+  assert.equal(await sql('select count(*) from net.http_request_queue'), '0');
+  assert.match(await sql(`begin; insert into bills.server (url) values ('https://example.invalid/functions/v1/stellar-payments');
+    select bills.go_on(); select url from net.http_request_queue; rollback`), /example\.invalid\/functions\/v1\/stellar-payments\/bills\/finish/);
+  await sql('delete from bills.payments');
 
   // Signed-out visitors reach nothing. Backend records are closed to everyone else.
   await rejects(as('anon', null, 'select * from public.profiles'), /permission denied/);

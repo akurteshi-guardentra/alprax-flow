@@ -10,7 +10,8 @@ import { settings } from './emails/emails.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url)), dir = `${root}.private-copy`;
 const id = 'alprax-private-copy';
-export const ports = { api: 56321, db: 56322, mail: 56324, site: 56400 };
+// Below 32768: Linux gives higher ones to outgoing connections, so they can be taken by chance.
+export const ports = { api: 26321, db: 26322, mail: 26324, site: 26400 };
 const site = `http://127.0.0.1:${ports.site}`;
 const cli = (args, options) => execFileSync(process.env.SUPABASE_CLI || 'supabase', [...args, '--workdir', dir], { stdio: 'inherit', ...options });
 

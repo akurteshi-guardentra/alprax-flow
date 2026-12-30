@@ -12,7 +12,7 @@ import { createBillRoutes } from './bill-server';
 import { refusalReason, refused, type Call } from './server-answers';
 
 type Recovery = ReturnType<typeof createStellarRecoveryRuntime>;
-type Dependencies = { auth: VerifiedAuthClient; rpc: AttemptRpc; treasury: Treasury; recover: Recovery; nowSeconds: () => number;
+type Dependencies = { auth: VerifiedAuthClient; rpc: AttemptRpc; treasury: Treasury; recover: Recovery; recoverFor: (owner: string) => Recovery; nowSeconds: () => number;
   /** Takes the money for bills to the companies. */
   collector: BillCollector };
 
@@ -20,7 +20,7 @@ const network = Networks.TESTNET;
 /** Time to answer the person's browser before an opening runs out. */
 const OPENING_SECONDS = 120;
 /** Test euros without XLM: opening an account, and paying from it. */
-export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds, collector }: Dependencies) {
+export function createEuroRoutes({ auth, rpc, treasury, recover, recoverFor, nowSeconds, collector }: Dependencies) {
   const verifyOwner = createVerifiedOwnerVerifier(auth);
 
   async function call(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -155,7 +155,16 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds, col
     catch { return reply(503, { status: 'unresolved' }); }
   };
 
-  const bills = createBillRoutes({ call, send, recover, treasury, collector, nowSeconds });
+  const bills = createBillRoutes({ call, send, recover, recoverFor, treasury, collector, nowSeconds });
+  /** The only route without a person. Its ticket comes from the database and works once. */
+  const finishBills = async (request: Request): Promise<Response> => {
+    if (request.method !== 'POST') return reply(405, { error: 'Method not allowed' });
+    try {
+      const { ticket } = await readBody(request, 1_000) as { ticket?: unknown };
+      if (typeof ticket !== 'string' || !/^[0-9a-f-]{72}$/.test(ticket)) return reply(401, { error: 'Unauthorized' });
+      return await bills.finish(ticket, request.signal) ? reply(200, { status: 'ok' }) : reply(401, { error: 'Unauthorized' });
+    } catch { return reply(503, { status: 'unresolved' }); }
+  };
   return {
     '/account/prepare': route(['source'], prepare),
     '/account/open': route(['source', 'envelope'], open),
@@ -165,5 +174,6 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, nowSeconds, col
     '/bills/look-up': route(['company', 'code'], bills.lookUp),
     '/bills/pay': route(['source', 'bill', 'envelope'], bills.pay),
     '/bills/progress': route(['bill'], bills.progress),
+    '/bills/finish': finishBills,
   };
 }

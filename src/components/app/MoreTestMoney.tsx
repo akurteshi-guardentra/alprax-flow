@@ -32,7 +32,8 @@ export function MoreTestMoney() {
       const reason = await browserEuros().topUp(user.id, publicKey);
       // 'enough': it came in another tab, or somebody sent them money.
       if (reason && reason !== 'enough') throw new Error(reason);
-      for (const name of ['user-account', 'transaction-history', 'stellar']) void queryClient.invalidateQueries({ queryKey: [name] });
+      // Waits for the new balance. Home would show the old one meanwhile, because leaving this page cuts the reading off.
+      await Promise.all(['user-account', 'transaction-history', 'stellar'].map(name => queryClient.invalidateQueries({ queryKey: [name] })));
       toast.success(t('Your test money is here'));
       navigate('/dashboard');
     } catch {

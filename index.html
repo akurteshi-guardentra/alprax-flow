@@ -35,6 +35,32 @@
         }
       }());
     </script>
+    <script id="alprax-start-again">
+      // During an update a file's address can answer with the start page for up to a minute, and the
+      // browser keeps that answer. Until the app has started, fetch its files anew and load the page again.
+      (function () {
+        var KEY = 'alprax:start_again', waiting = false;
+        window.addEventListener('error', function (event) {
+          var tag = event.target && event.target.tagName;
+          if ((tag !== 'SCRIPT' && tag !== 'LINK') || waiting || navigator.onLine === false || !document.querySelector('.start')) return;
+          var past;
+          try {
+            past = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+            if (!past || Date.now() - past.since > 300000) past = { since: Date.now(), tries: 0 };
+            if (past.tries >= 20) return;
+            past.tries += 1;
+            sessionStorage.setItem(KEY, JSON.stringify(past));
+          } catch { return; } // Without a count this could go on for ever.
+          waiting = true;
+          setTimeout(function () {
+            var files = Array.from(document.querySelectorAll('script[src], link[href]'), function (file) { return file.src || file.href; })
+              .filter(function (url) { return url.indexOf(window.location.origin + '%BASE_URL%assets/') === 0; });
+            Promise.allSettled(files.map(function (url) { return fetch(url, { cache: 'reload' }).then(function (answer) { return answer.blob(); }); }))
+              .then(function () { window.location.reload(); });
+          }, past.tries < 3 ? 1000 : 4000);
+        }, true);
+      }());
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Alprax — Account and Payment Activity</title>
     <meta name="description" content="Manage your account and review payment activity." />

@@ -23,7 +23,10 @@ export function reloadOnce(error: unknown): Promise<never> {
     const last = Number(sessionStorage.getItem(RELOADED));
     if (navigator.onLine && Date.now() - last > 60_000) {
       sessionStorage.setItem(RELOADED, String(Date.now()));
-      window.location.reload();
+      // The browser may have kept a wrong answer from the middle of an update, so fetch the file anew first.
+      const file = /https?:\/\/\S+\.js/.exec(error instanceof Error ? error.message : '')?.[0];
+      const fresh = file?.startsWith(`${window.location.origin}/`) ? fetch(file, { cache: 'reload', signal: AbortSignal.timeout(5000) }).then(answer => answer.blob()) : Promise.resolve();
+      void fresh.catch(() => { /* The page is loaded again either way. */ }).then(() => window.location.reload());
       return new Promise(() => {});
     }
   } catch { /* Without storage a reload could repeat for ever. */ }

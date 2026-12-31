@@ -36,7 +36,7 @@ before(async () => {
     create schema auth;
     create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, phone text, phone_confirmed_at timestamptz,
       created_at timestamptz, last_sign_in_at timestamptz, raw_user_meta_data jsonb, encrypted_password text);
-    create table auth.sessions(id uuid primary key default gen_random_uuid(), user_id uuid not null);
+    create table auth.sessions(id uuid primary key default gen_random_uuid(), user_id uuid not null, created_at timestamptz default now(), ip inet, user_agent text);
     create table auth.mfa_factors(user_id uuid, status text);
     create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claims',true)::jsonb ->> 'sub','')::uuid $$;
@@ -56,6 +56,10 @@ before(async () => {
   await db.exec(await readFile(new URL('../../supabase/migrations/20261228010000_payment_senders.sql', import.meta.url), 'utf8'));
   const news = await readFile(new URL('../../supabase/migrations/20261229110000_payment_news.sql', import.meta.url), 'utf8');
   await db.exec(news); await db.exec(news); // Every deploy runs it again.
+  for (const name of ['20261226170000_identity_checks.sql', '20261226210000_identity_check_problems.sql', '20261227170000_id_check_before_sending.sql',
+    '20261227171000_payment_monitoring.sql', '20261227200000_euro_payments.sql', '20261230100000_bill_payments.sql', '20261230180000_terms_and_full_download.sql']) {
+    await db.exec(await readFile(new URL(`../../supabase/migrations/${name}`, import.meta.url), 'utf8'));
+  }
   await db.query('insert into stellar_payments.wallets values ($1,$2,$3)', [NETWORK, address('A'), lena]);
 });
 beforeEach(() => db.exec('delete from account_service.help_messages; delete from account_service.notices; delete from account_service.notices_off; delete from account_service.closures'));
@@ -185,6 +189,24 @@ test('the data file holds your own records and no secrets', async () => {
   assert.ok(data.payments.length > 0);
   assert.doesNotMatch(text, /sealed|hash"?:"hash|encrypted|Private to Arben|arben@/);
 });
+test('the data file has open sign-ins, ID checks and agreed terms, only your own, and no word of an alert', async () => {
+  await db.query("insert into auth.sessions(user_id,ip,user_agent) values ($1,'192.0.2.7','Phone of Lena'), ($2,'192.0.2.8','Phone of Arben')", [lena, arben]);
+  await db.query("insert into identity_checks.sessions(session_id,owner,environment,state) values ($1,$2,'sandbox','declined'), ($3,$4,'sandbox','approved')", [id(7), lena, id(8), arben]);
+  await db.query("insert into identity_checks.problems values ($1,'face')", [id(7)]);
+  await value(lena, "public.agree_to_terms('2026-12-30')");
+  const data = await value(lena, 'public.my_data()');
+  assert.deepEqual(data.sign_ins.map(s => [s.internet_address, s.device]).filter(([ip]) => ip), [['192.0.2.7', 'Phone of Lena']]);
+  assert.deepEqual(data.id_checks.map(c => [c.state, c.problems]), [['declined', ['face']]]);
+  assert.deepEqual(data.terms.map(g => g.version), ['2026-12-30']);
+  assert.doesNotMatch(JSON.stringify(data), new RegExp(`Arben's|192.0.2.8|${id(7)}|alert`));
+});
+test('agreeing to the terms is kept once per version, for the person who did it', async () => {
+  const mine = async user => (await as(user, 'select v from public.my_agreed_terms() v')).map(row => row.v);
+  await value(arben, "public.agree_to_terms('2026-12-30')"); await value(arben, "public.agree_to_terms('2026-12-30')");
+  assert.deepEqual(await mine(arben), ['2026-12-30']);
+  assert.deepEqual(await mine(guarded).catch(error => error.message), 'Not signed in');
+  for (const version of [null, '', 'latest', '9999-01-01']) await assert.rejects(value(arben, 'public.agree_to_terms($1)', [version]), /Invalid version/);
+});
 test('closing an account is asked once, can be taken back, and not once it is done', async () => {
   assert.equal(await value(lena, 'public.my_account_closing()'), null);
   const asked = await value(lena, 'public.close_my_account(true)');
@@ -198,7 +220,8 @@ test('closing an account is asked once, can be taken back, and not once it is do
 });
 test('strangers, a missing sign-in code and direct table access are refused', async () => {
   const calls = ["public.send_help_message('x')", 'public.my_notices()', 'public.read_my_notices(now())', "public.switch_notice('arrived',true)",
-    'public.my_data()', 'public.my_account_closing()', 'public.close_my_account(true)', '(select count(*) from public.my_help_messages())'];
+    'public.my_data()', 'public.my_account_closing()', 'public.close_my_account(true)', '(select count(*) from public.my_help_messages())',
+    "public.agree_to_terms('2026-12-30')", '(select count(*) from public.my_agreed_terms())'];
   for (const call of calls) {
     await assert.rejects(as(null, `select ${call}`, [], { role: 'anon' }), /permission denied/);
     await assert.rejects(as(null, `select ${call}`), /Not signed in/);
@@ -206,7 +229,7 @@ test('strangers, a missing sign-in code and direct table access are refused', as
     await as(guarded, `select ${call}`, [], { aal: 'aal2' });
   }
   await assert.rejects(as(lena, 'select account_service.payment_news($1)', [arben]), /permission denied/);
-  for (const table of ['help_messages', 'notices', 'notices_off', 'closures']) {
+  for (const table of ['help_messages', 'notices', 'notices_off', 'closures', 'agreements']) {
     for (const role of ['anon', 'authenticated', 'service_role']) await assert.rejects(as(lena, `select * from account_service.${table}`, [], { role }), /permission denied/);
   }
   await assert.rejects(as(lena, `select account_service.short_name('${arben}')`), /permission denied/);

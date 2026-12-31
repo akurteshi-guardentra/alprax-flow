@@ -96,7 +96,7 @@ it('asks about a family country after two payments there, and never again after 
 });
 
 it('tells why there is nothing to pay', async () => {
-  for (const [code, reason] of [['12300', 'unknown'], ['12311', 'nothing-due'], ['12', 'unknown'], ['<script>', 'unknown']]) {
+  for (const [code, reason] of [['12300', 'unknown'], ['12311', 'nothing-due'], ['12', 'unknown'], ['<script>', 'unknown'], ['7012345', 'unknown'], ['DPR9012345', 'unknown']]) {
     expect(await find(code)).toEqual({ kind: 'refused', reason });
   }
   expect(await find('12345', ana, phone, 'al-power')).toEqual({ kind: 'refused', reason: 'not-here' });

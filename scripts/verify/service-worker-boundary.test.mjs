@@ -43,24 +43,28 @@ test('activates updates only for explicit messages from an owned scoped client',
 for (const scope of ['https://fixture.invalid/','https://fixture.invalid/alprax-flow/']) test(`uses actual scoped favicon and safe notification destination at ${scope}`, async () => {
   const w = worker(scope);
   await w.dispatch('push', { data: { json: () => ({ title: 'Fixture', body: 'Message', url: 'dashboard' }) } });
-  assert.equal(w.calls.notifications[0][1].icon,scope+'favicon.ico');
-  assert.equal(w.calls.notifications[0][1].badge,scope+'favicon.ico');
+  assert.equal(w.calls.notifications[0][1].icon,scope+'icon-192.png');
+  assert.equal('tag' in w.calls.notifications[0][1],false);
   assert.equal(w.calls.notifications[0][1].data,scope+'dashboard');
-  await w.dispatch('notificationclick', { action: 'view', notification: w.notification(scope+'dashboard') });
+  await w.dispatch('notificationclick', { notification: w.notification(scope+'dashboard') });
   assert.deepEqual(w.calls.opened,[scope+'dashboard']);
 });
 for (const url of ['javascript:alert(1)','https://other.invalid/alprax-flow/','//fixture.invalid/alprax-flow/','../private','/other/','/alprax-flow-other/','https://user:pass@fixture.invalid/alprax-flow/','/alprax-flow/%2e%2e/private','/alprax-flow/%2fprivate','/alprax-flow/%5cprivate','/alprax-flow/%',' dashboard',null]) test(`rejects unsafe notification target ${String(url)}`, async () => {
   const w = worker();
-  await w.dispatch('notificationclick', { action: 'view', notification: w.notification(url) });
+  await w.dispatch('notificationclick', { notification: w.notification(url) });
   assert.equal(w.calls.closed,1); assert.deepEqual(w.calls.opened,[]);
   await w.dispatch('push', { data: { json: () => ({ title: 'Fixture', url }) } });
   assert.equal(w.calls.notifications[0][1].data,null);
 });
-test('ignores malformed pushes and dismissal without opening a window', async () => {
+test('a notice that is sent twice is shown once', async () => {
+  const w = worker();
+  for (let n = 0; n < 2; n++) await w.dispatch('push', { data: { json: () => ({ id: 'one', title: 'Fixture', url: 'history' }) } });
+  assert.deepEqual(w.calls.notifications.map(([, options]) => options.tag), ['one', 'one']);
+});
+test('ignores malformed pushes without opening a window', async () => {
   const w = worker();
   for (const data of [undefined, { json: () => { throw new Error('Malformed'); } }, { json: () => null }, { json: () => ({ title: 1 }) }]) await w.dispatch('push', { data });
   assert.deepEqual(w.calls.notifications,[]);
-  await w.dispatch('notificationclick', { action: 'dismiss', notification: w.notification('dashboard') });
   assert.deepEqual(w.calls.opened,[]);
 });
 
@@ -68,7 +72,7 @@ for (const control of ['\u0000', '\t', '\n', '\r', '\u001f', '\u007f']) {
   for (const encoded of [false, true]) test(`rejects ${encoded ? 'encoded' : 'raw'} ASCII control ${control.charCodeAt(0)}`, async () => {
     const w = worker();
     const target = '/alprax-flow/path' + (encoded ? encodeURIComponent(control) : control) + 'name';
-    await w.dispatch('notificationclick', { action: 'view', notification: w.notification(target) });
+    await w.dispatch('notificationclick', { notification: w.notification(target) });
     assert.deepEqual(w.calls.opened, []);
     await w.dispatch('push', { data: { json: () => ({ title: 'Fixture', url: target }) } });
     assert.equal(w.calls.notifications[0][1].data, null);

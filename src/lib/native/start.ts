@@ -1,5 +1,6 @@
-import { isNativeApp } from './platform';
+import { isNativeApp, siteOrigin } from './platform';
 import { openLink } from './links';
+import { appNotices } from '@/lib/phone-notices';
 import { clearSavedFiles } from '@/lib/save-file';
 
 const TOP_PAGES = ['/', '/welcome', '/dashboard', '/login'];
@@ -26,6 +27,11 @@ export async function startNativeApp(): Promise<void> {
     // Also brings the link that started the app.
     App.addListener('appUrlOpen', ({ url }) => openLink(url)),
   ]);
+  if (appNotices()) {
+    const { PushNotifications } = await import('@capacitor/push-notifications');
+    // A tap on a notice, also the one that started the app.
+    await PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => openLink(`${siteOrigin()}/${notification.data?.url ?? ''}`));
+  }
   await SplashScreen.hide();
   await clearSavedFiles();
 }

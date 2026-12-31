@@ -13,6 +13,8 @@ else
   key="$RUNNER_TEMP/apple-key.p8"
   (umask 077; printf '%s\n' "$APPLE_API_KEY" > "$key")
   account=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$APPLE_API_KEY_ID" -authenticationKeyIssuerID "$APPLE_API_ISSUER_ID")
+  # Only with the paid account can Apple allow notices while the app is closed.
+  if [[ ",${VITE_PHONE_NOTICES:-}," == *,iphone,* ]]; then build+=(NOTICES_ENTITLEMENTS=Notices.entitlements); fi
   "${build[@]}" "${account[@]}" DEVELOPMENT_TEAM="$APPLE_TEAM_ID"
 fi
 

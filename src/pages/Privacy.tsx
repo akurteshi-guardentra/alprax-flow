@@ -13,7 +13,8 @@ const parts: [Text, Text][] = [
   ['What others can see', "Someone in Alprax who types in your exact email, phone number or username sees your short name, like Lena H., and your country. Their app also gets your account number, so that they can send you money. People you send money to see your short name."],
   ['Payments are public', "Payments run on Stellar, a public payment network. Everyone can see the amount, the time and the account numbers there, but not your name. Whoever knows your account number can also see your balance and your payments. Nobody can delete that, not even we."],
   ['Test bills', "The bills in this test are made up. We keep the example numbers you type in, the bills you save and what you paid for them. Please never use a real customer number."],
-  ['Who helps us', "Supabase keeps our data in Frankfurt, Germany. Cloudflare delivers the website. To show your balance, the app asks a server of the Stellar Development Foundation, a US organisation, which sees your internet address. Didit checks IDs: your photos go to Didit, and we only get the result."],
+  ['Who helps us', "Supabase keeps our data in Frankfurt, Germany. Cloudflare delivers the website. To show your balance, the app asks a server of the Stellar Development Foundation, a US organisation, which sees your internet address. During this test nobody has to show an ID. If you did an ID check earlier, our partner Didit has your photos, and we only got the result."],
+  ['Notifications', "If you turn them on for a phone or computer, we keep its address for them until you turn them off or sign out. Google, Apple, Mozilla or Microsoft deliver them. They never have a name or an amount in them."],
   ['How long we keep it', "Until your account is closed. We may have to keep records of past payments for longer."],
 ];
 

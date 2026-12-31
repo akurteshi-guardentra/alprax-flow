@@ -33,4 +33,27 @@ To check on a real Android phone: with TalkBack on, the screens must be read out
 Accounts, keys, store pages and tester versions: [STORES.md](STORES.md). Also open:
 
 1. Website links that open the app: `/.well-known/assetlinks.json` with the Android key's fingerprint, and `/.well-known/apple-app-site-association` plus the Associated Domains entitlement with the Apple team's ID. Until then links open the website.
-2. Push notifications need the Apple account and a Firebase project.
+2. Notices while the app is closed: see the last section.
+
+## Notices while the app is closed
+
+A person turns them on under Profile > Notifications, on each device. They hang on the sign-in: signing out ends them. They say "Money arrived" and never a name or an amount, because Google and Apple can read them and they show on a locked screen.
+
+| Where | Works | What it still needs |
+| --- | --- | --- |
+| Browsers on computers and Android | yes | nothing, no account |
+| iPhone, website added to the Home Screen | yes, from iOS 16.4 | nothing, no account |
+| Android app | built, switched off | a Firebase project, free, with a Google account |
+| iPhone app | built, switched off | the paid Apple Developer account |
+
+How it works: a new row in `account_service.notices` makes the database call the function `phone-notices` with a ticket that works once (`20261230210000_phone_notices.sql`). `scripts/verify/phone-notices.test.mjs` tests all of it, and the workflow "Real notices" sends one through Google to a real Chrome.
+
+**Android app.** In the [Firebase console](https://console.firebase.google.com) make a project and add an Android app with the package `com.alprax.app`.
+
+1. The file `google-services.json` becomes the GitHub secret `ANDROID_GOOGLE_SERVICES` in the environment `stores`.
+2. Under Project settings > Service accounts, make a private key. The whole file becomes the Supabase secret `PUSH_ANDROID_ACCOUNT`. It can send notices to everyone, so it never goes into GitHub.
+3. Set the GitHub repository variable `PHONE_NOTICES` to `android` (or `android,iphone`).
+
+**iPhone app.** In the Apple Developer account, make a key with "Apple Push Notifications service" for production. Supabase secrets: `PUSH_APPLE_KEY` (the whole .p8 file), `PUSH_APPLE_KEY_ID`, `PUSH_APPLE_TEAM_ID`. Then add `iphone` to `PHONE_NOTICES`.
+
+An app that was built without `PHONE_NOTICES` hides the switch. Neither app has been tried with a real key yet.

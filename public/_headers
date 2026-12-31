@@ -10,3 +10,9 @@
 # can answer with the start page for a moment, and phones must not keep that for long.
 /assets/*
   Cache-Control: public, max-age=600, stale-while-revalidate=31536000
+
+# Exists only where people can connect an AI assistant. Assistants read it from anywhere.
+/.well-known/oauth-authorization-server
+  Content-Type: application/json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=300

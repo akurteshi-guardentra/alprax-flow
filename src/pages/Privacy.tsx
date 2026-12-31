@@ -3,6 +3,7 @@ import { Note, Screen, TextLink } from '@/components/app/ui';
 import { SupportAddress } from '@/components/app/SupportAddress';
 import { useAuth } from '@/contexts/AuthContext';
 import { goBackOr } from '@/lib/go-back';
+import { assistantsSite } from '@/lib/assistants';
 import { t, type Text } from '@/lib/language';
 import { TERMS } from '@/lib/terms';
 
@@ -14,6 +15,7 @@ const parts: [Text, Text][] = [
   ['Payments are public', "Payments run on Stellar, a public payment network. Everyone can see the amount, the time and the account numbers there, but not your name. Whoever knows your account number can also see your balance and your payments. Nobody can delete that, not even we."],
   ['Test bills', "The bills in this test are made up. We keep the example numbers you type in, the bills you save and what you paid for them. Please never use a real customer number."],
   ['Who helps us', "Supabase keeps our data in Frankfurt, Germany. Cloudflare delivers the website. To show your balance, the app asks a server of the Stellar Development Foundation, a US organisation, which sees your internet address. During this test nobody has to show an ID. If you did an ID check earlier, our partner Didit has your photos, and we only got the result."],
+  ...(assistantsSite ? [['AI assistants', "Only if you connect one yourself. It can then read your name, country, balance, payments, bills and people, and what it reads goes to the company behind it. We note when it last did."] satisfies [Text, Text]] : []),
   ['Notifications', "If you turn them on for a phone or computer, we keep its address for them until you turn them off or sign out. Google, Apple, Mozilla or Microsoft deliver them. They never have a name or an amount in them."],
   ['How long we keep it', "Until your account is closed. We may have to keep records of past payments for longer."],
 ];

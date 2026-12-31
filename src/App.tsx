@@ -27,6 +27,7 @@ import { IdCheckReturn } from "@/components/app/IdCheckReturn";
 import { setMe } from "@/components/app/scenery/looks";
 import { eurosEnabled } from "@/services/stellar/euro-config";
 import { realMoneyKey } from "@/services/real-money/config";
+import { assistantsSite } from "@/lib/assistants";
 import { landOf } from "@/lib/land";
 import { setMoneyLocale } from "@/lib/transfer-display";
 import { t, useLanguage } from "@/lib/language";
@@ -52,6 +53,7 @@ const KYC = page(() => import("./pages/KYC"));
 const RealMoney = page(() => import("./pages/RealMoney"));
 const PaymentReview = page(() => import("./pages/PaymentReview"));
 const NotFound = page(() => import("./pages/NotFound"));
+const Assistants = page(() => import("./pages/Assistants"));
 const OAuthConsent = page(() => import("./pages/OAuthConsent"));
 const PerformanceInfo = lazy(() => import("@/components/ui/performance-info").then(file => ({ default: file.PerformanceInfo })));
 const DeviceInfoPanel = lazy(() => import("@/components/mobile/DeviceInfoPanel").then(file => ({ default: file.DeviceInfoPanel })));
@@ -221,7 +223,10 @@ const AppContent = () => {
                     </IdCheckReturn>
                   } />
                   {Object.entries(MOVED).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
-                  <Route path="/oauth/consent" element={<OAuthConsent />} />
+                  {assistantsSite && <>
+                    <Route path="/oauth/consent" element={<AuthGuard requireAuth={true}><OAuthConsent /></AuthGuard>} />
+                    <Route path="/profile/assistants" element={<AuthGuard requireAuth={true}><Assistants /></AuthGuard>} />
+                  </>}
                   <Route path="*" element={<NotFound />} />
                 </Routes>
                 </Suspense>

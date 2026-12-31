@@ -79,6 +79,8 @@ jobs:
           if [ "$TARGET" = dev ] && [ -n "$VITE_STELLAR_AUTH_KEY" ]; then
             export VITE_ENABLE_TEST_PAYMENTS=true
           fi
+          # AI assistants can be connected only on the dev site itself. Previews have another address.
+          if [ "$TARGET" = dev ] && [ -z "$PREVIEW" ]; then export VITE_ASSISTANTS_SITE=https://alprax-dev.atdhee-kurteshi-cloudflare.workers.dev; fi
           # The owner's real-money test: only on dev, and only while its switch is on.
           if [ "$TARGET" = dev ] && [ -z "$PREVIEW" ] && [ "$(jq -r .state supabase/real-money-test/switch.json)" = on ]; then
             VITE_REAL_MONEY_TEST_KEY=$(jq -er .treasuryKey supabase/real-money-test/switch.json)

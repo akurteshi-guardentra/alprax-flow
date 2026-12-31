@@ -402,6 +402,7 @@ export default {
   'Failed to load profile.': 'Dein Profil konnte nicht geladen werden.',
   'Full name': 'Vollständiger Name',
   'Phone number': 'Telefonnummer',
+  'Enter your phone number with digits only, or leave it empty.': 'Gib deine Telefonnummer nur mit Ziffern ein, oder lass das Feld leer.',
   'You have unsaved changes': 'Du hast ungespeicherte Änderungen',
   'Save changes': 'Änderungen speichern',
   'Profile saved automatically': 'Profil automatisch gespeichert',

@@ -404,6 +404,7 @@ const albanian: Words = {
   'Failed to load profile.': 'Profili nuk u hap.',
   'Full name': 'Emri i plotë',
   'Phone number': 'Numri i telefonit',
+  'Enter your phone number with digits only, or leave it empty.': 'Shkruaje numrin e telefonit vetëm me shifra, ose lëre bosh.',
   'You have unsaved changes': 'Ke ndryshime të paruajtura',
   'Save changes': 'Ruaj ndryshimet',
   'Profile saved automatically': 'Profili u ruajt vetë',

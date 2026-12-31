@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { reloadOnce } from '@/app-pages';
+import { loadAgain } from '@/app-pages';
 import { CheckAndSend } from '@/components/app/CheckAndSend';
 import { SendingNotice } from '@/components/app/SendingBlock';
 import { Actions, AppButton, Note, Screen, TextField } from '@/components/app/ui';
@@ -56,7 +56,7 @@ const PayBill = () => {
     setLooking(true);
     setProblem(null);
     try {
-      const { browserEuros } = await import('@/services/stellar/euro-client').catch(reloadOnce);
+      const { browserEuros } = await import('@/services/stellar/euro-client').catch(loadAgain);
       const answer = await browserEuros().lookUpBill(ownerId, company, code.trim());
       if (answer.kind === 'found') setBill(answer.bill); else setProblem(answer.reason);
     } catch { setProblem('unavailable'); }

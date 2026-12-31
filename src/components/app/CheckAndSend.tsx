@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { reloadOnce } from '@/app-pages';
+import { loadAgain } from '@/app-pages';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSendingBlock } from '@/hooks/useSendingBlock';
 import { useStellarAccount } from '@/hooks/useStellarAccount';
@@ -18,7 +18,7 @@ import { SlideToSend } from './SlideToSend';
 import { Actions, AppButton, CostList, Note, Screen, TextLink } from './ui';
 
 // Loaded here, because it brings the whole Stellar SDK. The check before sending needs it first, so a reload never interrupts a payment.
-const money = () => import('@/lib/send-euros').catch(reloadOnce);
+const money = () => import('@/lib/send-euros').catch(loadAgain);
 
 const EARLIER = {
   'same-person': 'You already sent them {amount}. Only send now if you want to send more.',

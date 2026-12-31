@@ -117,11 +117,19 @@ jobs:
         env:
           SITE: ${{ steps.deploy.outputs.url }}
         run: |
-          for _ in $(seq 30); do
-            if curl -fsS "$SITE/version.json" | grep -q "$GITHUB_SHA"; then exit 0; fi
-            sleep 5
+          # A new file's address can answer with the start page for up to a minute longer.
+          # The smoke test has its own test for people who come in that minute.
+          files_ready() {
+            ls dist/assets | grep -E '\.(js|css)$' | xargs -P 10 -I{} curl -fsS -o /dev/null -w '%{content_type}\n' "$SITE/assets/{}" > "$RUNNER_TEMP/types" &&
+              ! grep -q html "$RUNNER_TEMP/types"
+          }
+          ready=0
+          for _ in $(seq 40); do
+            if curl -fsS "$SITE/version.json" | grep -q "$GITHUB_SHA" && files_ready; then ready=$((ready + 1)); else ready=0; fi
+            if [ "$ready" = 3 ]; then exit 0; fi # Three times in a row, because not every server updates at once.
+            sleep 4
           done
-          echo "::error::$SITE does not serve commit $GITHUB_SHA"
+          echo "::error::$SITE does not serve commit $GITHUB_SHA with all its files"
           exit 1
 
       - run: npx playwright install --with-deps chromium

@@ -1,4 +1,4 @@
-import { AtSign, Banknote, Bell, ChevronRight, FileDown, Globe, HelpCircle, Lock, LogOut, ShieldAlert, Shuffle, User, Users, type LucideIcon } from 'lucide-react';
+import { AtSign, Banknote, Bell, Bot, ChevronRight, FileDown, Globe, HelpCircle, Lock, LogOut, ShieldAlert, Shuffle, User, Users, type LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { nextLook, useMe } from '@/components/app/scenery/looks';
 import { AppButton, Avatar, Line, RoundIcon, Screen } from '@/components/app/ui';
@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useNotices } from '@/hooks/useNotices';
 import { useReviewAccess } from '@/hooks/usePaymentReview';
 import { useUsername } from '@/hooks/useUsername';
+import { assistantsSite } from '@/lib/assistants';
 import { t, type Text } from '@/lib/language';
 import { realMoneyKey } from '@/services/real-money/config';
 
@@ -24,6 +25,8 @@ const review: (typeof rows)[number] = { icon: ShieldAlert, to: '/review-payments
 
 const realMoney: (typeof rows)[number] = { icon: Banknote, to: '/real-money', title: 'Real-money test', detail: 'Only for two accounts of the owner' };
 
+const assistants: (typeof rows)[number] = { icon: Bot, to: '/profile/assistants', title: 'AI assistants', detail: 'Let Claude or ChatGPT read your account' };
+
 /** The Profile tab: everything about your account in one list. */
 const Settings = () => {
   const navigate = useNavigate();
@@ -33,7 +36,7 @@ const Settings = () => {
   const unread = useNotices().known?.unread ?? 0;
   const now = (to: string) => to === '/profile/username' && username ? `@${username}` : to === '/profile/notifications' && unread > 0 ? t('{count} new', { count: unread }) : null;
   const { access } = useReviewAccess();
-  const shown = [...rows, ...(access === 'ok' || access === 'code_needed' ? [review] : []), ...(realMoneyKey ? [realMoney] : [])];
+  const shown = [...rows, ...(assistantsSite ? [assistants] : []), ...(access === 'ok' || access === 'code_needed' ? [review] : []), ...(realMoneyKey ? [realMoney] : [])];
   const first: unknown = user?.user_metadata?.first_name, last: unknown = user?.user_metadata?.last_name;
   const name = [first, last].filter(part => typeof part === 'string' && part).join(' ');
   return (

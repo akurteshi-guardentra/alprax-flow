@@ -141,6 +141,22 @@ try {
     select bills.go_on(); select url from net.http_request_queue; rollback`), /example\.invalid\/functions\/v1\/stellar-payments\/bills\/finish/);
   await sql('delete from bills.payments');
 
+  // Assistants stay closed until somebody opens them. Then a key reads for its own person, and a new password ends it.
+  const approve = `select public.approve_assistant('https://claude.ai/api/mcp/auth_callback', 'CrlVwe1WSHWuTQYh3iczmx3aS-faRx6C92k9_hNxl4A')`;
+  await rejects(as('authenticated', lena, approve), /Assistants are closed/);
+  await sql('update assistants.settings set open = true');
+  const code = await sql(as('authenticated', lena, approve));
+  const swap = `select public.assistant_swap_code('${code}', 'claude', 'https://claude.ai/api/mcp/auth_callback', '${'v'.repeat(50)}') ->> 'read'`;
+  await rejects(as('authenticated', lena, swap), /permission denied/);
+  const key = await sql(as('service_role', null, swap));
+  const check = as('service_role', null, `select public.assistant_check('${key}')`);
+  assert.equal(await sql(check), 'ok');
+  for (const what of ['profile', 'wallet', 'people', 'payments']) await sql(as('service_role', null, `select public.assistant_read('${key}', '${what}')`));
+  await rejects(as('authenticated', arben, `select public.assistant_read('${key}', 'profile')`), /permission denied/);
+  await sql(`update auth.users set encrypted_password = 'new' where id = '${lena}'`, 'supabase_admin');
+  assert.equal(await sql(check), '');
+  await sql('update assistants.settings set open = false');
+
   // A notice calls the function that tells the person's phones. The sign-in server deletes a sign-in, and its phone goes too.
   assert.equal(await sql(`select command from cron.job where jobname = 'phone-notices'`), 'SELECT phone_notices.go_on()');
   await sql(`grant all on auth.sessions to supabase_auth_admin; insert into auth.sessions (id, user_id) values ('${arben}', '${lena}')`, 'supabase_admin');

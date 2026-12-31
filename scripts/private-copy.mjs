@@ -42,11 +42,12 @@ function up() {
   cli(['start', '--exclude', 'realtime,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor']);
 
   const sql = execFileSync('node', [`${root}supabase/fresh-project/build.mjs`], { encoding: 'utf8', maxBuffer: 1 << 26 });
-  execFileSync('docker', ['exec', '-i', `supabase_db_${id}`, 'psql', '-X', '-q', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'], { input: sql, stdio: ['pipe', 'ignore', 'inherit'] });
+  execFileSync('docker', ['exec', '-i', `supabase_db_${id}`, 'psql', '-X', '-q', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'], { input: `${sql}\nupdate assistants.settings set open = true;`, stdio: ['pipe', 'ignore', 'inherit'] });
 
   const keys = JSON.parse(cli(['status', '--output', 'json'], { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' }));
+  writeFileSync(`${dir}/service-key`, keys.SERVICE_ROLE_KEY); // For the assistants' server, which the test runs itself.
   execFileSync('npx', ['vite', 'build', '--outDir', `${dir}/dist`, '--emptyOutDir'], { cwd: root, stdio: 'inherit', env: { ...process.env,
-    VITE_SUPABASE_URL: `http://127.0.0.1:${ports.api}`, VITE_SUPABASE_PUBLISHABLE_KEY: keys.ANON_KEY, VITE_SUPABASE_PROJECT_ID: 'local' } });
+    VITE_SUPABASE_URL: `http://127.0.0.1:${ports.api}`, VITE_SUPABASE_PUBLISHABLE_KEY: keys.ANON_KEY, VITE_SUPABASE_PROJECT_ID: 'local', VITE_ASSISTANTS_SITE: site } });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

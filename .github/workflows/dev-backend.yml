@@ -99,6 +99,7 @@ jobs:
           add bills.countries 20261230100000_bill_payments.sql "update bills.countries set open = true where code = 'XK';"
           add wallet_keys.keys 20261230160000_wallet_keys.sql
           add bills.server 20261230170000_finish_bills.sql "insert into bills.server (url) values ('https://$SUPABASE_PROJECT.supabase.co/functions/v1/stellar-payments');"
+          add account_service.agreements 20261230180000_terms_and_full_download.sql
           add phone_notices.devices 20261230210000_phone_notices.sql "insert into phone_notices.server (url) values ('https://$SUPABASE_PROJECT.supabase.co/functions/v1/phone-notices');"
           # These add no table and are safe to repeat. The second needs the first.
           for name in 20261227110000_close_unused_browser_writes 20261227180000_business_badge_and_family_reads 20261229110000_payment_news 20261229170000_clean_profile_names; do

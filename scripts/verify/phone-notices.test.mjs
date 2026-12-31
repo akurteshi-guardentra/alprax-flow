@@ -70,7 +70,7 @@ before(async () => {
   await db.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
     create schema auth; create schema net; create schema cron;
     create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, phone text, phone_confirmed_at timestamptz, created_at timestamptz, last_sign_in_at timestamptz, raw_user_meta_data jsonb);
-    create table auth.sessions(id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users on delete cascade);
+    create table auth.sessions(id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users on delete cascade, created_at timestamptz default now(), ip inet, user_agent text);
     create table auth.mfa_factors(user_id uuid, status text);
     create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claims',true)::jsonb ->> 'sub','')::uuid $$;
@@ -86,7 +86,7 @@ before(async () => {
     insert into auth.mfa_factors values ('${guarded}','verified');`);
   for (const name of ['20261225090000_stellar_payments', '20261225120000_find_person', '20261226150000_usernames', '20261226170000_identity_checks',
     '20261226210000_identity_check_problems', '20261227170000_id_check_before_sending', '20261227171000_payment_monitoring', '20261227200000_euro_payments',
-    '20261227150000_messages_notices_and_account', '20261230100000_bill_payments', '20261230210000_phone_notices'])
+    '20261227150000_messages_notices_and_account', '20261230100000_bill_payments', '20261230180000_terms_and_full_download', '20261230210000_phone_notices'])
     await db.exec(await read(`migrations/${name}.sql`));
   const code = ts.transpileModule((await read('functions/phone-notices/index.ts')).replace(/^import .*$/gm, ''), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   const given = { ...shared, tell: (...all) => shared.tell(...all, service), corsHeaders: {}, createClient: () => admin, Deno: { env: { get: name => env[name] }, serve: run => { handler = run; } } };
@@ -260,9 +260,11 @@ test('Android and iPhone get it from Google and Apple once their keys are set', 
   await notice(lena); await deliver();
   assert.deepEqual(await rows('select * from phone_notices.devices'), []);
 });
-test('the data file lists the phones, without their addresses', async () => {
+test('the data file lists the phones, without their addresses, and still has terms, sign-ins and ID checks', async () => {
   await turnOn(lena, lenaPhone, phone, { language: 'de' });
   const [{ data }] = await as(lena, lenaPhone, 'select public.my_data() as data');
   assert.deepEqual(data.phones.map(({ kind, language }) => ({ kind, language })), [{ kind: 'web', language: 'de' }]);
   assert.ok(!JSON.stringify(data).includes(phone.address));
+  // Both migrations replace my_data, so this one has to keep what the other one added.
+  assert.deepEqual([data.terms, data.sign_ins.length, data.id_checks], [[], 2, []]);
 });

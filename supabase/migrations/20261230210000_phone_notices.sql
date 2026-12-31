@@ -11,7 +11,7 @@
 --   insert into phone_notices.server (url) values ('https://PROJECT.supabase.co/functions/v1/phone-notices');
 --
 -- Needs 20261227160000_security_watch.sql (for pg_net and pg_cron) and
--- 20261230100000_bill_payments.sql. It does not modify or delete existing rows.
+-- 20261230180000_terms_and_full_download.sql, whose my_data it replaces. It does not modify or delete existing rows.
 
 CREATE SCHEMA phone_notices;
 REVOKE ALL ON SCHEMA phone_notices FROM PUBLIC, anon, authenticated, service_role;
@@ -176,6 +176,12 @@ BEGIN
     'bills', (SELECT coalesce(jsonb_agg(to_jsonb(b) - ARRAY['owner', 'refund_envelope'] ORDER BY b.quoted_at), '[]') FROM bills.payments b WHERE b.owner = me),
     'saved_bills', (SELECT coalesce(jsonb_agg(to_jsonb(s) - 'owner' ORDER BY s.name), '[]') FROM bills.saved s WHERE s.owner = me),
     'bill_countries', (SELECT coalesce(jsonb_agg(f.country), '[]') FROM bills.family_countries f WHERE f.owner = me AND f.wanted),
+    'terms', (SELECT coalesce(jsonb_agg(to_jsonb(g) - 'owner' ORDER BY g.agreed_at), '[]') FROM account_service.agreements g WHERE g.owner = me),
+    'sign_ins', (SELECT coalesce(jsonb_agg(jsonb_build_object('at', s.created_at, 'internet_address', host(s.ip), 'device', s.user_agent) ORDER BY s.created_at), '[]')
+      FROM auth.sessions s WHERE s.user_id = me),
+    'id_checks', (SELECT coalesce(jsonb_agg(jsonb_build_object('started_at', c.started_at, 'result_at', c.result_at, 'state', c.state,
+      'problems', (SELECT coalesce(jsonb_agg(p.part ORDER BY p.part), '[]') FROM identity_checks.problems p WHERE p.session_id = c.session_id)) ORDER BY c.started_at), '[]')
+      FROM identity_checks.sessions c WHERE c.owner = me),
     'payments', (SELECT coalesce(jsonb_agg(jsonb_build_object('at', a.created_at, 'from', a.source, 'to', a.destination,
       'amount_stroops', a.amount_stroops::text, 'hash', a.hash, 'state', a.state) ORDER BY a.created_at), '[]') FROM stellar_payments.attempts a WHERE a.owner_id = me));
   FOREACH part IN ARRAY ARRAY['favorite_recipients', 'contacts', 'stellar_accounts', 'stellar_transactions', 'transactions', 'payment_transactions',

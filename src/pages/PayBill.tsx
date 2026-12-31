@@ -7,10 +7,11 @@ import { Actions, AppButton, Note, Screen, TextField } from '@/components/app/ui
 import { useBills } from '@/hooks/useBills';
 import { billDay, billMonth, billName, isBillKind, isOverdue } from '@/lib/bills';
 import { dateText, t } from '@/lib/language';
+import { isExampleNumber } from '@/services/stellar/bill-collector';
 import type { FoundBill } from '@/services/stellar/euro-client';
 
 function whyNot(reason: string): { title: string; text: string } {
-  if (reason === 'unknown') return { title: t("We can't find this number"), text: t('Check the customer number on your bill.') };
+  if (reason === 'unknown') return { title: t("We can't find this number"), text: t('Only example numbers work in this test. They start with 123.') };
   if (reason === 'nothing-due') return { title: t('Nothing to pay'), text: t('There is no open bill for this number.') };
   if (reason === 'already-paid') return { title: t('This bill is already paid'), text: t('There is nothing more to do.') };
   if (reason === 'too-many') return { title: t("That's enough for today"), text: t('You looked up many bills. Please try again tomorrow.') };
@@ -50,6 +51,8 @@ const PayBill = () => {
   const lookUp = async (event: FormEvent) => {
     event.preventDefault();
     if (looking || !ownerId || !code.trim()) return;
+    // A real number should not even leave this device.
+    if (!isExampleNumber(code)) { setProblem('unknown'); return; }
     setLooking(true);
     setProblem(null);
     try {
@@ -64,7 +67,7 @@ const PayBill = () => {
     <Screen title={billName(kind)} sub={t('Test company')} top={<p>{t('Step 1 of 2')}</p>} onBack={back}>
       <form onSubmit={event => void lookUp(event)}>
         <SendingNotice />
-        <TextField label={t('Customer number')} hint={problem ? undefined : t('This is a test, so try 12345 and not a real number.')} value={code} onChange={event => { setCode(event.target.value); setProblem(null); }}
+        <TextField label={t('Customer number')} hint={problem ? undefined : t('This is a test: use 12345, or another number that starts with 123.')} value={code} onChange={event => { setCode(event.target.value); setProblem(null); }}
           autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={20} required />
         {why && <Note role="alert" className="mt-4" title={why.title}>{why.text}</Note>}
         <Actions><AppButton type="submit" disabled={looking || !code.trim()}>{looking ? t('Looking it up…') : t('Show the bill')}</AppButton></Actions>

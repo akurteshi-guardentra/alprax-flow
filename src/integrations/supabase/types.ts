@@ -1984,6 +1984,8 @@ export type Database = {
       close_my_account: { Args: { p_close: boolean }; Returns: string | null }
       my_account_closing: { Args: never; Returns: string | null }
       my_data: { Args: never; Returns: Json }
+      my_agreed_terms: { Args: never; Returns: string[] }
+      agree_to_terms: { Args: { p_version: string }; Returns: undefined }
       my_help_messages: {
         Args: never
         Returns: { id: string; body: string; sent_at: string; answer: string | null; answered_at: string | null }[]

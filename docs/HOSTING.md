@@ -165,6 +165,10 @@ The database refuses a new payment until the sender's newest finished ID check h
 (`stellar_payments.refusal`). The payment test's accounts can't pass a real check, so they are
 listed in `identity_checks.test_accounts`, which counts only on Stellar's testnet.
 
+On the dev site nobody needs a check: `identity_checks.settings.needed_on_testnet` is off there, so that
+testers don't have to show an ID or their face. To try the check again, switch it on in Supabase's SQL
+editor and build the site with `VITE_ENABLE_TEST_ID_CHECK=true`. Real money always needs a passed check.
+
 Every payment is compared with the rules in `stellar_payments.rules` when it is recorded. A match
 makes an alert on `/review-payments` and stops nothing by itself. A reviewer can pause the person's
 sending, and must give a reason. The limits are starting values, not legal advice. The rules see

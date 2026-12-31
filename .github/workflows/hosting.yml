@@ -79,8 +79,6 @@ jobs:
           if [ "$TARGET" = dev ] && [ -n "$VITE_STELLAR_AUTH_KEY" ]; then
             export VITE_ENABLE_TEST_PAYMENTS=true
           fi
-          # ID checks run only on dev, in the provider's test mode.
-          if [ "$TARGET" = dev ]; then export VITE_ENABLE_TEST_ID_CHECK=true; fi
           # AI assistants can be connected only on the dev site itself. Previews have another address.
           if [ "$TARGET" = dev ] && [ -z "$PREVIEW" ]; then export VITE_ASSISTANTS_SITE=https://alprax-dev.atdhee-kurteshi-cloudflare.workers.dev; fi
           # The owner's real-money test: only on dev, and only while its switch is on.

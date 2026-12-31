@@ -45,7 +45,7 @@ export async function createPaymentHarness(ledgerFetch: typeof fetch, treasury =
     create table security_watch.limits(kind text, message text, within interval, at_least int);`);
   for (const name of ['20261225090000_stellar_payments', '20261225120000_find_person', '20261226150000_usernames', '20261226170000_identity_checks',
     '20261226210000_identity_check_problems', '20261227170000_id_check_before_sending', '20261227171000_payment_monitoring', '20261227200000_euro_payments',
-    '20261227150000_messages_notices_and_account', '20261228010000_payment_senders', '20261228020000_opening_helpers', '20261229110000_payment_news', '20261230100000_bill_payments', '20261230170000_finish_bills'])
+    '20261227150000_messages_notices_and_account', '20261228010000_payment_senders', '20261228020000_opening_helpers', '20261229110000_payment_news', '20261230100000_bill_payments', '20261230170000_finish_bills', '20261231080000_testers_without_id_check'])
     await db.exec(await readFile(`supabase/migrations/${name}.sql`, 'utf8'));
   await db.exec(`update bills.countries set open = true where code = 'XK'`); // As on the dev site.
   await db.exec(`alter table identity_checks.test_accounts drop constraint test_accounts_owner_fkey`); // Its owners need no sign-in here.

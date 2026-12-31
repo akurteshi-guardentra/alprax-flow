@@ -74,6 +74,19 @@ it('refuses a payment until the newest finished ID check has passed', async () =
   expect(await pay(kim, wallet[ben], 1)).toEqual(refused);
 });
 
+it('lets everyone send test money while no check is needed, but never real money', async () => {
+  const kim = id(4);
+  await person(kim, false);
+  const passed = async (network: string) => (await h.db.query<{ ok: boolean }>('select identity_checks.passed($1,$2) as ok', [kim, network])).rows[0].ok;
+  const needed = async () => (await h.db.query<{ ok: boolean }>('select public.identity_check_needed() as ok')).rows[0].ok;
+  const testnet = 'Test SDF Network ; September 2015', real = 'Public Global Stellar Network ; September 2015';
+  expect([await needed(), await passed(testnet), await passed(real)]).toEqual([true, false, false]);
+  await h.db.exec('update identity_checks.settings set needed_on_testnet = false');
+  expect([await needed(), await passed(testnet), await passed(real)]).toEqual([false, true, false]);
+  expect(await block(kim)).toBeNull();
+  expect(await pay(kim, wallet[ben], 1)).toBeNull();
+});
+
 it('still answers for a payment recorded before the person was blocked', async () => {
   const payment = args(ana, wallet[ben], 1);
   expect((await h.rpc('reserve_attempt', payment)).data).toMatchObject([{ newly_reserved: true }]);

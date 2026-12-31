@@ -24,6 +24,10 @@ async function start(req: Request) {
   // Without the secret no result could ever arrive, so nobody should start.
   if (!apiKey || !workflow || !site || !Deno.env.get('DIDIT_WEBHOOK_SECRET')) return reply(200, { closed: true });
 
+  const { data: needed, error: neededError } = await admin.rpc('identity_check_needed');
+  if (neededError) return reply(503, { error: 'ID check unavailable' });
+  if (!needed) return reply(200, { closed: true });
+
   const owner = caller.user.id;
   const { data: allowed, error } = await admin.rpc('identity_check_attempt', { p_owner: owner });
   if (error) return reply(503, { error: 'ID check unavailable' });

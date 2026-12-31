@@ -1,6 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useLazyLoading } from '@/hooks/use-lazy-loading';
 import { useNetworkConditions } from '@/hooks/use-network-conditions';
 
 const original = new Map(['connection', 'deviceMemory', 'hardwareConcurrency', 'onLine'].map(key => [key, Object.getOwnPropertyDescriptor(navigator, key)]));
@@ -15,21 +14,6 @@ afterEach(() => {
 });
 
 describe('optional browser capabilities', () => {
-  it.each([
-    [undefined, undefined, 8, 15],
-    [undefined, 2, 8, 10],
-    [undefined, 8, 2, 10],
-    [{ saveData: true }, 8, 8, 10],
-    [{ effectiveType: '3g' }, 8, 8, 10],
-    [undefined, 0, 0, 15],
-  ])('adapts list size without requiring a connection API (%j, %j, %j)', (connection, memory, cores, expected) => {
-    capability('connection', connection);
-    capability('deviceMemory', memory);
-    capability('hardwareConcurrency', cores);
-    const items = Array.from({ length: 30 }, (_, i) => i);
-    const { result } = renderHook(() => useLazyLoading(items, { initialBatchSize: 15 }));
-    expect(result.current.visibleItems).toHaveLength(expected);
-  });
 
   it('handles offline transitions without connection metrics', () => {
     capability('connection', undefined);

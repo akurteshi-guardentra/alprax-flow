@@ -3,9 +3,7 @@ import { act, cleanup, render, renderHook, screen } from '@testing-library/react
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/utils/performance-profiler', () => ({ performanceProfiler: { exportData: vi.fn(), clear: vi.fn() } }));
 vi.mock('@/hooks/use-network-conditions', () => ({ useNetworkConditions: () => ({ connectionQuality: 'good', isDataSaverEnabled: false }) }));
-vi.mock('@/hooks/use-data-saver', () => ({ useDataSaverMode: () => ({ isLowEndDevice: false }) }));
 import { usePerformanceMetrics } from '@/hooks/use-performance-metrics';
-import { useMobilePerformanceSummary } from '@/hooks/use-mobile-performance-summary';
 import { PerformanceInfo } from '@/components/ui/performance-info';
 
 let now = 0;
@@ -105,12 +103,6 @@ describe('observed performance measurements', () => {
     const a = renderHook(usePerformanceMetrics); const b = renderHook(usePerformanceMetrics);
     expect(frames.size).toBe(2); a.unmount(); expect(frames.size).toBe(1); tick(1000);
     expect(b.result.current.metrics.fps).toBe(1);
-  });
-  it('summary shares the observed FPS loop without inventing average or interaction readings', () => {
-    const { result } = renderHook(() => useMobilePerformanceSummary('test'));
-    expect(frames.size).toBe(1); expect(result.current.frameRate).toBeNull(); expect(result.current.performanceScore).toBeNull();
-    expect(result.current.averageRenderTime).toBeNull(); expect(result.current.interactionDelay).toBeNull();
-    tick(1000); expect(result.current.frameRate).toBe(1);
   });
 });
 

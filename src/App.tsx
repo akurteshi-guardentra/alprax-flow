@@ -49,9 +49,6 @@ const Setup2FA = page(() => import("./pages/Setup2FA"));
 const KYC = page(() => import("./pages/KYC"));
 const RealMoney = page(() => import("./pages/RealMoney"));
 const PaymentReview = page(() => import("./pages/PaymentReview"));
-const SystemHealth = page(() => import("./pages/SystemHealth"));
-const TestDashboard = page(() => import("./pages/TestDashboard"));
-const MultiUserTesting = page(() => import("./pages/MultiUserTesting"));
 const NotFound = page(() => import("./pages/NotFound"));
 const Assistants = page(() => import("./pages/Assistants"));
 const OAuthConsent = page(() => import("./pages/OAuthConsent"));
@@ -219,27 +216,6 @@ const AppContent = () => {
                       </AuthGuard>
                     </IdCheckReturn>
                   } />
-                  {ENV.isDevelopment && (
-                    <Route path="/system-health" element={
-                      <AuthGuard requireAuth={true}>
-                        <SystemHealth />
-                      </AuthGuard>
-                    } />
-                  )}
-                  {ENV.isDevelopment && (
-                    <Route path="/test-dashboard" element={
-                      <AuthGuard requireAuth={true}>
-                        <TestDashboard />
-                      </AuthGuard>
-                    } />
-                  )}
-                  {ENV.isDevelopment && (
-                    <Route path="/multi-user-testing" element={
-                      <AuthGuard requireAuth={true}>
-                        <MultiUserTesting />
-                      </AuthGuard>
-                    } />
-                  )}
                   {Object.entries(MOVED).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
                   {assistantsSite && <>
                     <Route path="/oauth/consent" element={<AuthGuard requireAuth={true}><OAuthConsent /></AuthGuard>} />

@@ -51,6 +51,15 @@ for (const [width, height] of [[320, 450], [360, 560], [390, 664], [1280, 600]])
   });
 }
 
+test('opened in the middle of an update, the app starts by itself a moment later', async ({ page }) => {
+  // For up to a minute a new file's address can answer with the start page.
+  let early = 3;
+  await page.route('**/assets/*.js', route => early-- > 0 ? route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }) : route.continue());
+  await page.goto('/login?next=%2Fhistory');
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page).toHaveURL(/\/login\?next=%2Fhistory$/);
+});
+
 test('a signed-out visitor cannot open the app', async ({ page }) => {
   await page.goto('/dashboard');
   await expect(page).toHaveURL(/\/login\?next=%2Fdashboard$/);

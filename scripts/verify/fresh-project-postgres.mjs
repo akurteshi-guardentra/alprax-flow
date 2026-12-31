@@ -58,6 +58,7 @@ try {
     alter table auth.users add column if not exists phone text, add column if not exists phone_confirmed_at timestamptz,
       add column if not exists email_confirmed_at timestamptz, add column if not exists is_sso_user boolean not null default false;
     create unique index if not exists users_email_partial_key on auth.users (email) where (is_sso_user = false);
+    alter table auth.sessions add column if not exists created_at timestamptz, add column if not exists ip inet, add column if not exists user_agent text;
     grant select on auth.mfa_factors to postgres;
     grant all on auth.sessions to postgres;
     grant usage on schema auth to anon, authenticated, service_role;
@@ -126,6 +127,10 @@ try {
   await rejects(as('authenticated', lena, `select public.stellar_settle_bill('${lena}', gen_random_uuid(), 'refused', null)`), /permission denied/);
   await rejects(as('authenticated', lena, 'select * from bills.saved'), /permission denied/);
   await rejects(as('anon', null, 'select public.my_bills()'), /permission denied/);
+  await sql(as('authenticated', lena, `select public.agree_to_terms('2026-12-30')`));
+  const kept = JSON.parse(await sql(as('authenticated', lena, 'select public.my_data()')));
+  assert.deepEqual([kept.terms.length, kept.sign_ins, kept.id_checks], [1, [], []]);
+  await rejects(as('anon', null, 'select public.my_data()'), /permission denied/);
   // An open bill makes the database call the payment server, but only where its address is set.
   assert.equal(await sql(`select command from cron.job where jobname = 'finish-bills'`), 'SELECT bills.go_on()');
   await sql(`insert into bills.payments (owner, company, code, holder, period, due, cents, quoted_at, state, hash, paid_at)

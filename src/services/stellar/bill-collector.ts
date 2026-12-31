@@ -13,6 +13,11 @@ export type BillCollector = {
   settle(order: BillOrder): Promise<{ status: 'confirmed'; receipt: string } | { status: 'waiting' } | { status: 'refused' }>;
 };
 
+/** Example numbers start with 123, like 12345 or DPR12345. Real ones are private,
+ * so neither the app nor the server takes any other number during the test.
+ * Goes away together with the made-up bills. */
+export const isExampleNumber = (code: string) => /^[A-Z]{0,3}123/.test(code.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+
 /** Made-up bills. The end of the customer number decides what happens, so that
  * every case can be tried: see BILL_TEST_CODES in lib/bills.ts for the list. */
 export function createTestCollector(now: () => Date = () => new Date()): BillCollector {
@@ -21,7 +26,7 @@ export function createTestCollector(now: () => Date = () => new Date()): BillCol
   const day = (date: Date) => date.toISOString().slice(0, 10);
   return {
     async lookUp(company, code) {
-      if (code.endsWith('00')) return 'unknown';
+      if (!isExampleNumber(code) || code.endsWith('00')) return 'unknown';
       if (code.endsWith('11')) return 'nothing-due';
       const today = now(), seed = number(company + code);
       const month = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1));

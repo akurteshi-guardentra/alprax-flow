@@ -77,7 +77,12 @@ it('looks a bill up, shows whose it is, and pays it with two presses', async () 
   m.lookUp.mockResolvedValueOnce({ kind: 'refused', reason: 'unknown' }).mockResolvedValue({ kind: 'found', bill });
   m.pay.mockResolvedValue({ kind: 'arrived', hash: HASH });
   show(`/bills/pay/${POWER}`);
-  fireEvent.change(await screen.findByLabelText('Customer number'), { target: { value: ' dpr 12345 ' } });
+  // What could be somebody's real number stays on the device.
+  fireEvent.change(await screen.findByLabelText('Customer number'), { target: { value: '7012345' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Show the bill' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('They start with 123');
+  expect(m.lookUp).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Customer number'), { target: { value: ' dpr 12345 ' } });
   fireEvent.click(screen.getByRole('button', { name: 'Show the bill' }));
   expect(await screen.findByRole('alert')).toHaveTextContent("We can't find this number");
   fireEvent.click(screen.getByRole('button', { name: 'Show the bill' }));

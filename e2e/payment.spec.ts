@@ -95,7 +95,9 @@ test('a payment is sent once although the reply was lost @payments', async () =>
 /** Looks up a bill of the made-up electricity company, pays it and returns its receipt. */
 async function payBill(page: Page, ending: string) {
   // A bill can be paid only once a month, so every run takes a customer of its own.
-  const customer = `${String(Date.now()).slice(-8)}${ending}`;
+  // Example numbers start with 123. Letters and seconds make this one new.
+  const letters = Array.from({ length: 3 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('');
+  const customer = `${letters}123${String(Date.now()).slice(-8, -3)}${ending}`;
   await page.goto('/bills/pay/xk-test-electricity');
   await page.getByLabel('Customer number').fill(customer);
   await page.getByRole('button', { name: 'Show the bill' }).click();

@@ -61,6 +61,8 @@ What the app does today. Whoever submits it answers for it, so go through it wit
 
 - Name, email address, phone number (if added), user ID
 - Payments and balance, saved people, messages to support
+- Sign-ins: when, from which internet address and on which device
+- Bills: example customer numbers only, what was paid
 - With the ID check, through Didit: photo of an ID and of the face, home address, phone number. Alprax gets only the result.
 
 Shared with others: payments are public on the Stellar network (amount, time, account numbers).
@@ -73,6 +75,7 @@ Shared with others: payments are public on the Stellar network (amount, time, ac
 
 ## Before the public version
 
+- The approved terms in `src/lib/terms.ts` (with German and Albanian texts). From then on the app shows them and asks everyone once to agree and confirm that they are 18. This repository is public, so no drafts there
 - Real money, licence or partner, and a privacy policy approved by a lawyer
 - Its own `.env` file for the live system, `siteHost` in `android/app/build.gradle`, and no "test money" in texts and pictures
 - Links that open the app, see [MOBILE.md](MOBILE.md)

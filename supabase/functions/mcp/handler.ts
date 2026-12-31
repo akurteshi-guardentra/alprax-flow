@@ -83,6 +83,8 @@ export function createAssistantHandler({ supabaseUrl, site, database, balance }:
     if (text === null) return json({ error: 'too large' }, 413);
     let parsedBody: unknown;
     try { parsedBody = JSON.parse(text); } catch { return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400); }
+    // One question per request, as MCP asks since June 2025: the limit counts requests.
+    if (Array.isArray(parsedBody)) return json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Send one question at a time' } }, 400);
 
     // A new server for every request, so nothing is shared between people.
     const server = new McpServer({ name: 'alprax', title: 'Alprax', version: '2.0.0' }, {

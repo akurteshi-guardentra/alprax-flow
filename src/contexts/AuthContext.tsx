@@ -1,6 +1,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { User, Session } from '@supabase/supabase-js';
+import { assistantsSite, disconnectAssistant } from '@/lib/assistants';
 import { supabase } from '@/integrations/supabase/client';
 import { t } from '@/lib/language';
 import { forgetPhoneNotices } from '@/lib/phone-notices';
@@ -81,6 +82,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!lifecycle.current.mounted) return;
     const version = ++lifecycle.current.version;
     try {
+      // Everywhere means assistants too. They have keys of their own, which signing out doesn't end.
+      if (everywhere && assistantsSite) await disconnectAssistant();
       const { error } = await supabase.auth.signOut({ scope: everywhere ? 'global' : 'local' });
       if (error) throw error;
       if (lifecycle.current.mounted && lifecycle.current.version === version) {

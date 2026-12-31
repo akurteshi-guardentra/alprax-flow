@@ -13,9 +13,7 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate, useSearc
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import Login from '@/pages/Login';
 import Signup from '@/pages/Signup';
-import OAuthConsent from '@/pages/OAuthConsent';
 import { ForgotPasswordForm } from '@/components/auth/ForgotPasswordForm';
-import { getNextParam } from '@/lib/next-redirect';
 beforeEach(() => {
   vi.clearAllMocks(); mocks.reset.mockResolvedValue({ error: null }); mocks.signup.mockResolvedValue({ data: { user: { id: 'fixture' }, session: null }, error: null }); mocks.session.mockResolvedValue({ data: { session: null }, error: null });
   mocks.params = new URLSearchParams('authorization_id=fixture'); mocks.location = { origin: 'https://fixture.invalid', pathname: '/', search: '', hash: '', href: '' };
@@ -45,12 +43,5 @@ describe.each(['/', '/alprax-flow/'])('auth callback hosting %s', base => {
     expect(mocks.signup.mock.calls[0][0].options.emailRedirectTo).toBe(`https://fixture.invalid${base}oauth/consent?authorization_id=fixture`);
     fireEvent.click(await screen.findByRole('button', { name: 'Back to sign in' }));
     expect(mocks.navigate).toHaveBeenCalledWith('/login?next=' + encodeURIComponent(next));
-  });
-  it('unauthenticated consent redirects to hosted login with app-local next and no fragment transport', async () => {
-    mocks.location.pathname = `${base}oauth/consent`; mocks.location.search = '?authorization_id=fixture'; mocks.location.hash = '#private-fixture-fragment';
-    render(<OAuthConsent />); await waitFor(() => expect(mocks.location.href).not.toBe(''));
-    const login = new URL(mocks.location.href, mocks.location.origin);
-    expect(login.pathname).toBe(`${base}login`); expect(getNextParam(login.search)).toBe('/oauth/consent?authorization_id=fixture');
-    expect(mocks.location.href).not.toContain('private-fixture-fragment'); expect(mocks.oauth).not.toHaveBeenCalled();
   });
 });

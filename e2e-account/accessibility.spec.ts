@@ -42,7 +42,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       test.setTimeout(120_000);
       await newAccount(page);
       const paths = ['/dashboard', '/send-money', '/receive-money', '/history', '/contacts', '/add-funds', '/kyc', '/setup-2fa', '/profile', '/profile/username', '/profile/details',
-        '/profile/country', '/profile/safety', '/profile/data', '/profile/notifications', '/help/write', '/review-payments'];
+        '/profile/country', '/profile/safety', '/profile/data', '/profile/notifications', '/profile/assistants', '/help/write', '/review-payments'];
       const titles = await check(page, paths);
       expect(titles.size, `titles: ${[...titles].join(', ')}`).toBeGreaterThan(paths.length - 4);
     });

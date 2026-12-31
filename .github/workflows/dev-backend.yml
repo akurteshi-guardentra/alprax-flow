@@ -187,7 +187,7 @@ jobs:
         if: steps.token.outputs.ready
         run: |
           sleep 10
-          for path in stellar-payments/reserve stellar-payments/pay stellar-payments/account/open stellar-payments/check stellar-payments/bills/look-up stellar-payments/bills/pay stellar-payments/bills/progress stellar-payments/bills/finish find-user-by-email wallet-encryption-key identity-check/start identity-check/result sign-in-recovery/new sign-in-recovery/use mcp phone-notices/send; do
+          for path in stellar-payments/reserve stellar-payments/pay stellar-payments/account/open stellar-payments/check stellar-payments/top-up stellar-payments/bills/look-up stellar-payments/bills/pay stellar-payments/bills/progress stellar-payments/bills/finish find-user-by-email wallet-encryption-key identity-check/start identity-check/result sign-in-recovery/new sign-in-recovery/use mcp phone-notices/send; do
             status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $DEV_SITE" -H 'Content-Type: application/json' \
               -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$path")
             echo "$path: $status"

@@ -125,6 +125,14 @@ export function createEuroClient({ base, issuer, client, decrypt, storage, locks
       throw new Error('Account not opened');
     }, signal),
 
+    /** Asks for more test money. Null when it is there, or why not. */
+    topUp: (ownerId: string, source: string, signal?: AbortSignal): Promise<string | null> => inSession(ownerId, async scope => {
+      const { status, reason } = await ask(scope, '/top-up', { source }, signal);
+      if (status === 'refused') return String(reason);
+      if (status !== 'ready') throw new Error('No test money');
+      return null;
+    }, signal),
+
     limits: (ownerId: string, signal?: AbortSignal): Promise<EuroLimits> => inSession(ownerId, async scope => {
       const answer = await ask(scope, '/limits', {}, signal);
       const cents = (value: unknown) => {

@@ -4,7 +4,8 @@ import type { AttemptRpc } from '../../../supabase/functions/_shared/payment-att
 import { readBody } from '../../../supabase/functions/_shared/bounded-json-body.ts';
 import { buildOpening, readOpening } from './euro-account';
 import { readEuroPayment } from './euro-payment';
-import { euroName } from './euro';
+import { euroName, toUnits } from './euro';
+import { TOP_UP } from './top-up';
 import type { createStellarRecoveryRuntime } from './recovery-runtime';
 import type { Treasury } from './treasury';
 import type { BillCollector } from './bill-collector';
@@ -131,6 +132,21 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, recoverFor, now
     return abandoned === true ? outcome : recover({ token, source, signal, hash });
   }
 
+  /** More test money for someone who has little left. The limit on sending keeps it small: spending comes first. */
+  async function topUp({ owner, body: { source } }: Call) {
+    await call('resolve_wallet', { p_owner: owner, p_network: network, p_source: source }); // Fails for someone else's.
+    const { block } = await call('payment_limits', { p_owner: owner });
+    if (block) return refused(String(block));
+    const account = await treasury.account(source);
+    if (!account?.cosigned || account.euros === null) return refused('not-open');
+    if (account.euros >= toUnits(String(TOP_UP.below))) return refused('enough');
+    // The same helper for all of this person's tries, for longer than one of them can still arrive.
+    const helper = await lendHelper(owner);
+    if (helper === null) return { status: 'retry' };
+    for (let tries = 0; tries < 3; tries++) if (await treasury.topUp(source, helper)) return { status: 'ready' };
+    return { status: 'retry' };
+  }
+
   async function limits({ owner }: Call) {
     return { status: 'ok', ...(await call('payment_limits', { p_owner: owner })) };
   }
@@ -170,6 +186,7 @@ export function createEuroRoutes({ auth, rpc, treasury, recover, recoverFor, now
     '/account/open': route(['source', 'envelope'], open),
     '/pay': route(['source', 'destination', 'amount', 'envelope'], call => send(call)),
     '/check': route(['source', 'hash'], check),
+    '/top-up': route(['source'], topUp),
     '/limits': route([], limits),
     '/bills/look-up': route(['company', 'code'], bills.lookUp),
     '/bills/pay': route(['source', 'bill', 'envelope'], bills.pay),

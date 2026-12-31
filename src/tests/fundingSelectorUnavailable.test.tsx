@@ -6,6 +6,7 @@ vi.mock('@/integrations/supabase/client', () => { throw new Error('Real client f
 vi.mock('@/contexts/AuthContext', () => { throw new Error('Auth context forbidden'); });
 vi.mock('@stellar/stellar-sdk', () => { throw new Error('SDK forbidden'); });
 vi.mock('@stripe/stripe-js', () => { throw new Error('Payment SDK forbidden'); });
+vi.mock('@/components/app/MoreTestMoney', () => ({ MoreTestMoney: () => { throw new Error('Test money forbidden'); } }));
 import AddFunds from '@/pages/AddFunds';
 beforeEach(() => {
   vi.useFakeTimers();

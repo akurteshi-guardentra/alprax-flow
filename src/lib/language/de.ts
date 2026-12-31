@@ -379,6 +379,11 @@ export default {
   'Visa or Mastercard': 'Visa oder Mastercard',
   "You can't add money yet": 'Du kannst noch kein Geld einzahlen',
   "No payment can be started from this screen. When it opens, you'll see the full cost and how long it takes before you pay.": 'Hier kann noch keine Zahlung gestartet werden. Sobald es losgeht, siehst du vor dem Bezahlen alle Kosten und die Dauer.',
+  'Alprax is still being tested': 'Alprax wird noch getestet',
+  'Once you have less than {below}, you can fill your account up to {to} of test money here.': 'Sobald du weniger als {below} hast, kannst du dein Konto hier auf {to} Testgeld auffüllen.',
+  'Get more test money': 'Mehr Testgeld holen',
+  'Your test money is here': 'Dein Testgeld ist da',
+  'You got no test money. Please try again in a moment.': 'Du hast kein Testgeld bekommen. Bitte versuche es gleich noch einmal.',
   // Profile
   'Your account': 'Dein Konto',
   'Change your look': 'Aussehen ändern',

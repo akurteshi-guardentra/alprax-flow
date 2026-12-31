@@ -62,6 +62,8 @@ if [ "$platform" = ios ] && [ -n "${TEST_USER_1_PASSWORD:-}" ]; then
   exit 0
 fi
 
+# On a busy machine Android's own "System UI isn't responding" can cover the app.
+adb shell settings put global hide_error_dialogs 1
 run 1-welcome
 if [ -z "${TEST_USER_1_PASSWORD:-}" ]; then
   echo "::notice::TEST_USER_1_PASSWORD is not set, so signing in was not tested"

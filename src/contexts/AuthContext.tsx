@@ -4,6 +4,7 @@ import { User, Session } from '@supabase/supabase-js';
 import { assistantsSite, disconnectAssistant } from '@/lib/assistants';
 import { supabase } from '@/integrations/supabase/client';
 import { t } from '@/lib/language';
+import { forgetPhoneNotices } from '@/lib/phone-notices';
 import { toast } from 'sonner';
 
 interface AuthContextType {
@@ -42,6 +43,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // No toast on SIGNED_IN: it also fires on every reload and tab focus.
         if (event === 'SIGNED_OUT') {
           toast.info(t('You have been signed out'));
+          void forgetPhoneNotices();
         } else if (event === 'TOKEN_REFRESHED') {
           console.log('Token refreshed successfully');
         }

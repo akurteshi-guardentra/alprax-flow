@@ -16,6 +16,7 @@ on:
       - 'supabase/functions/find-user-by-email/**'
       - 'supabase/functions/identity-check/**'
       - 'supabase/functions/mcp/**'
+      - 'supabase/functions/phone-notices/**'
       - 'supabase/functions/sign-in-recovery/**'
       - 'supabase/functions/wallet-encryption-key/**'
 
@@ -65,7 +66,7 @@ jobs:
           echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
           # A workdir of its own: only these functions can be deployed.
           mkdir -p "$RUNNER_TEMP/dev/supabase/functions"
-          cp -r supabase/functions/{_shared,confirm-payment,create-payment-intent,find-user-by-email,identity-check,mcp,sign-in-recovery,stellar-payments,wallet-encryption-key} "$RUNNER_TEMP/dev/supabase/functions/"
+          cp -r supabase/functions/{_shared,confirm-payment,create-payment-intent,find-user-by-email,identity-check,mcp,phone-notices,sign-in-recovery,stellar-payments,wallet-encryption-key} "$RUNNER_TEMP/dev/supabase/functions/"
           printf 'project_id = "%s"\n[functions.stellar-payments]\nentrypoint = "./functions/stellar-payments/index.js"\n[functions.mcp]\nentrypoint = "./functions/mcp/bundle.js"\n' \
             "$SUPABASE_PROJECT" > "$RUNNER_TEMP/dev/supabase/config.toml"
 
@@ -103,6 +104,7 @@ jobs:
           add bills.server 20261230170000_finish_bills.sql "insert into bills.server (url) values ('https://$SUPABASE_PROJECT.supabase.co/functions/v1/stellar-payments');"
           add account_service.agreements 20261230180000_terms_and_full_download.sql
           add assistants.keys 20261230200000_assistants.sql "update assistants.settings set open = true;"
+          add phone_notices.devices 20261230210000_phone_notices.sql "insert into phone_notices.server (url) values ('https://$SUPABASE_PROJECT.supabase.co/functions/v1/phone-notices');"
           # These add no table and are safe to repeat. The second needs the first.
           for name in 20261227110000_close_unused_browser_writes 20261227180000_business_badge_and_family_reads 20261229110000_payment_news 20261229170000_clean_profile_names; do
             { echo 'begin;'; cat "supabase/migrations/$name.sql"; echo 'commit;'; } > "$RUNNER_TEMP/migration.sql"
@@ -147,6 +149,20 @@ jobs:
             )
           done
 
+          # Browsers trust notices signed with this key. A new one would silence every browser until its owner turns them on again.
+          if ! grep -q PUSH_WEB_KEY <<< "$names"; then
+            (
+              umask 077
+              node --input-type=module -e "
+                import { generateKeyPairSync } from 'node:crypto';
+                import { writeFileSync } from 'node:fs';
+                const { x, y, d } = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' });
+                writeFileSync(process.env.RUNNER_TEMP + '/server.env', 'PUSH_WEB_KEY=' + [x, y, d].join('.') + '\n');"
+              supabase secrets set "${remote[@]}" --yes --env-file "$RUNNER_TEMP/server.env"
+              rm "$RUNNER_TEMP/server.env"
+            )
+          fi
+
       # Existing wallets open only if the calculated key stays the same.
       - name: Check that wallets from before still open
         if: steps.token.outputs.ready
@@ -163,12 +179,13 @@ jobs:
           supabase functions deploy identity-check "${remote[@]}"
           supabase functions deploy sign-in-recovery "${remote[@]}"
           supabase functions deploy mcp "${remote[@]}"
+          supabase functions deploy phone-notices "${remote[@]}"
 
       - name: Check that they refuse strangers
         if: steps.token.outputs.ready
         run: |
           sleep 10
-          for path in stellar-payments/reserve stellar-payments/pay stellar-payments/account/open stellar-payments/check stellar-payments/bills/look-up stellar-payments/bills/pay stellar-payments/bills/progress stellar-payments/bills/finish find-user-by-email wallet-encryption-key identity-check/start identity-check/result sign-in-recovery/new sign-in-recovery/use mcp; do
+          for path in stellar-payments/reserve stellar-payments/pay stellar-payments/account/open stellar-payments/check stellar-payments/bills/look-up stellar-payments/bills/pay stellar-payments/bills/progress stellar-payments/bills/finish find-user-by-email wallet-encryption-key identity-check/start identity-check/result sign-in-recovery/new sign-in-recovery/use mcp phone-notices/send; do
             status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $DEV_SITE" -H 'Content-Type: application/json' \
               -d '{}' "https://$SUPABASE_PROJECT.supabase.co/functions/v1/$path")
             echo "$path: $status"

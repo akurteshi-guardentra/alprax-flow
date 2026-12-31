@@ -31,6 +31,7 @@ import { assistantsSite } from "@/lib/assistants";
 import { landOf } from "@/lib/land";
 import { setMoneyLocale } from "@/lib/transfer-display";
 import { t, useLanguage } from "@/lib/language";
+import { renewPhoneNotices } from "@/lib/phone-notices";
 
 const Username = page(() => import("./pages/Username"));
 const Profile = page(() => import("./pages/Profile"));
@@ -100,6 +101,8 @@ const CountrySync = ({ children }: { children: React.ReactNode }) => {
   setMoneyLocale(landOf(country).locale);
   useLayoutEffect(() => setMe(user?.id ?? null, country), [user?.id, country]);
   useEffect(() => loading ? undefined : loadMainPages(!!user?.id), [loading, user?.id]);
+  const language = useLanguage();
+  useEffect(() => { if (user?.id) renewPhoneNotices().catch(() => {}); }, [user?.id, language]);
   return <>{children}</>;
 };
 

@@ -41,7 +41,7 @@
     "build:real-money": "esbuild src/services/real-money/function.ts --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=supabase/functions/real-money-test/index.js",
     "test:testnet": "vitest run -c scripts/verify/testnet-payments.config.mts",
     "test:stellar": "node --test scripts/verify/stellar-*.test.mjs scripts/verify/stellar-*.test.cjs && vitest run -c scripts/verify/vitest-stellar-receive.config.mts && npm run build:functions && npm run build:real-money",
-    "test:find-person": "node --experimental-strip-types --test scripts/verify/find-person.test.mjs scripts/verify/usernames.test.mjs scripts/verify/wallet-key.test.mjs scripts/verify/account-service.test.mjs scripts/verify/emails.test.mjs scripts/verify/outage-check.test.mjs scripts/verify/email-service.test.mjs"
+    "test:find-person": "node --experimental-strip-types --test scripts/verify/find-person.test.mjs scripts/verify/usernames.test.mjs scripts/verify/wallet-key.test.mjs scripts/verify/account-service.test.mjs scripts/verify/phone-notices.test.mjs scripts/verify/emails.test.mjs scripts/verify/outage-check.test.mjs scripts/verify/email-service.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "9.2.0",
@@ -52,6 +52,7 @@
     "@capacitor/haptics": "9.0.0",
     "@capacitor/ios": "9.2.0",
     "@capacitor/keyboard": "9.0.0",
+    "@capacitor/push-notifications": "9.0.3",
     "@capacitor/share": "9.0.2",
     "@capacitor/splash-screen": "9.0.2",
     "@capgo/capacitor-native-biometric": "9.0.1",

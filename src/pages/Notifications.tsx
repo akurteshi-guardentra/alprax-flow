@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Actions, AppButton, Line, RoundIcon, Screen } from '@/components/app/ui';
 import { useNotices, type Notice, type NoticeKind, type SwitchedKind } from '@/hooks/useNotices';
 import { dateText, t, type Text } from '@/lib/language';
+import { phoneNotices, startPhoneNotices, stopPhoneNotices, type PhoneNotices } from '@/lib/phone-notices';
 
 const looks: Record<NoticeKind, { icon: LucideIcon; to: string; title: (person: string | null) => string }> = {
   arrived: { icon: ArrowDownLeft, to: '/history', title: person => person ? t('{name} sent you money', { name: person }) : t('Someone sent you money') },
@@ -28,6 +29,34 @@ function NoticeRow({ notice, onOpen }: { notice: Notice; onOpen: (to: string) =>
         end={<span className="flex items-center gap-2">{notice.new && <b className="rounded-full bg-app-soft px-2.5 py-0.5 text-sm">{t('New')}</b>}<ChevronRight aria-hidden className="h-5 w-5 text-app-muted" /></span>} />
     </button>
   );
+}
+
+/** Notices on this phone or computer while Alprax is closed. Shows nothing where that isn't possible. */
+function OnThisDevice() {
+  const [state, setState] = useState<PhoneNotices>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let here = true;
+    phoneNotices().then(now => { if (here) setState(now); }, () => {});
+    return () => { here = false; };
+  }, []);
+  if (!state) return null;
+  const on = state === 'on';
+  const change = async () => {
+    setBusy(true);
+    try { setState(await (on ? stopPhoneNotices() : startPhoneNotices())); }
+    catch { toast.error(t("That couldn't be saved. Please try again.")); }
+    finally { setBusy(false); }
+  };
+  return <>
+    <h2 className="mb-1 mt-6">{t('On this device')}</h2>
+    {state === 'blocked' ? <p>{t('Notifications from Alprax are blocked here. Allow them in the settings of your phone or browser.')}</p>
+      : state === 'install' ? <p>{t('On an iPhone, first add Alprax to your Home Screen: tap Share, then "Add to Home Screen". Open it there and come back to this page.')}</p>
+      : <div className="flex items-center gap-3.5 py-2.5">
+        <Line lead={null} title={t('Also when Alprax is closed')} detail={t('A short message, without names or amounts')}
+          end={<button type="button" role="switch" aria-checked={on} aria-label={t('Also when Alprax is closed')} disabled={busy} className="ax-switch" onClick={() => void change()} />} />
+      </div>}
+  </>;
 }
 
 const Notifications = () => {
@@ -70,6 +99,8 @@ const Notifications = () => {
           })}
         </ul>
         <p className="pt-2 text-[15px] text-app-muted">{t('We always tell you about new sign-ins and answers to your messages.')}</p>
+        {/* Last, because it appears a moment later and must not move what someone is about to tap. */}
+        <OnThisDevice />
       </>}
     </Screen>
   );

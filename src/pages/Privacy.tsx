@@ -16,6 +16,7 @@ const parts: [Text, Text][] = [
   ['Test bills', "The bills in this test are made up. We keep the example numbers you type in, the bills you save and what you paid for them. Please never use a real customer number."],
   ['Who helps us', "Supabase keeps our data in Frankfurt, Germany. Cloudflare delivers the website. To show your balance, the app asks a server of the Stellar Development Foundation, a US organisation, which sees your internet address. Didit checks IDs: your photos go to Didit, and we only get the result."],
   ...(assistantsSite ? [['AI assistants', "Only if you connect one yourself. It can then read your name, country, balance, payments, bills and people, and what it reads goes to the company behind it. We note when it last did."] satisfies [Text, Text]] : []),
+  ['Notifications', "If you turn them on for a phone or computer, we keep its address for them until you turn them off or sign out. Google, Apple, Mozilla or Microsoft deliver them. They never have a name or an amount in them."],
   ['How long we keep it', "Until your account is closed. We may have to keep records of past payments for longer."],
 ];
 

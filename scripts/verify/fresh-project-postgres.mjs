@@ -157,6 +157,16 @@ try {
   assert.equal(await sql(check), '');
   await sql('update assistants.settings set open = false');
 
+  // A notice calls the function that tells the person's phones. The sign-in server deletes a sign-in, and its phone goes too.
+  assert.equal(await sql(`select command from cron.job where jobname = 'phone-notices'`), 'SELECT phone_notices.go_on()');
+  await sql(`grant all on auth.sessions to supabase_auth_admin; insert into auth.sessions (id, user_id) values ('${arben}', '${lena}')`, 'supabase_admin');
+  await sql(`begin; set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${lena}","session_id":"${arben}","aal":"aal1"}', true);
+    select public.set_phone_notices('android', 'a-made-up-phone-address', null, null, 'sq'); commit`);
+  assert.match(await sql(`begin; insert into phone_notices.server (url) values ('https://example.invalid/functions/v1/phone-notices');
+    insert into account_service.notices (owner, kind) values ('${lena}', 'arrived'); select url from net.http_request_queue; rollback`), /example\.invalid\/functions\/v1\/phone-notices\/send/);
+  await sql(`delete from auth.sessions where id = '${arben}'`, 'supabase_auth_admin');
+  assert.equal(await sql('select count(*) from phone_notices.devices'), '0');
+
   // Signed-out visitors reach nothing. Backend records are closed to everyone else.
   await rejects(as('anon', null, 'select * from public.profiles'), /permission denied/);
   await rejects(as('anon', null, 'select public.my_username()'), /permission denied/);

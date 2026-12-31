@@ -1,0 +1,31 @@
+name: Real notices
+
+# Sends one notice through Google's push service to a real Chrome. Uses a key made for the run, and no account.
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - '.github/workflows/notices.yml'
+      - 'public/sw.js'
+      - 'scripts/verify/real-notice.mjs'
+      - 'supabase/functions/_shared/phone-notices.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chrome:
+    name: Notice in a real Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: xvfb-run -a node --experimental-strip-types scripts/verify/real-notice.mjs

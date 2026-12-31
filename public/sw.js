@@ -36,20 +36,19 @@ self.addEventListener('push', event => {
   try { data = event.data.json() } catch { return }
   if (!data || typeof data.title !== 'string' || !data.title.trim()) return
   const target = scopedUrl(data.url)
-  const icon = new URL('favicon.ico', appScope).href
   event.waitUntil(self.registration.showNotification(data.title, {
     body: typeof data.body === 'string' ? data.body : '',
-    icon,
-    badge: icon,
-    data: target,
-    actions: target ? [{ action: 'view', title: 'View' }, { action: 'dismiss', title: 'Dismiss' }] : []
+    icon: new URL('icon-192.png', appScope).href,
+    // A notice that is sent again replaces the first one.
+    ...(typeof data.id === 'string' && data.id ? { tag: data.id } : {}),
+    data: target
   }))
 })
 
 self.addEventListener('notificationclick', event => {
   event.notification.close()
   const target = scopedUrl(event.notification.data)
-  if (event.action === 'view' && target) {
+  if (target) {
     event.waitUntil(self.clients.openWindow(target))
   }
 })

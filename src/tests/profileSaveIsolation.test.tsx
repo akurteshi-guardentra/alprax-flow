@@ -17,10 +17,7 @@ vi.mock('@/components/ui/button', () => ({ Button: (props: ButtonHTMLAttributes<
   if (props.className?.includes('transition-colors h-11')) mocks.handle = () => props.onClick?.({} as React.MouseEvent<HTMLButtonElement>);
   return <button {...props} />;
 } }));
-vi.mock('@/hooks/useKYC', () => ({ useKYC: () => ({ status: null }) }));
-vi.mock('@/hooks/use-optimized-animations', () => ({ useOptimizedAnimations: () => ({ shouldAnimate: false, getTransition: () => ({}) }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useMobile: () => ({ isMobile: false }) }));
-vi.mock('@/hooks/use-data-saver', () => ({ useDataSaverMode: () => ({ isLowEndDevice: false }) }));
 vi.mock('@/components/profile/form-fields/FullNameField', () => ({ FullNameField: ({ profile }: { profile: Profile | null }) => <span>{profile?.full_name}</span> }));
 vi.mock('@/components/profile/form-fields/PhoneNumberField', () => ({ PhoneNumberField: () => null }));
 vi.mock('@/components/profile/form-fields/CountryField', () => ({ CountryField: () => null }));

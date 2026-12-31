@@ -6,7 +6,6 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mocks.owner ?
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: mocks.getUser } } }));
 vi.mock('@/services/account/AbstractAccountService', () => ({ AbstractAccountService: { isReady: mocks.isReady, createAccount: mocks.createAccount } }));
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }));
-vi.mock('@/components/brand/AlpraxLogo', () => ({ AlpraxBrandHeader: () => null }));
 vi.mock('framer-motion', () => ({ motion: { div: ({ children }: {children: React.ReactNode}) => <div>{children}</div> }, AnimatePresence: ({ children }: {children: React.ReactNode}) => <>{children}</> }));
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { OnboardingFlow } from '@/components/onboarding/OnboardingFlow';

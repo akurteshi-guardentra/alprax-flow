@@ -10,9 +10,6 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }));
 vi.mock('sonner', () => ({ toast: { error: mocks.error } }));
 vi.mock('framer-motion', () => ({ motion: { div: ({ children }: { children: ReactNode }) => <div>{children}</div> } }));
 vi.mock('@/components/profile/ProfileForm', () => ({ ProfileForm: ({ profile, setProfile }: { profile: ProfileType; setProfile: (profile: ProfileType) => void }) => { mocks.save = setProfile; return <div><p>Profile owner {profile.id}</p><p>Profile name {profile.full_name}</p></div>; } }));
-vi.mock('@/components/profile/ProfileCompletionCard', () => ({ ProfileCompletionCard: () => null }));
-vi.mock('@/components/profile/ProfileSecurity', () => ({ ProfileSecurity: () => null }));
-vi.mock('@/components/profile/ProfileTransactions', () => ({ ProfileTransactions: () => null }));
 import Profile from '@/pages/Profile';
 const row = (id: string): ProfileType => ({ id, full_name: id, kyc_level: 'basic', onboarding_completed: false });
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }

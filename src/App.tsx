@@ -49,9 +49,6 @@ const Setup2FA = page(() => import("./pages/Setup2FA"));
 const KYC = page(() => import("./pages/KYC"));
 const RealMoney = page(() => import("./pages/RealMoney"));
 const PaymentReview = page(() => import("./pages/PaymentReview"));
-const SystemHealth = page(() => import("./pages/SystemHealth"));
-const TestDashboard = page(() => import("./pages/TestDashboard"));
-const MultiUserTesting = page(() => import("./pages/MultiUserTesting"));
 const NotFound = page(() => import("./pages/NotFound"));
 const OAuthConsent = page(() => import("./pages/OAuthConsent"));
 const PerformanceInfo = lazy(() => import("@/components/ui/performance-info").then(file => ({ default: file.PerformanceInfo })));
@@ -220,27 +217,6 @@ const AppContent = () => {
                       </AuthGuard>
                     </IdCheckReturn>
                   } />
-                  {ENV.isDevelopment && (
-                    <Route path="/system-health" element={
-                      <AuthGuard requireAuth={true}>
-                        <SystemHealth />
-                      </AuthGuard>
-                    } />
-                  )}
-                  {ENV.isDevelopment && (
-                    <Route path="/test-dashboard" element={
-                      <AuthGuard requireAuth={true}>
-                        <TestDashboard />
-                      </AuthGuard>
-                    } />
-                  )}
-                  {ENV.isDevelopment && (
-                    <Route path="/multi-user-testing" element={
-                      <AuthGuard requireAuth={true}>
-                        <MultiUserTesting />
-                      </AuthGuard>
-                    } />
-                  )}
                   {Object.entries(MOVED).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
                   <Route path="/oauth/consent" element={<OAuthConsent />} />
                   <Route path="*" element={<NotFound />} />

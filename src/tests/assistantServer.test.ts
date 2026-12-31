@@ -252,6 +252,9 @@ describe('reading', () => {
     const { access_token: key } = await connect(), headers = { Authorization: `Bearer ${key}` };
     expect((await post('', 'x'.repeat(70_000), headers)).status).toBe(413);
     expect((await post('', '{', headers)).status).toBe(400);
+    const question = { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, asClaude = { ...headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
+    expect((await post('', JSON.stringify(question), asClaude)).status).toBe(200);
+    for (const list of [[question, { ...question, id: 2 }], [question], []]) expect((await post('', JSON.stringify(list), asClaude)).status).toBe(400);
     expect((await post('/pay', '{}', headers)).status).toBe(404);
     expect((await world.handler(new Request(server, { headers }))).status).toBe(405);
     expect((await world.handler(new Request(`${server}/token`))).status).toBe(405);

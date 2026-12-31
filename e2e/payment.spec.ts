@@ -7,6 +7,8 @@ test.skip(!process.env.SMOKE_URL || !passwords[0] || !passwords[1], 'Needs the d
 test.describe.configure({ mode: 'serial', retries: 0, timeout: 10 * 60_000 });
 
 const recipient = 'alprax.test2@guardentra.com';
+/** The bills cost the first test user money that nobody gives back, so the second one helps out below this. */
+const LOW_EUROS = 60;
 let sender: Page, receiver: Page;
 
 async function signIn(browser: Browser, user: 1 | 2) {
@@ -31,14 +33,14 @@ async function signIn(browser: Browser, user: 1 | 2) {
 }
 
 /** Fills in the Send screen like a person does, and returns the payment's number. */
-async function send(page: Page, amount: string) {
+async function send(page: Page, amount: string, to = recipient) {
   // A run that was cut off can leave a payment open for about 6 minutes. Until
   // then the app sends nothing and says so, which makes trying again safe.
   const giveUp = Date.now() + 7 * 60_000;
   for (;;) {
     await page.goto('/send-money');
     await page.getByRole('button', { name: /^Send to someone new/ }).click();
-    await page.getByLabel('Their email or @username').fill(recipient);
+    await page.getByLabel('Their email or @username').fill(to);
     await page.getByRole('button', { name: 'Find them' }).click();
     await page.getByRole('button', { name: "Yes, that's them" }).click();
     await page.getByLabel(/^Amount in /).fill(amount);
@@ -92,15 +94,25 @@ test('a payment is sent once although the reply was lost @payments', async () =>
   await expectReceipt(receiver, hash, 'You got money', '€0.12');
 });
 
+/** A new example number, because a bill can be paid only once a month. Its bill is under 10 euros,
+ * by the same sum as in bill-collector.ts, so that the test money lasts. */
+function cheapCustomer(ending: string) {
+  for (;;) {
+    const letters = Array.from({ length: 3 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('');
+    const code = `${letters}123${String(Math.floor(Math.random() * 1e5)).padStart(5, '0')}${ending}`;
+    if ([...`xk-test-electricity${code}`].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 1_000_003, 7) % 5200 < 100) return code;
+  }
+}
+
 /** Looks up a bill of the made-up electricity company, pays it and returns its receipt. */
 async function payBill(page: Page, ending: string) {
-  // A bill can be paid only once a month, so every run takes a customer of its own.
-  const customer = `${String(Date.now()).slice(-8)}${ending}`;
+  const customer = cheapCustomer(ending);
   await page.goto('/bills/pay/xk-test-electricity');
   await page.getByLabel('Customer number').fill(customer);
   await page.getByRole('button', { name: 'Show the bill' }).click();
   await expect(page.getByText(customer)).toBeVisible();
   const pay = page.getByRole('button', { name: /^Pay / });
+  await expect(pay).toBeEnabled(); // Off when there is too little money, so stop here and not after ten minutes.
   await pay.click();
   await pay.click();
   await expect(page).toHaveURL(/\/bills\/[0-9a-f-]{36}$/, { timeout: 90_000 });
@@ -118,6 +130,13 @@ test('a bill is paid, and money the company refuses comes back @payments', async
     await kosovo.click();
     await expect(kosovo).toHaveAttribute('aria-checked', 'true');
   }
+
+  await sender.goto('/dashboard');
+  const balance = sender.getByText(/^€[\d,]+\.\d\d$/).first();
+  await expect(balance).toBeVisible();
+  const euros = Number((await balance.innerText()).replace(/[€,]/g, ''));
+  console.log(`The first test user has €${euros}.`);
+  if (euros < LOW_EUROS) await send(receiver, '50', 'alprax.test1@guardentra.com');
 
   await payBill(sender, '45');
   await expect(sender.getByRole('heading', { name: 'Your bill is paid' })).toBeVisible({ timeout: 60_000 });

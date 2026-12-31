@@ -12,6 +12,9 @@ import { PhoneNumberField } from "./form-fields/PhoneNumberField";
 import { CountryField } from "./form-fields/CountryField";
 import { LanguageField } from "./form-fields/LanguageField";
 
+/** Empty, or 6 to 15 digits. People may put spaces and signs between them. */
+const isPhoneNumber = (typed?: string | null) => !typed?.trim() || /^\+?\d{6,15}$/.test(typed.replace(/[\s().\-/]/g, ''));
+
 interface ProfileFormProps {
   profile: Profile | null;
   setProfile: (profile: Profile) => void;
@@ -56,6 +59,10 @@ export const ProfileForm = ({ profile, setProfile, section, children }: ProfileF
   const saveProfile = useCallback(async (automatic: boolean) => {
     const current = () => !!ownerId && profile?.id === ownerId && committed.current === scope;
     if (!current() || !profile || !hasUnsavedChanges || pending.current) return;
+    if (profile.phone_number !== originalProfile?.phone_number && !isPhoneNumber(profile.phone_number)) {
+      if (!automatic) toast.error(t('Enter your phone number with digits only, or leave it empty.'), { id: 'phone' });
+      return;
+    }
     const operation = {};
     pending.current = operation;
     const snapshot = { ...profile };

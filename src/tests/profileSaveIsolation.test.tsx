@@ -58,6 +58,13 @@ describe('profile save ownership', () => {
     expect(mocks.select).toHaveBeenCalledWith('id'); expect(mocks.success).toHaveBeenCalledOnce();
     expect(screen.queryByText('You have unsaved changes')).toBeNull();
   });
+  it.each([['+383 44 / 123-456', true], ['', true], ['12345', false], ['call me', false], ['1'.repeat(16), false]])('saves the phone number %j: %s', async (phone_number, saved) => {
+    const { change } = setup(); change({ ...profile('A', 'Edited'), phone_number }); await save();
+    expect(mocks.update).toHaveBeenCalledTimes(saved ? 1 : 0);
+    expect(mocks.error).toHaveBeenCalledTimes(saved ? 0 : 1);
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(mocks.update).toHaveBeenCalledTimes(saved ? 1 : 0);
+  });
   it('shows the new name on the other screens, only after the profile is saved', async () => {
     setup(); await save(); expect(mocks.updateUser).toHaveBeenCalledExactlyOnceWith({ data: { first_name: 'Edited', last_name: '' } });
     expect(mocks.maybeSingle.mock.invocationCallOrder[0]).toBeLessThan(mocks.updateUser.mock.invocationCallOrder[0]);

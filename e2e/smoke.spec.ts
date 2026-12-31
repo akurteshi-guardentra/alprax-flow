@@ -60,6 +60,13 @@ test('opened in the middle of an update, the app starts by itself a moment later
   await expect(page).toHaveURL(/\/login\?next=%2Fhistory$/);
 });
 
+test('a page whose own file is late opens by itself too', async ({ page }) => {
+  let early = 3;
+  await page.route('**/assets/Signup-*.js', route => early-- > 0 ? route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }) : route.continue());
+  await page.goto('/signup');
+  await expect(page.getByLabel('Country')).toBeVisible();
+});
+
 test('a signed-out visitor cannot open the app', async ({ page }) => {
   await page.goto('/dashboard');
   await expect(page).toHaveURL(/\/login\?next=%2Fdashboard$/);

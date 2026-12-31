@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDownLeft, ArrowUpRight, KeyRound, Repeat } from 'lucide-react';
-import { reloadOnce } from '@/app-pages';
+import { loadAgain } from '@/app-pages';
 import { SlideToSend } from '@/components/app/SlideToSend';
 import { Actions, AppButton, BigMoney, CostList, Line, Note, RoundIcon, Screen, TextField, TextLink } from '@/components/app/ui';
 import { useAuth } from '@/contexts/AuthContext';
@@ -13,7 +13,7 @@ import { formatMoney } from '@/lib/transfer-display';
 import type { RealOutcome, RealPayment, RealState } from '@/services/real-money/client';
 
 // Loaded here, because it brings the whole Stellar SDK.
-const load = async () => (await import('@/services/real-money/client').catch(reloadOnce)).browserRealMoney();
+const load = async () => (await import('@/services/real-money/client').catch(loadAgain)).browserRealMoney();
 type Step = Exclude<RealPayment['kind'], 'open'>;
 
 const TITLES: Record<Step, Text> = { buy: 'Buy euros', pay: 'Send to your other account', back: 'Change euros back', finish: 'Send what is left to your exchange' };

@@ -15,26 +15,41 @@ const files = {
   ReceiveMoney: () => import('./pages/ReceiveMoney'),
   Settings: () => import('./pages/Settings'),
 };
-const RELOADED = 'alprax:page_reloaded_at';
+const TRIES = 'alprax:page_tries';
+/** The first try is at once, because after an update the old files are simply gone. The others give an update time to finish. */
+const WAITS = [0, 1000, 2000, 4000, 8000, 15_000];
+let waiting = false;
 
-/** After an update the old files are gone: load the new app once instead of showing an error. */
-export function reloadOnce(error: unknown): Promise<never> {
+/** The files this page asked for. A page's own file can be fine while one that it needs is not. */
+const askedFor = (error: unknown) => {
+  const named = /https?:\/\/\S+\.js/.exec(error instanceof Error ? error.message : '')?.[0];
+  const linked = Array.from(document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>('script[src], link[href]'), file => 'src' in file ? file.src : file.href);
+  return [...new Set([named ?? '', ...linked])].filter(url => url.startsWith(`${window.location.origin}/`) && url.includes('/assets/'));
+};
+
+/** Loads the app again when one of its files is missing, a few times before showing an error. */
+export function loadAgain(error: unknown): Promise<never> {
+  if (waiting) return new Promise(() => {});
   try {
-    const last = Number(sessionStorage.getItem(RELOADED));
-    if (navigator.onLine && Date.now() - last > 60_000) {
-      sessionStorage.setItem(RELOADED, String(Date.now()));
-      // The browser may have kept a wrong answer from the middle of an update, so fetch the file anew first.
-      const file = /https?:\/\/\S+\.js/.exec(error instanceof Error ? error.message : '')?.[0];
-      const fresh = file?.startsWith(`${window.location.origin}/`) ? fetch(file, { cache: 'reload', signal: AbortSignal.timeout(5000) }).then(answer => answer.blob()) : Promise.resolve();
-      void fresh.catch(() => { /* The page is loaded again either way. */ }).then(() => window.location.reload());
+    let past = JSON.parse(sessionStorage.getItem(TRIES) || 'null') as { since: number; tries: number } | null;
+    if (!past || Date.now() - past.since > 120_000) past = { since: Date.now(), tries: 0 };
+    if (navigator.onLine && past.tries < WAITS.length) {
+      const wait = WAITS[past.tries];
+      sessionStorage.setItem(TRIES, JSON.stringify({ ...past, tries: past.tries + 1 }));
+      waiting = true;
+      setTimeout(() => {
+        // The browser may have kept a wrong answer from the middle of an update, so fetch the files anew first.
+        const fresh = askedFor(error).map(url => fetch(url, { cache: 'reload', signal: AbortSignal.timeout(5000) }).then(answer => answer.blob()));
+        void Promise.allSettled(fresh).then(() => { waiting = false; window.location.reload(); });
+      }, wait);
       return new Promise(() => {});
     }
-  } catch { /* Without storage a reload could repeat for ever. */ }
+  } catch { /* Without storage this could repeat for ever. */ }
   return Promise.reject(error);
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the same bound as React.lazy
-export const page = <T extends ComponentType<any>>(load: () => Promise<{ default: T }>) => lazy(() => load().catch(reloadOnce));
+export const page = <T extends ComponentType<any>>(load: () => Promise<{ default: T }>) => lazy(() => load().catch(loadAgain));
 
 export const Login = page(files.Login);
 export const Signup = page(files.Signup);

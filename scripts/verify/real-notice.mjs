@@ -33,7 +33,13 @@ try {
   assert.match(keys.p256dh, /^[\w-]{87}$/); assert.match(keys.auth, /^[\w-]{22}$/);
 
   const id = randomUUID(), device = { session: id, channel: 'web', address: endpoint, key: keys.p256dh, secret: keys.auth, language: 'sq' };
-  assert.deepEqual(await tell(id, 'arrived', [device], { web: key, contact: 'https://alprax.example' }), ['sent']);
+  // Google sometimes doesn't know a new address yet. Alprax then tries again for ten minutes, so this does too, for one.
+  const send = () => tell(id, 'arrived', [device], { web: key, contact: 'https://alprax.example' });
+  const start = Date.now();
+  let [result] = await send();
+  while (result === 'gone' && Date.now() - start < 60_000) { await new Promise(resolve => setTimeout(resolve, 5_000)); [result] = await send(); }
+  console.log(`Google said "${result}" after ${Math.round((Date.now() - start) / 1000)} seconds`);
+  assert.equal(result, 'sent');
   const shown = await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready;
     for (const end = Date.now() + 40_000; Date.now() < end; await new Promise(resolve => setTimeout(resolve, 250))) {

@@ -62,6 +62,7 @@ const as = (user, session, sql, params = [], { role = 'authenticated', aal = 'aa
 const turnOn = async (user, session, { address, key = null, secret = null }, { channel = 'web', language = 'en', known = false, ...options } = {}) =>
   (await as(user, session, 'select public.set_phone_notices($1,$2,$3,$4,$5,$6) as v', [channel, address, key, secret, language, known], options))[0].v;
 const notice = async (owner, kind = 'arrived') => (await rows("insert into account_service.notices(owner,kind,person) values ($1,$2,'Lena H.') returning id", [owner, kind]))[0].id;
+const olderPhones = () => db.exec("update phone_notices.devices set since = now() - interval '11 minutes'");
 /** What the database's calls do once they reach the function. */
 const deliver = async () => { const calls = await rows('delete from net.sent returning url, body'); return Promise.all(calls.map(call => post('send', call.body))); };
 
@@ -179,7 +180,7 @@ test('only a signed-in person can turn it on, for their own sign-in, at a known 
   await assert.rejects(as(lena, lenaPhone, 'select * from phone_notices.devices'), /permission denied/);
 });
 test('a phone that is gone is forgotten, and only one that failed is tried again', async () => {
-  await turnOn(lena, lenaPhone, phone); await turnOn(lena, lenaLaptop, laptop);
+  await turnOn(lena, lenaPhone, phone); await turnOn(lena, lenaLaptop, laptop); await olderPhones();
   answers = { [phone.address]: 410, [laptop.address]: new Error('no connection') };
   await notice(lena); await deliver();
   assert.deepEqual(await rows('select address from phone_notices.devices'), [{ address: laptop.address }]);
@@ -191,6 +192,17 @@ test('a phone that is gone is forgotten, and only one that failed is tried again
   await deliver();
   assert.deepEqual(sent.map(call => call.url), [laptop.address]);
   assert.deepEqual(await rows('select * from phone_notices.waiting'), []);
+});
+test('a new address that its push service does not know yet is tried again, not forgotten', async () => {
+  await turnOn(lena, lenaPhone, phone); await olderPhones(); await turnOn(lena, lenaPhone, other); // A changed address is new too.
+  answers = { [other.address]: 404 };
+  await notice(lena); await deliver();
+  assert.deepEqual(await rows('select address from phone_notices.devices'), [{ address: other.address }]);
+  const again = async () => { sent = []; await db.exec('update phone_notices.waiting set again_at = now(); select phone_notices.go_on()'); await deliver(); return sent.length; };
+  assert.equal(await again(), 1);
+  await olderPhones(); await turnOn(lena, lenaPhone, other); // Renewing the same address doesn't make it new.
+  assert.equal(await again(), 1);
+  assert.deepEqual([await rows('select * from phone_notices.devices'), await rows('select * from phone_notices.waiting')], [[], []]);
 });
 test('a lost call is made again, but not after an hour or once it was read in the app', async () => {
   await turnOn(lena, lenaPhone, phone);
@@ -256,6 +268,7 @@ test('Android and iPhone get it from Google and Apple once their keys are set', 
   const said = claims(call(apple).headers.authorization.replace('bearer ', ''), appleKeys.publicKey, 'ES256');
   assert.deepEqual([said.iss, said.kid, call(apple).headers['apns-collapse-id']], ['TEAM', 'KEY', news]);
   assert.equal(JSON.parse(call(apple).body).aps.alert.title, 'Money arrived');
+  await olderPhones();
   answers = { ...answers, [google]: 404, [apple]: { status: 400, body: { reason: 'BadDeviceToken' } } };
   await notice(lena); await deliver();
   assert.deepEqual(await rows('select * from phone_notices.devices'), []);

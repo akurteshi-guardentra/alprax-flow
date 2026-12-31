@@ -29,7 +29,7 @@ CREATE TABLE phone_notices.devices (
   key text, -- The browser's own, so that only it can read what we send.
   secret text,
   language text NOT NULL CHECK (language IN ('en', 'de', 'sq')),
-  since timestamptz NOT NULL DEFAULT clock_timestamp(),
+  since timestamptz NOT NULL DEFAULT clock_timestamp(), -- When it got this address.
   -- The server sends to this address, so a browser's must be at a known push service.
   CHECK (CASE channel
     WHEN 'web' THEN address ~ '^https://(fcm\.googleapis\.com|jmt17\.google\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)/[!-~]+$'
@@ -69,7 +69,8 @@ BEGIN
   DELETE FROM phone_notices.devices d WHERE d.address = p_address AND d.session <> here;
   INSERT INTO phone_notices.devices AS d (session, owner, channel, address, key, secret, language)
     VALUES (here, me, p_channel, p_address, p_key, p_secret, p_language)
-    ON CONFLICT (session) DO UPDATE SET channel = EXCLUDED.channel, address = EXCLUDED.address, key = EXCLUDED.key, secret = EXCLUDED.secret, language = EXCLUDED.language;
+    ON CONFLICT (session) DO UPDATE SET channel = EXCLUDED.channel, address = EXCLUDED.address, key = EXCLUDED.key, secret = EXCLUDED.secret, language = EXCLUDED.language,
+      since = CASE WHEN d.address = EXCLUDED.address THEN d.since ELSE EXCLUDED.since END;
   RETURN true;
 END;
 $$;
@@ -145,10 +146,12 @@ END;
 $$;
 
 -- What became of it: p_again are the phones to try again, p_gone the addresses that no longer exist.
+-- Google sometimes doesn't know a new address in its first seconds, so one is only gone after ten minutes.
 CREATE FUNCTION public.phone_notice_done(p_notice uuid, p_again uuid[], p_gone text[]) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 BEGIN
-  DELETE FROM phone_notices.devices d WHERE d.address = ANY (p_gone);
+  p_again := p_again || ARRAY(SELECT d.session FROM phone_notices.devices d WHERE d.address = ANY (p_gone) AND d.since > clock_timestamp() - interval '10 minutes');
+  DELETE FROM phone_notices.devices d WHERE d.address = ANY (p_gone) AND NOT d.session = ANY (p_again);
   IF cardinality(p_again) > 0 THEN UPDATE phone_notices.waiting w SET sessions = p_again WHERE w.notice = p_notice;
   ELSE DELETE FROM phone_notices.waiting w WHERE w.notice = p_notice; END IF;
 END;

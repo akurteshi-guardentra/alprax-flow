@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({ balance: 12.5, topUp: vi.fn(), navigate: vi.fn(), success: vi.fn() }));
@@ -12,7 +12,9 @@ vi.mock('sonner', () => ({ toast: { success: m.success } }));
 vi.mock('react-router-dom', async load => ({ ...await load<typeof import('react-router-dom')>(), useNavigate: () => m.navigate }));
 import { MoreTestMoney } from '@/components/app/MoreTestMoney';
 
-const show = () => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><MoreTestMoney /></MemoryRouter></QueryClientProvider>);
+const read = vi.fn(async (): Promise<number> => 1);
+const Balance = () => { useQuery({ queryKey: ['user-account', 'ana'], queryFn: read }); return null; };
+const show = () => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Balance /><MoreTestMoney /></MemoryRouter></QueryClientProvider>);
 beforeEach(() => { vi.clearAllMocks(); m.balance = 12.5; });
 
 it('gets more test money once, also after a double tap', async () => {
@@ -24,6 +26,20 @@ it('gets more test money once, also after a double tap', async () => {
   await waitFor(() => expect(m.navigate).toHaveBeenCalledWith('/dashboard'));
   expect(m.topUp.mock.calls).toEqual([['ana', 'GANA']]);
   expect(m.success).toHaveBeenCalled();
+});
+
+it('goes Home only once the new balance is read', async () => {
+  m.topUp.mockResolvedValue(null);
+  show();
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  let done = (_: number) => {};
+  read.mockImplementationOnce(() => new Promise(resolve => { done = resolve; }));
+  fireEvent.click(screen.getByRole('button', { name: 'Get more test money' }));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(m.navigate).not.toHaveBeenCalled();
+  done(250);
+  await waitFor(() => expect(m.navigate).toHaveBeenCalledWith('/dashboard'));
 });
 
 it('says so when nothing came, and lets the person try again', async () => {

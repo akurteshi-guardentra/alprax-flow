@@ -1984,6 +1984,8 @@ export type Database = {
       close_my_account: { Args: { p_close: boolean }; Returns: string | null }
       my_account_closing: { Args: never; Returns: string | null }
       my_data: { Args: never; Returns: Json }
+      my_agreed_terms: { Args: never; Returns: string[] }
+      agree_to_terms: { Args: { p_version: string }; Returns: undefined }
       my_help_messages: {
         Args: never
         Returns: { id: string; body: string; sent_at: string; answer: string | null; answered_at: string | null }[]
@@ -1995,6 +1997,8 @@ export type Database = {
       forget_bill: { Args: { p_saved: string }; Returns: undefined }
       read_my_notices: { Args: { p_until: string }; Returns: undefined }
       send_help_message: { Args: { p_text: string }; Returns: string }
+      set_phone_notices: { Args: { p_channel: string; p_address: string; p_key: string | null; p_secret: string | null; p_language: string; p_known_only?: boolean }; Returns: boolean }
+      stop_phone_notices: { Args: never; Returns: undefined }
       switch_notice: { Args: { p_kind: string; p_on: boolean }; Returns: undefined }
       my_identity_check: { Args: never; Returns: string | null }
       my_identity_check_details: { Args: never; Returns: Json }

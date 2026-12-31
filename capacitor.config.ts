@@ -17,6 +17,8 @@ const config: CapacitorConfig = {
   plugins: {
     // The app hides it once its first screen is drawn (src/lib/native/start.ts). If the app can't start,
     // it goes away by itself, so that the error can be seen.
+    // Also shown while the app is open, like in a browser.
+    PushNotifications: { presentationOptions: ['banner', 'list', 'sound'] },
     SplashScreen: { launchAutoHide: true, launchShowDuration: 8000 },
   },
 };

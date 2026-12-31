@@ -58,6 +58,7 @@ try {
     alter table auth.users add column if not exists phone text, add column if not exists phone_confirmed_at timestamptz,
       add column if not exists email_confirmed_at timestamptz, add column if not exists is_sso_user boolean not null default false;
     create unique index if not exists users_email_partial_key on auth.users (email) where (is_sso_user = false);
+    alter table auth.sessions add column if not exists created_at timestamptz, add column if not exists ip inet, add column if not exists user_agent text;
     grant select on auth.mfa_factors to postgres;
     grant all on auth.sessions to postgres;
     grant usage on schema auth to anon, authenticated, service_role;
@@ -126,6 +127,10 @@ try {
   await rejects(as('authenticated', lena, `select public.stellar_settle_bill('${lena}', gen_random_uuid(), 'refused', null)`), /permission denied/);
   await rejects(as('authenticated', lena, 'select * from bills.saved'), /permission denied/);
   await rejects(as('anon', null, 'select public.my_bills()'), /permission denied/);
+  await sql(as('authenticated', lena, `select public.agree_to_terms('2026-12-30')`));
+  const kept = JSON.parse(await sql(as('authenticated', lena, 'select public.my_data()')));
+  assert.deepEqual([kept.terms.length, kept.sign_ins, kept.id_checks], [1, [], []]);
+  await rejects(as('anon', null, 'select public.my_data()'), /permission denied/);
   // An open bill makes the database call the payment server, but only where its address is set.
   assert.equal(await sql(`select command from cron.job where jobname = 'finish-bills'`), 'SELECT bills.go_on()');
   await sql(`insert into bills.payments (owner, company, code, holder, period, due, cents, quoted_at, state, hash, paid_at)
@@ -135,6 +140,16 @@ try {
   assert.match(await sql(`begin; insert into bills.server (url) values ('https://example.invalid/functions/v1/stellar-payments');
     select bills.go_on(); select url from net.http_request_queue; rollback`), /example\.invalid\/functions\/v1\/stellar-payments\/bills\/finish/);
   await sql('delete from bills.payments');
+
+  // A notice calls the function that tells the person's phones. The sign-in server deletes a sign-in, and its phone goes too.
+  assert.equal(await sql(`select command from cron.job where jobname = 'phone-notices'`), 'SELECT phone_notices.go_on()');
+  await sql(`grant all on auth.sessions to supabase_auth_admin; insert into auth.sessions (id, user_id) values ('${arben}', '${lena}')`, 'supabase_admin');
+  await sql(`begin; set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${lena}","session_id":"${arben}","aal":"aal1"}', true);
+    select public.set_phone_notices('android', 'a-made-up-phone-address', null, null, 'sq'); commit`);
+  assert.match(await sql(`begin; insert into phone_notices.server (url) values ('https://example.invalid/functions/v1/phone-notices');
+    insert into account_service.notices (owner, kind) values ('${lena}', 'arrived'); select url from net.http_request_queue; rollback`), /example\.invalid\/functions\/v1\/phone-notices\/send/);
+  await sql(`delete from auth.sessions where id = '${arben}'`, 'supabase_auth_admin');
+  assert.equal(await sql('select count(*) from phone_notices.devices'), '0');
 
   // Signed-out visitors reach nothing. Backend records are closed to everyone else.
   await rejects(as('anon', null, 'select * from public.profiles'), /permission denied/);

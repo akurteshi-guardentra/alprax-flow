@@ -7,6 +7,8 @@ import { getNextParam, withNext } from '@/lib/next-redirect';
 import { forgetPayLink, keepPayLink } from '@/lib/pay-link';
 import { needsSecondStep } from '@/lib/auth/second-step';
 import { t } from '@/lib/language';
+import { TERMS } from '@/lib/terms';
+import { TermsGate } from './TermsGate';
 import { toast } from 'sonner';
 
 interface AuthGuardProps {
@@ -14,6 +16,9 @@ interface AuthGuardProps {
   requireAuth?: boolean;
   redirectTo?: string;
 }
+
+/** Open without agreeing to the terms: nobody has to agree to get their data, leave or ask us something. */
+const WITHOUT_TERMS = ['/profile/data', '/help/write'];
 
 export function AuthGuard({
   children,
@@ -64,5 +69,8 @@ export function AuthGuard({
 
   // A direct authenticated-owner change must discard private form selections,
   // even when the route and authenticated state stay the same.
-  return <Fragment key={requireAuth ? user?.id : 'public'}>{children}</Fragment>;
+  const asks = TERMS && requireAuth && user && !WITHOUT_TERMS.includes(location.pathname);
+  return <Fragment key={requireAuth ? user?.id : 'public'}>
+    {asks ? <TermsGate ownerId={user.id} version={TERMS.version}>{children}</TermsGate> : children}
+  </Fragment>;
 }

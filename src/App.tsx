@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Routes, Route, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { TERMS } from '@/lib/terms';
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import GlobalErrorBoundary from "@/components/error/GlobalErrorBoundary";
 import { LoadingProvider } from "@/components/ui/LoadingManager";
@@ -29,6 +30,7 @@ import { realMoneyKey } from "@/services/real-money/config";
 import { landOf } from "@/lib/land";
 import { setMoneyLocale } from "@/lib/transfer-display";
 import { t, useLanguage } from "@/lib/language";
+import { renewPhoneNotices } from "@/lib/phone-notices";
 
 const Username = page(() => import("./pages/Username"));
 const Profile = page(() => import("./pages/Profile"));
@@ -42,6 +44,7 @@ const Notifications = page(() => import("./pages/Notifications"));
 const Help = page(() => import("./pages/Help"));
 const WriteToUs = page(() => import("./pages/WriteToUs"));
 const Privacy = page(() => import("./pages/Privacy"));
+const Terms = page(() => import("./pages/Terms"));
 const DeleteAccount = page(() => import("./pages/DeleteAccount"));
 const YourData = page(() => import("./pages/YourData"));
 const Setup2FA = page(() => import("./pages/Setup2FA"));
@@ -71,7 +74,7 @@ const MOVED: Record<string, string> = {
 };
 
 /** Pages in the new look, which carry the menu on computers as well. */
-const REDESIGNED = ['/dashboard', '/send-money', '/receive-money', '/history', '/profile', '/help', '/contacts', '/kyc', '/review-payments', '/real-money', '/add-funds', '/setup-2fa', '/bills', '/privacy', '/delete-account'];
+const REDESIGNED = ['/dashboard', '/send-money', '/receive-money', '/history', '/profile', '/help', '/contacts', '/kyc', '/review-payments', '/real-money', '/add-funds', '/setup-2fa', '/bills', '/privacy', '/terms', '/delete-account'];
 
 const RouteAwareMobileNav: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
   const { pathname } = useLocation();
@@ -96,6 +99,8 @@ const CountrySync = ({ children }: { children: React.ReactNode }) => {
   setMoneyLocale(landOf(country).locale);
   useLayoutEffect(() => setMe(user?.id ?? null, country), [user?.id, country]);
   useEffect(() => loading ? undefined : loadMainPages(!!user?.id), [loading, user?.id]);
+  const language = useLanguage();
+  useEffect(() => { if (user?.id) renewPhoneNotices().catch(() => {}); }, [user?.id, language]);
   return <>{children}</>;
 };
 
@@ -199,6 +204,7 @@ const AppContent = () => {
                   {realMoneyKey && <Route path="/real-money" element={<AuthGuard requireAuth={true}><RealMoney /></AuthGuard>} />}
                   <Route path="/settings" element={<Navigate to="/profile" replace />} />
                   <Route path="/privacy" element={<Privacy />} />
+                  {TERMS && <Route path="/terms" element={<Terms />} />}
                   <Route path="/delete-account" element={<DeleteAccount />} />
                   <Route path="/help" element={<Help />} />
                   <Route path="/help/write" element={<AuthGuard requireAuth={true}><WriteToUs /></AuthGuard>} />

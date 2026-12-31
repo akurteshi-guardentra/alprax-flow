@@ -94,7 +94,7 @@ test('a payment is sent once although the reply was lost @payments', async () =>
   await expectReceipt(receiver, hash, 'You got money', '€0.12');
 });
 
-/** A new example number, because a bill can be paid only once a month. Its bill is under 10 euros,
+/** A new example number (they start with 123), because a bill can be paid only once a month. Its bill is under 10 euros,
  * by the same sum as in bill-collector.ts, so that the test money lasts. */
 function cheapCustomer(ending: string) {
   for (;;) {

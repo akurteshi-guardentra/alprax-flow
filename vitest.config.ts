@@ -38,6 +38,7 @@ export default defineConfig({
     include: [
       'src/tests/accountService.test.tsx',
       'src/tests/phoneNotices.test.tsx',
+      'src/tests/moreTestMoney.test.tsx',
       'src/tests/terms.test.tsx',
       'src/tests/keyboard.test.ts',
       'src/tests/assistantServer.test.ts',

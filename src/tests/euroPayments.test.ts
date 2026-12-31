@@ -94,6 +94,46 @@ it('never counts lost tries against a person', async () => {
   expect(ledger.euros(kim.source)).toBe('250.0000000');
 });
 
+it('fills up an account that has little test money left, and only then', async () => {
+  const top = (from = phone, owner = ana, source = from.source) => from.euros(noWait).topUp(owner, source);
+  expect(await top()).toBe('enough');
+  await pay('200');
+  expect(await top()).toBe('enough'); // Exactly 50 left.
+  await pay('0.01');
+  expect(await Promise.all([top(), top(), top()])).toContain(null); // Tapped on three devices at once.
+  expect(balances()).toEqual([250, 450.01]);
+  expect(await top()).toBe('enough');
+  await expect(top(phone, ana, benKey.publicKey())).rejects.toThrow(); // Not theirs.
+});
+
+it('fills up the accounts of 20 people at the same moment, each at the first try', async () => {
+  const people = Array.from({ length: 20 }, (_, i) => ({ owner: `${String(i + 40).repeat(4)}-1111-4111-8111-111111111111`, key: Keypair.random() }));
+  const all = <T,>(run: (owner: string, source: string, browser: ReturnType<typeof h.createBrowser>) => Promise<T>) =>
+    Promise.all(people.map(({ owner, key }) => run(owner, key.publicKey(), h.createBrowser(owner, key))));
+  await all((owner, source, browser) => browser.euros(noWait).open(owner, source));
+  for (const { owner } of people) await h.allow(owner);
+  for (const { key } of people) ledger.accounts.get(key.publicKey())!.lines.get(treasury.publicKey())!.balance = 10_000_000n;
+  let arrivals = 0;
+  ledger.control.before = () => { arrivals++; };
+  expect(await all((owner, source, browser) => browser.euros(noWait).topUp(owner, source))).toEqual(Array(20).fill(null));
+  expect(people.map(({ key }) => ledger.euros(key.publicKey()))).toEqual(Array(20).fill('250.0000000'));
+  expect(arrivals).toBe(20);
+});
+
+it('fills up once when an answer is lost, and not while payments are stopped', async () => {
+  const top = () => phone.euros(noWait).topUp(ana, phone.source);
+  await pay('240');
+  await settings('payments_open = false');
+  expect(await top()).toBe('stopped');
+  await settings('payments_open = true');
+  ledger.control.submit = 'never-arrives';
+  await expect(top()).rejects.toThrow('No test money');
+  expect(balances()[0]).toBe(10);
+  ledger.control.submit = 'lose-reply';
+  expect(await top()).toBeNull();
+  expect(balances()[0]).toBe(250);
+});
+
 it('opens the helpers again after the test network was wiped', async () => {
   ledger.accounts.clear();
   const kim = h.createBrowser(id(4), Keypair.random());

@@ -1,5 +1,6 @@
 import { Account, Asset, FeeBumpTransaction, hash, Keypair, Networks, Operation, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
 import { welcomeOperations } from './euro-account';
+import { TOP_UP } from './top-up';
 import { EURO, fromUnits, hex, toUnits } from './euro';
 
 const horizon = 'https://horizon-testnet.stellar.org';
@@ -117,7 +118,7 @@ export function createTreasury(secret: string, fetcher: typeof fetch = fetch) {
       return (await readRaw(id))?.sequence ?? null;
     },
 
-    /** Adds the helper's and Alprax's signatures to an opening, and pays the fee. */
+    /** Adds the helper's and Alprax's signatures to what a helper carries, and pays the fee. */
     sponsorOpening(opening: Transaction, number: number): FeeBumpTransaction {
       opening.sign(helper(number));
       return this.sponsor(opening);
@@ -135,6 +136,20 @@ export function createTreasury(secret: string, fetcher: typeof fetch = fetch) {
       const tx = builder.setTimeout(60).build();
       tx.sign(key);
       await submit(tx, patience);
+    },
+
+    /** Fills an account up with test money. True when it has enough, false when nobody knows:
+     * try again. A helper carries it, so that many people can do this at once. Its number is
+     * read before the account, so the same person's tries can't add up. */
+    async topUp(id: string, number: number): Promise<boolean> {
+      const sequence = await this.helperSequence(number);
+      const account = await this.account(id);
+      if (sequence === null || !account?.cosigned || account.euros === null) return false;
+      if (account.euros >= toUnits(String(TOP_UP.below))) return true;
+      const tx = new TransactionBuilder(new Account(this.helperKey(number), sequence), { fee: '1000', networkPassphrase: Networks.TESTNET })
+        .addOperation(Operation.payment({ source: publicKey, destination: id, asset: new Asset(EURO, publicKey), amount: fromUnits(toUnits(String(TOP_UP.to)) - account.euros) }))
+        .setTimeout(60).build();
+      return submit(this.sponsorOpening(tx, number), 15_000);
     },
 
     /** A signed payment that gives a bill's money back. Save it before sending it: the

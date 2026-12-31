@@ -381,6 +381,11 @@ const albanian: Words = {
   'Visa or Mastercard': 'Visa ose Mastercard',
   "You can't add money yet": 'Ende nuk mund të shtosh para',
   "No payment can be started from this screen. When it opens, you'll see the full cost and how long it takes before you pay.": 'Nga këtu nuk mund të niset ende asnjë pagesë. Kur të hapet, para se të paguash do të shohësh koston e plotë dhe sa zgjat.',
+  'Alprax is still being tested': 'Alprax është ende në provë',
+  'Once you have less than {below}, you can fill your account up to {to} of test money here.': 'Kur të kesh më pak se {below}, mund ta mbushësh këtu llogarinë deri në {to} para prove.',
+  'Get more test money': 'Merr më shumë para prove',
+  'Your test money is here': 'Paratë e tua të provës mbërritën',
+  'You got no test money. Please try again in a moment.': 'Nuk more para prove. Të lutem provo përsëri pas pak.',
   // Profile
   'Your account': 'Llogaria jote',
   'Change your look': 'Ndrysho pamjen',
